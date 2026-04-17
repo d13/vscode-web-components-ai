@@ -123,23 +123,37 @@ export class McpProvider implements Disposable {
 
   private enrichMcpServer(server: McpServer): void {
     // Add server resources, tools, and prompts ...
-    server.resource('manifest', `${MANIFEST_SCHEME}://components`, async (uri: URL) => {
-      const components = (await this._container.cem.getAllComponents()).map(component =>
-        getComponentDetails(component),
-      );
-      return {
-        contents: [
-          {
-            uri: uri.href,
-            text: JSON.stringify(components),
-          },
-        ],
-      };
-    });
+    server.registerResource(
+      'manifest',
+      `${MANIFEST_SCHEME}://components`,
+      {
+        title: 'All Web Components',
+        description: 'All discovered web components as a single JSON document.',
+        mimeType: 'application/json',
+      },
+      async (uri: URL) => {
+        const components = (await this._container.cem.getAllComponents()).map(component =>
+          getComponentDetails(component),
+        );
+        return {
+          contents: [
+            {
+              uri: uri.href,
+              text: JSON.stringify(components),
+            },
+          ],
+        };
+      },
+    );
 
-    server.resource(
+    server.registerResource(
       'manifest-components',
       new ResourceTemplate(`${MANIFEST_SCHEME}://components/{tag}`, { list: undefined }),
+      {
+        title: 'Web Component by Tag',
+        description: 'A single web component looked up by its custom element tag name.',
+        mimeType: 'application/json',
+      },
       async (uri: URL, variables) => {
         let component = await this._container.cem.getComponentByTagName(variables.tag as string);
         if (component) {
@@ -157,22 +171,23 @@ export class McpProvider implements Disposable {
     );
 
     // Add tools for web component development
-    server.tool(
+    server.registerTool(
       'search-web-components',
-      'Search for web components by name, tag name, or description. Returns matching components with their full public API including attributes, properties, methods, and events.',
-      {
-        query: z.string().describe('Search term to find components by name, tag, or description'),
-        matching: z
-          .enum(['strict', 'all', 'any'])
-          .optional()
-          .default('any')
-          .describe(
-            'Matching strategy for search. Options are "strict" (exact match), "all" (all terms must match), or "any" (any term can match). Default is "any".',
-          ),
-      },
       {
         title: 'Search Available Web Components',
-        readOnlyHint: true,
+        description:
+          'Search for web components by name, tag name, or description. Returns matching components with their full public API including attributes, properties, methods, and events.',
+        inputSchema: {
+          query: z.string().describe('Search term to find components by name, tag, or description'),
+          matching: z
+            .enum(['strict', 'all', 'any'])
+            .optional()
+            .default('any')
+            .describe(
+              'Matching strategy for search. Options are "strict" (exact match), "all" (all terms must match), or "any" (any term can match). Default is "any".',
+            ),
+        },
+        annotations: { readOnlyHint: true },
       },
       async ({ query, matching }) => {
         try {
@@ -206,15 +221,16 @@ export class McpProvider implements Disposable {
       },
     );
 
-    server.tool(
+    server.registerTool(
       'get-web-component-details-by-tag-name',
-      'Get detailed information about a specific web component by its tag name. Returns the full public API of the component including attributes, properties, methods, and events.',
-      {
-        tagName: z.string().describe('The tag name of the component to get details for'),
-      },
       {
         title: 'Get Web Component Details by Tag Name',
-        readOnlyHint: true,
+        description:
+          'Get detailed information about a specific web component by its tag name. Returns the full public API of the component including attributes, properties, methods, and events.',
+        inputSchema: {
+          tagName: z.string().describe('The tag name of the component to get details for'),
+        },
+        annotations: { readOnlyHint: true },
       },
       async ({ tagName }) => {
         try {
@@ -255,15 +271,16 @@ export class McpProvider implements Disposable {
       },
     );
 
-    server.tool(
+    server.registerTool(
       'get-web-component-details-by-class-name',
-      'Get detailed information about a specific web component by its class name. Returns the full public API of the component including attributes, properties, methods, and events.',
-      {
-        className: z.string().describe('The class name of the component to get details for'),
-      },
       {
         title: 'Get Web Component Details by Class Name',
-        readOnlyHint: true,
+        description:
+          'Get detailed information about a specific web component by its class name. Returns the full public API of the component including attributes, properties, methods, and events.',
+        inputSchema: {
+          className: z.string().describe('The class name of the component to get details for'),
+        },
+        annotations: { readOnlyHint: true },
       },
       async ({ className }) => {
         try {
@@ -304,20 +321,21 @@ export class McpProvider implements Disposable {
       },
     );
 
-    server.tool(
+    server.registerTool(
       'list-all-web-components',
-      'List all available web components in the workspace. Can return just basic information or the full public API including attributes, properties, methods, and events.',
-      {
-        includeDetails: z
-          .boolean()
-          .optional()
-          .describe(
-            'Whether to include the full public API for each component or just the tag name, class name, and description (default: true)',
-          ),
-      },
       {
         title: 'List All Web Components',
-        readOnlyHint: true,
+        description:
+          'List all available web components in the workspace. Can return just basic information or the full public API including attributes, properties, methods, and events.',
+        inputSchema: {
+          includeDetails: z
+            .boolean()
+            .optional()
+            .describe(
+              'Whether to include the full public API for each component or just the tag name, class name, and description (default: true)',
+            ),
+        },
+        annotations: { readOnlyHint: true },
       },
       async ({ includeDetails = true }) => {
         try {
