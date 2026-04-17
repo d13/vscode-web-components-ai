@@ -1,5 +1,5 @@
-import type { IncomingMessage, Server, ServerResponse } from 'http';
-import { createServer } from 'http';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+import { createServer } from 'node:http';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -15,24 +15,40 @@ export interface HttpTransportInfo {
   url: string;
   mcpUrl: string;
   sseUrl: string;
+  shutdown: () => Promise<void>;
+}
+
+interface McpSessionOptions {
+  name?: string;
+  version?: string;
+}
+
+interface McpSession {
+  transport: StreamableHTTPServerTransport | SSEServerTransport;
+  server: McpServer;
+}
+
+interface RebindingProtection {
+  allowedHosts: string[];
+  allowedOrigins: string[];
 }
 
 export async function createHttpTransport(
   port = 0,
   hostName = '127.0.0.1',
   mcpCallback: (server: McpServer) => void,
-  options?: { mcp?: { name?: string; version?: string } },
+  options?: { mcp?: McpSessionOptions },
 ): Promise<HttpTransportInfo> {
-  const transports = new Map<string, StreamableHTTPServerTransport>();
-  const sseTransports = new Map<string, SSEServerTransport>();
-  const servers: McpServer[] = [];
+  const sessions = new Map<string, McpSession>();
+  let rebinding: RebindingProtection | undefined;
+
   const httpServer = createServer(async (req, res) => {
     Logger.log(`HTTP ${req.method} ${req.url}`);
 
     // Handle SSE connection route
     if (req.url === '/sse') {
       if (req.method === 'GET') {
-        await handleSSEConnection(req, res, mcpCallback, sseTransports, servers, options);
+        await handleSSEConnection(req, res, mcpCallback, sessions, rebinding, options?.mcp);
         return;
       }
       res.statusCode = 405;
@@ -43,7 +59,7 @@ export async function createHttpTransport(
     // Handle SSE message route
     if (req.url?.startsWith('/sse/messages')) {
       if (req.method === 'POST') {
-        await handleSSEMessage(req, res, sseTransports);
+        await handleSSEMessage(req, res, sessions);
         return;
       }
       res.statusCode = 405;
@@ -54,12 +70,12 @@ export async function createHttpTransport(
     // Handle MCP route
     if (req.url === '/mcp') {
       if (req.method === 'POST') {
-        await handleStreamableRequest(req, res, mcpCallback, transports, servers, options);
+        await handleStreamableRequest(req, res, mcpCallback, sessions, rebinding, options?.mcp);
         return;
       }
 
       if (req.method === 'GET' || req.method === 'DELETE') {
-        await handleRequest(req, res, transports);
+        await handleRequest(req, res, sessions);
         return;
       }
 
@@ -73,11 +89,36 @@ export async function createHttpTransport(
     res.end('Not found');
   });
 
+  const shutdown = async () => {
+    // Close all active sessions first so their transports release handles,
+    // then shut the HTTP server once no session keeps the socket alive.
+    const closers = Array.from(sessions.values()).map(async ({ transport, server }) => {
+      try {
+        await transport.close();
+      } catch (ex) {
+        debugger;
+        Logger.error(ex as Error, 'Failed to close MCP transport');
+      }
+      try {
+        await server.close();
+      } catch (ex) {
+        debugger;
+        Logger.error(ex as Error, 'Failed to close MCP server');
+      }
+    });
+    await Promise.allSettled(closers);
+    sessions.clear();
+
+    await new Promise<void>(resolve => {
+      httpServer.close(() => resolve());
+    });
+  };
+
   return new Promise((resolve, reject) => {
     try {
       httpServer.on('error', ex => {
         debugger;
-        console.error(ex, 'MCP HTTP server error');
+        Logger.error(ex, 'MCP HTTP server error');
         reject(ex);
       });
 
@@ -90,6 +131,21 @@ export async function createHttpTransport(
         }
 
         const serverUrl = `http://${hostName}:${address.port}`;
+        rebinding = {
+          allowedHosts: [
+            `${hostName}:${address.port}`,
+            `localhost:${address.port}`,
+            `127.0.0.1:${address.port}`,
+            `[::1]:${address.port}`,
+          ],
+          allowedOrigins: [
+            serverUrl,
+            `http://localhost:${address.port}`,
+            `http://127.0.0.1:${address.port}`,
+            `http://[::1]:${address.port}`,
+          ],
+        };
+
         Logger.log(`MCP HTTP server listening on ${serverUrl}`);
         resolve({
           httpServer,
@@ -98,6 +154,7 @@ export async function createHttpTransport(
           url: serverUrl,
           mcpUrl: `${serverUrl}/mcp`,
           sseUrl: `${serverUrl}/sse`,
+          shutdown,
         });
       });
     } catch (ex) {
@@ -107,20 +164,18 @@ export async function createHttpTransport(
 }
 
 /**
- * Handles incoming requests for the streamable HTTP transport.
- * @param req The incoming HTTP request.
- * @param res The HTTP response object.
- * @param transports A map of session IDs to StreamableHTTPServerTransport instances.
- * @param servers An array of MCP servers.
- * @param options Optional configuration for the MCP server.
+ * Handles POST requests against the streamable HTTP transport endpoint.
+ * Reuses an existing session if the request carries a valid `mcp-session-id`
+ * header, otherwise accepts a JSON-RPC `initialize` request and spins up a
+ * fresh McpServer/StreamableHTTPServerTransport pair.
  */
 async function handleStreamableRequest(
   req: IncomingMessage,
   res: ServerResponse,
   mcpCallback: (server: McpServer) => void,
-  transports: Map<string, StreamableHTTPServerTransport>,
-  servers: McpServer[],
-  options?: { mcp?: { name?: string; version?: string } },
+  sessions: Map<string, McpSession>,
+  rebinding: RebindingProtection | undefined,
+  mcpOptions: McpSessionOptions | undefined,
 ) {
   // Parse request body first for all requests
   const bodyString = await parseRequestBody(req);
@@ -147,8 +202,8 @@ async function handleStreamableRequest(
   const sessionId = req.headers['mcp-session-id'] as string | undefined;
   if (sessionId) {
     // Reuse existing transport
-    const transport = transports.get(sessionId);
-    if (!transport) {
+    const existing = sessions.get(sessionId);
+    if (!existing || !(existing.transport instanceof StreamableHTTPServerTransport)) {
       res.statusCode = 400;
       res.end(
         JSON.stringify({
@@ -162,28 +217,33 @@ async function handleStreamableRequest(
       );
       return;
     }
-    await transport.handleRequest(req, res, bodyData);
+    await existing.transport.handleRequest(req, res, bodyData);
     return;
   }
 
   if (req.method === 'POST' && isInitializeRequest(bodyData)) {
+    const server = createMcpServer(mcpOptions?.name, mcpOptions?.version, mcpCallback);
+
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => uuid(),
-      onsessioninitialized: sessionId => {
-        // Store the transport by session ID
-        transports.set(sessionId, transport);
+      enableDnsRebindingProtection: rebinding != null,
+      allowedHosts: rebinding?.allowedHosts,
+      allowedOrigins: rebinding?.allowedOrigins,
+      onsessioninitialized: sid => {
+        sessions.set(sid, { transport, server });
       },
     });
 
-    // Clean up transport when closed
+    // Tear down the paired McpServer when the transport closes so session
+    // teardown (client disconnect, explicit DELETE, shutdown) does not leak.
     transport.onclose = () => {
-      if (transport.sessionId) {
-        transports.delete(transport.sessionId);
-      }
+      const sid = transport.sessionId;
+      if (sid) sessions.delete(sid);
+      void server.close().catch(ex => {
+        debugger;
+        Logger.error(ex as Error, 'Failed to close MCP server on transport close');
+      });
     };
-
-    const server = createMcpServer(options?.mcp?.name, options?.mcp?.version, mcpCallback);
-    servers.push(server);
 
     // Connect to the MCP server first, then handle the request
     await server.connect(transport);
@@ -205,49 +265,44 @@ async function handleStreamableRequest(
 }
 
 /**
- * Handles incoming requests for the HTTP transport.
- * @param req The incoming HTTP request.
- * @param res The HTTP response object.
- * @param transports A map of session IDs to StreamableHTTPServerTransport instances.
+ * Handles GET/DELETE requests against the streamable HTTP transport endpoint
+ * by routing them to the transport associated with the request's session id.
  */
-async function handleRequest(
-  req: IncomingMessage,
-  res: ServerResponse,
-  transports: Map<string, StreamableHTTPServerTransport>,
-) {
+async function handleRequest(req: IncomingMessage, res: ServerResponse, sessions: Map<string, McpSession>) {
   const sessionId = req.headers['mcp-session-id'] as string | undefined;
-  if (!sessionId || !transports.has(sessionId)) {
+  const existing = sessionId ? sessions.get(sessionId) : undefined;
+  if (!existing || !(existing.transport instanceof StreamableHTTPServerTransport)) {
     res.statusCode = 400;
     res.end('Invalid or missing session ID');
     return;
   }
 
-  const transport = transports.get(sessionId)!;
-  return transport.handleRequest(req, res);
+  return existing.transport.handleRequest(req, res);
 }
 
 /**
- * Handles SSE connection establishment (GET /sse).
- * @param req The incoming HTTP request.
- * @param res The HTTP response object.
- * @param mcpCallback Callback to enrich the MCP server.
- * @param sseTransports A map of session IDs to SSEServerTransport instances.
- * @param servers An array of MCP servers.
- * @param options Optional configuration for the MCP server.
+ * Handles SSE connection establishment (GET /sse) by creating a new
+ * SSEServerTransport bound to the response stream and pairing it with a
+ * fresh McpServer. The pair is tracked by session id and torn down when the
+ * client disconnects.
  */
 async function handleSSEConnection(
   _req: IncomingMessage,
   res: ServerResponse,
   mcpCallback: (server: McpServer) => void,
-  sseTransports: Map<string, SSEServerTransport>,
-  servers: McpServer[],
-  options?: { mcp?: { name?: string; version?: string } },
+  sessions: Map<string, McpSession>,
+  rebinding: RebindingProtection | undefined,
+  mcpOptions: McpSessionOptions | undefined,
 ) {
   Logger.log('SSE connection request received');
 
   // Create a new SSE transport with the messaging endpoint
-  // The SSEServerTransport constructor takes (endpoint, response)
-  const transport = new SSEServerTransport('/sse/messages', res);
+  // The SSEServerTransport constructor takes (endpoint, response, options)
+  const transport = new SSEServerTransport('/sse/messages', res, {
+    enableDnsRebindingProtection: rebinding != null,
+    allowedHosts: rebinding?.allowedHosts,
+    allowedOrigins: rebinding?.allowedOrigins,
+  });
 
   // Get the session ID from the transport (it should be generated automatically)
   const sessionId = transport.sessionId;
@@ -258,62 +313,46 @@ async function handleSSEConnection(
     return;
   }
 
-  // Store the transport by session ID
-  sseTransports.set(sessionId, transport);
-
   // Create and configure MCP server
-  const server = createMcpServer(options?.mcp?.name, options?.mcp?.version, mcpCallback);
-  servers.push(server);
+  const server = createMcpServer(mcpOptions?.name, mcpOptions?.version, mcpCallback);
+  sessions.set(sessionId, { transport, server });
 
   // Connect to the MCP server
   await server.connect(transport);
 
-  // Clean up transport when closed
+  // Tear down both the transport-bookkeeping entry and the paired McpServer
+  // when the underlying response closes so we do not leak a server per client.
   res.on('close', () => {
     Logger.log(`SSE connection closed for session ${sessionId}`);
-    sseTransports.delete(sessionId);
+    sessions.delete(sessionId);
+    void server.close().catch(ex => {
+      debugger;
+      Logger.error(ex as Error, 'Failed to close MCP server on SSE close');
+    });
   });
 }
 
 /**
- * Handles SSE message requests (POST /sse).
- * @param req The incoming HTTP request.
- * @param res The HTTP response object.
- * @param sseTransports A map of session IDs to SSEServerTransport instances.
+ * Handles SSE message requests (POST /sse/messages) by forwarding the raw
+ * request to the transport identified by the `sessionId` query parameter.
+ * The transport is responsible for parsing the request body.
  */
-async function handleSSEMessage(
-  req: IncomingMessage,
-  res: ServerResponse,
-  sseTransports: Map<string, SSEServerTransport>,
-) {
+async function handleSSEMessage(req: IncomingMessage, res: ServerResponse, sessions: Map<string, McpSession>) {
   Logger.log('SSE message request received');
 
   // Get session ID from query parameter (SSE client automatically adds this)
   const url = new URL(req.url!, `http://${req.headers.host}`);
   const sessionId = url.searchParams.get('sessionId');
 
-  if (!sessionId || !sseTransports.has(sessionId)) {
+  const existing = sessionId ? sessions.get(sessionId) : undefined;
+  if (!existing || !(existing.transport instanceof SSEServerTransport)) {
     res.statusCode = 400;
     res.end(JSON.stringify({ message: 'Bad session id.' }));
     return;
   }
 
-  const transport = sseTransports.get(sessionId)!;
-
-  // Parse request body
-  const bodyString = await parseRequestBody(req);
-  let bodyData: any;
-
-  try {
-    bodyData = JSON.parse(bodyString);
-  } catch (_error) {
-    res.statusCode = 400;
-    res.end(JSON.stringify({ message: 'Invalid JSON' }));
-    return;
-  }
-
-  // Handle the message through the transport
-  await transport.handlePostMessage(req, res, bodyData);
+  // Let the transport handle body parsing.
+  await existing.transport.handlePostMessage(req, res);
 }
 
 /**

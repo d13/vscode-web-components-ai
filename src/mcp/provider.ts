@@ -68,9 +68,14 @@ export class McpProvider implements Disposable {
     try {
       const port = configuration.get('mcp.port') ?? undefined;
       const host = configuration.get('mcp.host') ?? undefined;
-      const httpTransport = await createHttpTransport(port, host, (mcpServer: McpServer) => {
-        this.enrichMcpServer(mcpServer);
-      });
+      const httpTransport = await createHttpTransport(
+        port,
+        host,
+        (mcpServer: McpServer) => {
+          this.enrichMcpServer(mcpServer);
+        },
+        { mcp: { name: this._container.id, version: this._container.version } },
+      );
 
       this.httpTransport = httpTransport;
 
@@ -97,25 +102,23 @@ export class McpProvider implements Disposable {
     return false;
   }
 
-  stop(): Promise<void> {
-    return new Promise<void>((resolve, _reject) => {
-      if (!this.httpTransport?.httpServer) {
-        resolve();
-        return;
-      }
-      try {
-        this.httpTransport.httpServer.close(() => {
-          this.httpTransport = undefined;
-          this._onDidChangeHttpServerState.fire();
-          resolve();
-        });
-      } catch (error) {
-        Logger.error('Error while stopping MCP server', error);
-        this.httpTransport = undefined;
-        this._onDidChangeHttpServerState.fire();
-        resolve();
-      }
-    });
+  async stop(): Promise<void> {
+    const transport = this.httpTransport;
+    if (!transport?.httpServer) {
+      return;
+    }
+
+    try {
+      // shutdown() closes every active session's transport + paired McpServer
+      // before closing the HTTP listener, which prevents sockets/servers from
+      // lingering after stop() resolves.
+      await transport.shutdown();
+    } catch (error) {
+      Logger.error('Error while stopping MCP server', error);
+    } finally {
+      this.httpTransport = undefined;
+      this._onDidChangeHttpServerState.fire();
+    }
   }
 
   private enrichMcpServer(server: McpServer): void {

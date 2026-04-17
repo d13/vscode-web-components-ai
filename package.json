@@ -280,7 +280,7 @@
     "watch": "webpack --watch --mode development"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.17.5",
+    "@modelcontextprotocol/sdk": "^1.29.0",
     "@wc-toolkit/cem-utilities": "^1.5.5",
     "custom-elements-manifest": "^2.1.0",
     "zod": "^3.25.76"
