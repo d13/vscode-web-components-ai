@@ -101,6 +101,19 @@ The extension uses VS Code settings under the `wcai.*` namespace:
 - Node.js target for main extension code
 - Separate webpack configs for extension and potential webviews
 - TypeScript project references for modular compilation
+- `debugger;` statements are permitted in source. The production build
+  (`pnpm run bundle`) strips them via Terser's default
+  `compress.drop_debugger: true`. `webpack.config.mjs` intentionally
+  relies on webpack 5's default `optimization.minimizer` (TerserPlugin);
+  no custom minimizer is configured. Any future change that replaces
+  that default must preserve `drop_debugger` behavior.
+
+### Working Documents
+
+- Ephemeral planning, spec, summary, and review documents authored by
+  contributors (human or AI) must be written to the `.work/` folder at
+  the repo root, which is already gitignored.
+- `docs/` is reserved for long-lived, user-facing documentation only.
 
 ## Coding Standards & Styles Rules
 
@@ -166,7 +179,7 @@ The extension uses VS Code settings under the `wcai.*` namespace:
 
 ### Prerequisites
 
-- Node.js ≥ 22.12.0
+- Node.js ≥ 22.15.1
 - pnpm ≥ 10.x (via corepack)
 - Git ≥ 2.7.2
 

@@ -7,7 +7,10 @@ export async function getDefinitionProviders(
 ): Promise<(McpServerDefinitionProvider & Disposable)[] | undefined> {
   if (!(await supportsMcpDefinitionProvider())) return undefined;
 
-  // Older versions of VS Code do not support the classes used in the MCP integration, so we need to dynamically import
+  // Host-gated dynamic import: definition-provider references `McpHttpServerDefinition`
+  // as a runtime value, which may be absent on non-VS-Code hosts (e.g. Cursor, Kiro)
+  // that declare engine compatibility but do not ship the MCP definition-provider API.
+  // Loading it lazily avoids evaluating that module on unsupported hosts.
   const mcpModule = await import(/* webpackChunkName: "mcp" */ './definition-provider');
 
   return [new mcpModule.McpDefinitionProvider(container)];

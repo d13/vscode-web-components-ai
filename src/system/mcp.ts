@@ -9,7 +9,7 @@ export async function supportsMcpDefinitionProvider(hostAppName?: string): Promi
   // TODO: Kiro supports MCP definition provider, but doesn't appear in its MCP list, so ignore it for now
   if (hostAppName === 'kiro') return false;
 
-  return satisfies(version, '>= 1.101.0') && lm.registerMcpServerDefinitionProvider != null;
+  return lm.registerMcpServerDefinitionProvider != null;
 }
 
 export function supportsMcpUrlHandler(hostAppName: string | undefined): boolean {

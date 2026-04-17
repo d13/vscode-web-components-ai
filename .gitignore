@@ -2,6 +2,7 @@
 .vscode-clean/**
 .vscode-test/**
 .vscode-test-web/**
+.work/
 dist
 out
 node_modules
