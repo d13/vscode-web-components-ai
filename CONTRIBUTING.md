@@ -14,7 +14,7 @@ Ensure that you've read through the extensions guidelines and follow the best pr
 
 ### Prerequisites
 
-- [NodeJS](https://nodejs.org/), `>= 20.18.3`
+- [NodeJS](https://nodejs.org/), `>= 22.15.1`
 - [Corepack](https://nodejs.org/docs/latest-v22.x/api/corepack.html), `>= 0.31.0`
 - [pnpm](https://pnpm.io/), `>= 10.10.0` (installs using corepack)
 

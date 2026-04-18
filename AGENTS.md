@@ -1,190 +1,377 @@
 # AGENTS.md
 
-> Guidance for AI-powered coding assistants (Augment Agent Mode, Augment Auggie CLI, Copilot Agent Mode, Claude Code, Cursor, Windsurf, etc.) when working with code in this repository.
+> Guidance for AI-powered coding assistants (Augment Agent Mode, Augment Auggie CLI, Copilot Agent Mode, Claude Code, Cursor, Windsurf, etc.) and human contributors when working with code in this repository.
 > Read this before writing, editing, or executing anything in this repo.
+
+This is the single source of truth for agent guidance in this repo. There is no `.cursorrules`, `CLAUDE.md`, `.windsurfrules`, `GEMINI.md`, or `.github/copilot-instructions.md`; any such file added later must defer to this one. Do not create nested `AGENTS.md` files without discussion.
 
 ## Project Overview
 
-This is a VS Code extension that provides web component information to AI assistants via Model Context Protocol (MCP). The extension discovers custom elements manifests in workspaces and exposes them through an MCP server with HTTP/SSE transports.
+This is a VS Code extension that provides web component information to AI assistants via Model Context Protocol (MCP). The extension discovers Custom Elements Manifests in workspaces and their dependencies and exposes them through an MCP server with Streamable HTTP and SSE transports, registered with VS Code 1.101+ via the `mcpServerDefinitionProviders` contribution.
 
-## Common Commands
+## Working Style Expectations
 
-### Prerequisites
+Behavioral rules for any agent or contributor editing this repo. These bias toward caution over speed. For trivial edits, use judgment.
 
-- `nvm use` - Switch to the correct Node.js version
-- `corepack enable` - Enable corepack for package manager
-- `pnpm install` - Install dependencies
+### 1. Think before coding
 
-### Development
+**Don't assume. Don't hide confusion. Surface tradeoffs.**
 
-- `pnpm run build` - Build extension in development mode
-- `pnpm run bundle` - Build extension for production
-- `pnpm run watch` - Watch mode for development
-- `pnpm run clean` - Clean build artifacts
+- Read the actual code before proposing changes. Verify classes, methods, decorators, and imports exist and behave as you expect.
+- State assumptions explicitly before making non-trivial changes.
+- If multiple interpretations exist, present them — don't pick silently.
+- If a simpler approach exists than what was requested, say so before implementing the complex one.
+- If something is unclear, stop. Name what's confusing. Ask.
 
-### Code Quality
+### 2. Simplicity first
 
-- `pnpm run lint` - Run ESLint on TypeScript files
-- `pnpm run lint:fix` - Run ESLint with auto-fix
-- `pnpm run format` - Format code with Prettier
-- `pnpm run format:check` - Check code formatting
+**Minimum code that solves the problem. Nothing speculative.**
 
-### Packaging & Publishing
+- No features, options, or config flags beyond what was asked.
+- No abstractions for single-use code. No interfaces with one implementer.
+- No error handling for impossible scenarios; let TypeScript and the existing `Logger.error` patterns do their job.
+- No new runtime dependencies without asking. This repo currently ships four (`@modelcontextprotocol/sdk`, `@wc-toolkit/cem-utilities`, `custom-elements-manifest`, `zod`). Keep it lean.
+- If the diff is 200 lines and could be 50, rewrite it.
 
-- `pnpm run package` - Create VSIX package
-- `pnpm run package-pre` - Create pre-release VSIX package
-- `pnpm run pub` - Publish to marketplace
-- `pnpm run pub-pre` - Publish pre-release to marketplace
-- `pnpm run generate:licenses` - Generate license files
+Self-check: "Would a senior engineer call this overcomplicated?"
 
-## Architecture Overview
+### 3. Surgical changes
 
-### Core Components
+**Touch only what you must. Clean up only your own mess.**
 
-**Extension Entry Point** (`src/extension.ts`):
+- Do not "improve" adjacent code, comments, imports, or formatting.
+- Do not refactor code that isn't broken or relevant to the task.
+- Match surrounding style even if you would write it differently.
+- Remove imports, variables, and symbols that your change orphaned. Do not delete pre-existing dead code unless asked.
+- If you notice an unrelated issue, mention it in the summary — don't silently fix it.
 
-- Main activation point that initializes logging, configuration, and container
-- Sets up the dependency injection container and registers commands
+The test: every changed line should trace directly to the user's request.
 
-**Container** (`src/container.ts`):
+### 4. Purposeful refactoring
 
-- Dependency injection container managing all services and providers
-- Central point for service resolution and lifecycle management
+**Refactoring to improve clarity or maintainability is encouraged, but must be intentional.**
 
-**MCP Provider** (`src/mcp/provider.ts`):
+- When you refactor, state what you're changing and why. No silent drive-by changes.
+- When the user simplifies your approach, adopt it immediately — don't re-argue the original one.
+- Prefer refactoring as its own commit or PR, not bundled with behavior changes.
 
-- Core MCP server implementation providing web component data
-- Serves HTTP and SSE endpoints for AI assistant integration
-- Implements MCP tools: search-components, get-component-details, list-all-components
+### 5. Fixing over disabling
 
-**Custom Elements Manifest (CEM) System**:
+**"Fix" and "disable" are different instructions.**
 
-- `src/cem/locator.ts` - Discovers custom-elements.json files in workspace and dependencies
-- `src/cem/reader.ts` - Reads and parses manifest files with caching
+- When asked to fix a feature, fix the root cause. Do not disable it, comment it out, catch-and-swallow, or add an early return "to make it work" unless explicitly asked.
+- When debugging type or lint errors, do not weaken types, add `// @ts-expect-error`, or relax ESLint rules to make the message go away. Understand the root cause and address it, or escalate.
 
-**Commands** (`src/commands/`):
+### 6. No narration in code
 
-- VS Code command implementations for starting/stopping MCP server
-- Manifest management commands (list, locate, include/exclude)
-- Tree view refresh and information display commands
+**Comments describe the code, not the change.**
 
-**Views** (`src/views/`):
+- Do not add comments that justify or explain the edit (e.g. `// Changed to fix…`, `// Now handles the new case`). Put that in the commit message or PR description.
+- Match the surrounding comment density. This repo is sparing with inline comments; JSDoc appears on exported APIs and non-obvious logic.
+- `debugger;` statements are permitted in source (ESLint has `no-debugger: 'off'`; Terser strips them in production). Don't commit them casually.
 
-- Tree view implementation showing discovered manifests
-- Custom tree nodes for different manifest states and groupings
+### 7. Goal-driven execution
 
-**System Utilities** (`src/system/`):
+**Define success criteria. Verify before declaring done.**
 
-- Logging, configuration, decorators, and common utilities
-- Standardized patterns for async operations and error handling
+Transform vague tasks into verifiable ones:
 
-### Key Data Flow
+- "Add validation" → "Write the validator, then exercise it via the MCP tool and confirm the response shape."
+- "Fix the bug" → "Reproduce it in the Extension Development Host (F5), make the change, confirm the reproduction is gone."
+- "Refactor X" → "Confirm `pnpm run bundle` succeeds before and after, and the MCP tools still respond to an Inspector session."
 
-1. Extension activates and discovers custom-elements.json manifests
-2. CEM files are parsed and cached for quick access
-3. MCP server starts providing HTTP/SSE endpoints
-4. AI assistants connect to MCP endpoints to query component information
-5. Tree view in VS Code shows discovered manifests with include/exclude controls
+For multi-step work, state the plan up front:
 
-### Configuration
+```
+1. [Step] → verify: [check]
+2. [Step] → verify: [check]
+```
 
-The extension uses VS Code settings under the `wcai.*` namespace:
+### 8. Branch accountability
 
-- `wcai.outputLevel` - Logging verbosity (off, error, warn, info, debug)
-- `wcai.manifests.exclude` - Array of manifest URIs to exclude
-- `wcai.mcp.host/port` - MCP server network configuration
-- `wcai.mcp.storeHostAndPortOnStart` - Auto-save server config after startup
+**The current branch owns all of its issues, not just the ones your task introduced.**
 
-### Build System
+Before declaring done, verify against `main`:
 
-- Uses Webpack with TypeScript compilation
-- Node.js target for main extension code
-- Separate webpack configs for extension and potential webviews
-- TypeScript project references for modular compilation
-- `debugger;` statements are permitted in source. The production build
-  (`pnpm run bundle`) strips them via Terser's default
-  `compress.drop_debugger: true`. `webpack.config.mjs` intentionally
-  relies on webpack 5's default `optimization.minimizer` (TerserPlugin);
-  no custom minimizer is configured. Any future change that replaces
-  that default must preserve `drop_debugger` behavior.
+```
+git stash && pnpm run lint && pnpm run bundle && git stash pop
+```
 
-### Working Documents
+If an error exists on your branch but not on `main`, it's yours to fix regardless of when it was introduced. If remaining issues are too large to address now, raise them to the user rather than ignoring them.
 
-- Ephemeral planning, spec, summary, and review documents authored by
-  contributors (human or AI) must be written to the `.work/` folder at
-  the repo root, which is already gitignored.
-- `docs/` is reserved for long-lived, user-facing documentation only.
+### 9. When blocked, stop
 
-## Coding Standards & Styles Rules
+If you find yourself calling the same tool repeatedly with small variations, adding layers to work around a type error, or rewriting the same file more than twice — stop and ask. Going in circles is a signal, not a solvable problem.
 
-### TypeScript Configuration
+## Completion Criteria
 
-- Recommended TypeScript with `recommendedTypeChecked` ESLint config
-- No `any` usage (exceptions for external APIs)
-- Explicit return types for public methods
-- Prefer `type` over `interface` for unions
+A task is not complete until:
 
-### Import Organization
+- Code compiles: `pnpm run bundle` succeeds (or `pnpm run build` for development).
+- Lint is clean: `pnpm run lint` passes.
+- Formatting is clean: `pnpm run format:check` passes.
+- Any branch-owned issues (see Rule #8) are fixed or explicitly raised to the user.
 
-- Group imports: built-in, external, internal, parent, sibling, index
-- Alphabetical order within groups
-- No unused imports or variables
-- Consistent type imports with `import type`
+The one-liner to verify before handing off:
 
-### Naming Conventions
+```
+pnpm run lint && pnpm run format:check && pnpm run bundle
+```
 
-- **Classes**: PascalCase (no I prefix for interfaces)
-- **Methods/Variables**: camelCase
-- **Constants**: camelCase for module-level constants
-- **Private members**: Leading underscore allowed
-- **Files**: `camelCase.ts`, `camelCase.utils.ts` for related utilities
-- **Folders**
-  - Models under a `models/` sub-folder
-  - Utilities under a `utils/` sub-folder if they can be used in both the extension host and webviews, or `utils/-webview/` sub-folder for extension host-specific utilities
+This repository currently has no automated unit or E2E test suite. Verify behavior manually via the Extension Development Host (F5) and, for MCP changes, `@modelcontextprotocol/inspector` against the local server.
 
-### Code Structure
+## Hands-Off Actions
 
-- **Single responsibility** - Each service has focused purpose
-- **Dependency injection** - Services injected via Container
-- **Event-driven** - EventEmitter pattern for service communication
-- **Disposable pattern** - Proper cleanup with VS Code `Disposable` interface
+Do not perform any of these without explicit approval:
 
-### Error Handling
+- Publishing: `pnpm run pub`, `pnpm run pub-pre`, or any `vsce publish` invocation.
+- Version bumps in `package.json`.
+- Git operations: `git push`, `git tag`, rebase/force-push, or branch deletion.
+- Editing `pnpm-lock.yaml` by hand (use `pnpm add` / `pnpm update` / `pnpm remove`).
+- Deleting files outside `.work/` or `dist/`.
+- Changing `CHANGELOG.md` release headers or published entries.
+- Modifying `ThirdPartyNotices.txt` by hand (regenerate via `pnpm run generate:licenses`).
 
-- Use custom error types extending Error
-- Log errors with context using `Logger.error()`
-- Graceful degradation for network/API failures
-- Validate external data with schema validators
+## Preserved Invariants
 
-## Repository Guidelines
+These defaults are load-bearing. Do not change them without explicit approval:
 
-### Commit Messages
-
-- Use a future-oriented manner, third-person singular present tense (e.g., 'Fixes', 'Updates', 'Improves', 'Adds', 'Removes')
-- Reference issues with #123 syntax for auto-linking
-- Keep first line under 72 characters
-
-### Branch Workflow
-
-- Feature branches from main
-- Prefix with feature type: feature/, bug/, debt/
-- Use descriptive names: feature/search-natural-language
-
-### Code Reviews
-
-- Check TypeScript compilation and tests pass
-- Verify no new ESLint violations
+- **Terser `drop_debugger`** — `webpack.config.mjs` relies on webpack 5's default `optimization.minimizer` (TerserPlugin) so that `pnpm run bundle` strips `debugger;` statements via Terser's default `compress.drop_debugger: true`. Any change that replaces the default minimizer must preserve this behavior.
+- **MCP network binding** — the HTTP server in `src/mcp/utils/transport.ts` binds `127.0.0.1` by default and applies DNS-rebinding protection with allowlisted hosts and origins. Do not relax this without explicit request.
+- **MCP contribution ID** — `wcai.McpDefinitionProvider` in `package.json`'s `contributes.mcpServerDefinitionProviders` is consumed by external configurations; do not rename it.
+- **Settings namespace** — all user-facing settings live under `wcai.*`. Do not rename existing keys or move them out of this namespace.
+- **Engine versions** — `engines.node` is `^22.15.1`. `engines.vscode` is `^1.101.0` (required for `mcpServerDefinitionProviders`).
+- **`packageManager`** — `pnpm@10.10.0`. Install via `corepack`; do not change the package manager.
 
 ## Development Environment
 
 ### Prerequisites
 
-- Node.js ≥ 22.15.1
-- pnpm ≥ 10.x (via corepack)
-- Git ≥ 2.7.2
+- **Node.js** ≥ 22.15.1 (matches `package.json` `engines.node`).
+- **Corepack** ≥ 0.31.0 (`corepack enable`).
+- **pnpm** ≥ 10.10.0 (installed via corepack).
+- **Git** ≥ 2.7.2.
+- **VS Code** ≥ 1.101.0 (for `mcpServerDefinitionProviders` support).
+
+### Bootstrap
+
+```
+nvm use
+corepack enable
+pnpm install
+```
 
 ### VS Code Tasks
 
-- Build - `Ctrl+Shift+P` → "Tasks: Run Task" → "npm: watch"
-- Test - Use VS Code's built-in test runner
-- Debug - `F5` to launch Extension Development Host
+- Build — `Ctrl+Shift+P` → "Tasks: Run Task" → "npm: watch".
+- Debug — `F5` to launch the Extension Development Host.
+- MCP logs — surface in VS Code's Output panel; verbosity controlled by `wcai.outputLevel`.
+
+## Development Commands
+
+### Build & Development
+
+```
+pnpm run build               # Development build (webpack --mode development)
+pnpm run bundle              # Production bundle (webpack --mode production)
+pnpm run bundle:extension    # Bundle only the extension entry
+pnpm run watch               # Watch mode for development
+pnpm run clean               # Remove dist/, out/, caches, tsbuildinfo
+```
+
+### Code Quality
+
+```
+pnpm run lint                # ESLint on TypeScript files
+pnpm run lint:fix            # ESLint with auto-fix
+pnpm run format              # Prettier write
+pnpm run format:check        # Prettier check (no writes)
+```
+
+### Packaging & Publishing
+
+Publishing requires approval (see "Hands-Off Actions").
+
+```
+pnpm run package             # Produce a .vsix
+pnpm run package-pre         # Pre-release .vsix
+pnpm run pub                 # Publish to marketplace (restricted)
+pnpm run pub-pre             # Publish pre-release (restricted)
+pnpm run generate:licenses   # Regenerate ThirdPartyNotices.txt
+```
+
+## Architecture Overview
+
+### Core Components
+
+- **`src/extension.ts`** — Activation entry point. Initializes logging, configuration, and the container, and registers commands and views.
+- **`src/container.ts`** — Service-locator container managing all services and providers.
+- **`src/mcp/definition-provider.ts`** — Implements VS Code 1.101+'s `McpServerDefinitionProvider`. This is how VS Code discovers and launches the MCP server; changes to how the server is surfaced to VS Code go here.
+- **`src/mcp/provider.ts`** — Registers MCP tools on the server. Current tools:
+  - `search-web-components`
+  - `get-web-component-details-by-tag-name`
+  - `get-web-component-details-by-class-name`
+  - `list-all-web-components`
+- **`src/mcp/utils/server.ts`** — MCP server factory (`createMcpServer`).
+- **`src/mcp/utils/transport.ts`** — HTTP server hosting two transports:
+  - Streamable HTTP at `POST /mcp` (with per-session `mcp-session-id` reuse).
+  - Legacy SSE at `GET /sse` (connection) and `POST /sse/messages` (message).
+
+  Includes DNS-rebinding protection (see "Preserved Invariants").
+
+- **`src/cem/locator.ts`, `src/cem/reader.ts`** — Discover and parse `custom-elements.json` from workspaces and installed dependencies, with caching and include/exclude filtering.
+- **`src/commands/`** — VS Code command implementations (MCP controls, manifest actions, tree refresh, install helper).
+- **`src/views/`, `src/views/nodes/`** — Tree view for discovered manifests and the MCP server node.
+- **`src/quickpicks/`** — Quick pick / input implementations (e.g., manifest picker).
+- **`src/system/`** — Logging, configuration, decorators, Disposable/EventEmitter utilities, helpers.
+- **`src/env/node/`** — Node-only platform implementations (`crypto`, `hrtime`, `platform`) imported via the `@env/` path alias. Prepares for a future browser/webworker target; today only `node` exists.
+
+### Key Data Flow
+
+1. Extension activates (triggered by a workspace containing `custom-elements.json` or `package.json`).
+2. CEM files are discovered, parsed, and cached.
+3. VS Code's MCP definition provider surfaces the server to consumers (Copilot Chat, etc.).
+4. On connection, the HTTP transport spins up a session-bound `McpServer` and registers the tools listed above.
+5. The tree view shows discovered manifests with include/exclude controls; `wcai.manifests.exclude` persists excludes.
+
+### Configuration
+
+User-facing settings under the `wcai.*` namespace (declared in `package.json` `contributes.configuration`):
+
+- `wcai.outputLevel` — Logging verbosity (`off`, `error`, `warn`, `info`, `debug`).
+- `wcai.manifests.exclude` — Array of manifest URIs to exclude.
+- `wcai.mcp.host` / `wcai.mcp.port` — MCP server network configuration.
+- `wcai.mcp.storeHostAndPortOnStart` — Whether to persist the assigned host/port after startup.
+
+### Build System
+
+- Webpack 5 + `ts-loader`; Node.js target for the extension.
+- TypeScript project references (`tsconfig.json` → `tsconfig.node.json`; `tsconfig.base.json` holds shared compiler options: `target: es2022`, `module: esnext`, `moduleResolution: Bundler`, `strict: true`, `experimentalDecorators: true`).
+- Production build (`pnpm run bundle`) relies on webpack 5's default TerserPlugin (see "Preserved Invariants" re: `drop_debugger`).
+
+## Coding Standards & Style Rules
+
+### TypeScript
+
+- `strict: true` in `tsconfig.base.json`; `recommendedTypeChecked` ESLint config.
+- `any` is not currently blocked by ESLint (`no-explicit-any: 'off'`), but prefer specific types or `unknown` for new code; keep `any` at genuinely dynamic boundaries.
+- Explicit return types for exported/public methods.
+- Prefer `type` over `interface` for unions.
+- `import type` is required for type-only imports (enforced via `@typescript-eslint/consistent-type-imports`).
+
+### Imports
+
+ESLint enforces `import/order` with groups — built-in → external → internal → parent → sibling → index — alphabetized case-insensitively, with no blank lines between groups.
+
+- Use the `@env/` path alias for platform-specific code (see `src/env/node/`). Do not import from `src/env/node/` via a relative path.
+- Omit the `.ts` extension in imports (`import/extensions` rule).
+- No duplicate imports; `import/first` enforces hoisted imports.
+
+### Naming Conventions
+
+- **Classes**: PascalCase (no `I` prefix for interfaces).
+- **Methods / variables**: camelCase.
+- **Module-level constants**: camelCase (not SCREAMING_SNAKE_CASE).
+- **Private members**: leading underscore permitted.
+- **Files**: `camelCase.ts`; `kebab-case.ts` is acceptable where it matches existing siblings (e.g. `mcp-controls.ts`); `camelCase.utils.ts` for closely-related utility pairs.
+- **Folders**:
+  - Models under a `models/` sub-folder.
+  - Utilities under a `utils/` sub-folder.
+  - Extension-host-only utilities under `utils/-webview/` (reserved pattern; no webviews exist yet).
+
+### Code Structure
+
+- **Single responsibility** — each service has a focused purpose.
+- **Dependency injection** — services resolved through `Container`.
+- **Event-driven** — `vscode.EventEmitter` for service-to-service communication.
+- **Disposable pattern** — implement `vscode.Disposable` and register with the extension context or a parent disposable for cleanup.
+
+### Decorators
+
+Method and class decorators live in `src/system/decorators/`. TypeScript's `experimentalDecorators: true` is on.
+
+| Decorator                 | File          | Purpose                                                                                              |
+| ------------------------- | ------------- | ---------------------------------------------------------------------------------------------------- |
+| `@command()`              | `command.ts`  | Class decorator for registering VS Code commands.                                                    |
+| `@log()` / `@debug()` / … | `log.ts`      | Method decorators for scoped logging (args, result, timing). Configurable via `LogOptions`.          |
+| `@memoize()`              | `memoize.ts`  | Caches return value on the instance. Caches rejected Promises too — invalidate explicitly if needed. |
+| resolver decorators       | `resolver.ts` | Config/container resolution helpers.                                                                 |
+
+### Error Handling
+
+- Log with context via `Logger.error(err, 'Short message')`.
+- Degrade gracefully for missing or malformed CEM files and for network/transport failures.
+- Validate external input (including incoming MCP tool arguments) with `zod` schemas.
+
+## Canonical Examples
+
+When implementing something new, look at these files first:
+
+| Task                     | Example File(s)                                                           |
+| ------------------------ | ------------------------------------------------------------------------- |
+| Register a new MCP tool  | `src/mcp/provider.ts` — existing `server.registerTool(...)` calls         |
+| Add a VS Code command    | `src/commands/mcp-controls.ts`                                            |
+| Manifest-related command | `src/commands/manifests-list.ts`                                          |
+| Tree view node           | `src/views/nodes/manifestItemNode.ts`, `src/views/nodes/mcpServerNode.ts` |
+| Tree view provider       | `src/views/manifestsView.ts`                                              |
+| Quick pick / input       | `src/quickpicks/manifestPicker.ts`                                        |
+| Configuration read/write | `src/system/configuration.ts` + `wcai.*` schema in `package.json`         |
+| Platform abstraction     | `src/env/node/` + `@env/` usage in `src/mcp/utils/transport.ts`           |
+| CEM discovery / parsing  | `src/cem/locator.ts`, `src/cem/reader.ts`                                 |
+| Decorator application    | `src/system/decorators/log.ts` + usages across `src/mcp/`                 |
+
+## Critical Rules
+
+Project-specific gotchas that don't fit "Working Style" or "Architecture":
+
+### MCP
+
+- MCP tool names are stable identifiers exposed to AI clients. Do not rename `search-web-components`, `get-web-component-details-by-tag-name`, `get-web-component-details-by-class-name`, or `list-all-web-components` without treating it as a breaking change.
+- The definition provider (`wcai.McpDefinitionProvider`) and the transports are independent; tool changes typically only require edits in `src/mcp/provider.ts`.
+- When modifying transports, preserve session lifecycle in `src/mcp/utils/transport.ts` — per-session `McpServer`, proper teardown on `res.on('close')`, and the DNS-rebinding protection.
+
+### CEM
+
+- Handle missing or malformed `custom-elements.json` files gracefully — a broken manifest in one dependency must not break discovery for others.
+- Respect the include/exclude filtering from `wcai.manifests.exclude`; do not re-resolve excluded URIs silently.
+
+### Build
+
+- `debugger;` statements are allowed in source but must only survive into production via Terser's default `drop_debugger`. Do not set a custom minimizer that breaks this.
+- If you change `webpack.config.mjs`, confirm both `pnpm run build` and `pnpm run bundle` succeed and that `dist/extension.js` does not contain `debugger`.
+
+### Settings
+
+- New settings must live under `wcai.*`, declared in `package.json` `contributes.configuration`, and exposed via `src/system/configuration.ts`.
+- Do not read settings directly via `vscode.workspace.getConfiguration` inside feature code if a typed accessor already exists.
+
+## Commit & Branch Conventions
+
+### Commit Messages
+
+- Use present-tense third-person verbs ending in `-s`: `Fixes`, `Updates`, `Improves`, `Adds`, `Removes`, `Refactors`.
+- Reference issues with `#123` syntax.
+- Keep the first line under 72 characters.
+- Update `CHANGELOG.md` for user-visible changes (features, fixes, breaking changes), following the existing format.
+
+### Branches
+
+- Feature branches from `main`.
+- Prefix with type: `feature/`, `bug/`, `debt/`.
+- Descriptive names, optionally with issue number: `feature/natural-language-search`, `bug/#42-cem-cache-invalidation`.
+
+### Code Review
+
+- Verify `pnpm run lint`, `pnpm run format:check`, and `pnpm run bundle` all pass.
+- Confirm no branch-owned issues remain (Rule #8).
+- Confirm `CHANGELOG.md` is updated for user-visible changes.
+
+## Working Documents
+
+- **Ephemeral planning, spec, summary, and review documents** authored by contributors (human or AI) must be written to the `.work/` folder at the repo root, which is gitignored.
+- **`docs/`** is reserved for long-lived, user-facing documentation only.
+- **Do not create new top-level `*.md` files** (e.g. `SETUP.md`, `NOTES.md`) or summaries of agent actions without being asked. The existing top-level docs — `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `AGENTS.md` — are the only ones that belong at the root.
+
+---
+
+**These guidelines are working if:** diffs are smaller, unrequested changes disappear, and questions arrive _before_ implementation rather than after a broken commit.
