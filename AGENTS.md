@@ -141,7 +141,7 @@ These defaults are load-bearing. Do not change them without explicit approval:
 - **MCP contribution ID** — `wcai.McpDefinitionProvider` in `package.json`'s `contributes.mcpServerDefinitionProviders` is consumed by external configurations; do not rename it.
 - **Settings namespace** — all user-facing settings live under `wcai.*`. Do not rename existing keys or move them out of this namespace.
 - **Engine versions** — `engines.node` is `^22.15.1`. `engines.vscode` is `^1.101.0` (required for `mcpServerDefinitionProviders`).
-- **`packageManager`** — `pnpm@10.10.0`. Install via `corepack`; do not change the package manager.
+- **`packageManager`** — `pnpm@11.5.1`. Install via `corepack`; do not change the package manager.
 
 ## Development Environment
 
@@ -149,7 +149,7 @@ These defaults are load-bearing. Do not change them without explicit approval:
 
 - **Node.js** ≥ 22.15.1 (matches `package.json` `engines.node`).
 - **Corepack** ≥ 0.31.0 (`corepack enable`).
-- **pnpm** ≥ 10.10.0 (installed via corepack).
+- **pnpm** ≥ 11.5.1 (installed via corepack).
 - **Git** ≥ 2.7.2.
 - **VS Code** ≥ 1.101.0 (for `mcpServerDefinitionProviders` support).
 

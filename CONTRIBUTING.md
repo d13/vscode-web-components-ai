@@ -16,7 +16,7 @@ Ensure that you've read through the extensions guidelines and follow the best pr
 
 - [NodeJS](https://nodejs.org/), `>= 22.15.1`
 - [Corepack](https://nodejs.org/docs/latest-v22.x/api/corepack.html), `>= 0.31.0`
-- [pnpm](https://pnpm.io/), `>= 10.10.0` (installs using corepack)
+- [pnpm](https://pnpm.io/), `>= 11.5.1` (installs using corepack)
 
 For those using [nvm](https://github.com/nvm-sh/nvm), simply run the following command to install the required version of NodeJS:
 
