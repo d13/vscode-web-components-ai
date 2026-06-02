@@ -14,6 +14,9 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Changed
 
+- Parallelizes dependency manifest discovery with bounded concurrency (up to 24 simultaneous reads), reducing startup time in large workspaces with many declared packages.
+- Defers manifest item tooltip construction to hover time rather than building every tooltip on each tree refresh.
+- Caches the `manifest://components` MCP resource payload and invalidates it only when manifests or configuration change, avoiding redundant JSON serialization on every request.
 - Quiets manifest discovery: missing or unreadable `package.json` files are now logged instead of raised as warning notifications, removing toast spam in monorepos and partial installs.
 - Removes the success notification after running `Locate Manifests`; progress appears in the status bar and the command is cancellable.
 - Removes include/exclude toast notifications; the action is reflected in the tree and logged at info level.
