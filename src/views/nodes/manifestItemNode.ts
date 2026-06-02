@@ -21,8 +21,9 @@ export class ManifestItemNode extends TreeItem {
     this.sources = sources;
     this.isExcluded = isExcluded;
 
-    // Set the tooltip with detailed information
-    this.tooltip = this.createTooltip();
+    // Tooltip is built lazily via the view's resolveTreeItem so it is only
+    // constructed for nodes the user actually hovers, not for every node on
+    // every refresh.
 
     // Set the description based on source information
     this.description = this.createDescription();
@@ -43,7 +44,7 @@ export class ManifestItemNode extends TreeItem {
     };
   }
 
-  private createTooltip(): MarkdownString {
+  buildTooltip(): MarkdownString {
     const label = typeof this.label === 'string' ? this.label : this.label?.label;
 
     // Header block: bold label plus key facts, joined with markdown hard breaks.

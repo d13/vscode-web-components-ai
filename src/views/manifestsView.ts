@@ -72,21 +72,10 @@ export class ManifestsView extends ViewBase<ManifestTreeElement> {
       return new ManifestItemNode(uri, sources, isExcluded);
     });
 
-    const localManifests = manifestItems
-      .filter(item => item.sources.some(source => source.isLocal))
-      .sort((a, b) => {
-        const aLabel = typeof a.label === 'string' ? a.label : (a.label?.label ?? '');
-        const bLabel = typeof b.label === 'string' ? b.label : (b.label?.label ?? '');
-        return aLabel.localeCompare(bLabel);
-      });
-
-    const dependencyManifests = manifestItems
-      .filter(item => item.sources.some(source => !source.isLocal))
-      .sort((a, b) => {
-        const aLabel = typeof a.label === 'string' ? a.label : (a.label?.label ?? '');
-        const bLabel = typeof b.label === 'string' ? b.label : (b.label?.label ?? '');
-        return aLabel.localeCompare(bLabel);
-      });
+    const localManifests = this.sortByLabel(manifestItems.filter(item => item.sources.some(source => source.isLocal)));
+    const dependencyManifests = this.sortByLabel(
+      manifestItems.filter(item => item.sources.some(source => !source.isLocal)),
+    );
 
     const groups: ManifestGroupedItemNode[] = [];
     if (localManifests.length > 0) {
@@ -111,6 +100,30 @@ export class ManifestsView extends ViewBase<ManifestTreeElement> {
    */
   getTreeItem(element: ManifestTreeElement): TreeItem {
     return element;
+  }
+
+  /**
+   * Lazily fills in the (relatively expensive) manifest tooltip only when VS Code
+   * actually needs it, e.g. on hover, rather than for every node on every refresh.
+   */
+  resolveTreeItem(item: TreeItem, element: ManifestTreeElement): TreeItem {
+    if (element instanceof ManifestItemNode && item.tooltip == null) {
+      item.tooltip = element.buildTooltip();
+    }
+    return item;
+  }
+
+  /**
+   * Sorts manifest items by their display label, computing each label once.
+   */
+  private sortByLabel(items: ManifestItemNode[]): ManifestItemNode[] {
+    return items
+      .map(item => ({
+        item,
+        label: typeof item.label === 'string' ? item.label : (item.label?.label ?? ''),
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label))
+      .map(entry => entry.item);
   }
 
   /**
