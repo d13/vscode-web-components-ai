@@ -1,7 +1,9 @@
 import { window } from 'vscode';
 import type { Container } from '../container';
+import { executeCoreCommand } from '../system/command';
 import { configuration } from '../system/configuration';
 import { command } from '../system/decorators/command';
+import { Logger } from '../system/logger';
 import { ManifestItemNode } from '../views/nodes/manifestItemNode';
 import { CommandBase } from './base';
 
@@ -34,18 +36,27 @@ export class IncludeManifestCommand extends CommandBase {
       const excludeConfig = configuration.get('manifests.exclude');
       const uriString = item.uri.toString();
 
-      // Remove from exclude list if present
       const updatedConfig = excludeConfig.filter(uri => uri !== uriString);
-
-      if (updatedConfig.length === excludeConfig.length) {
-        window.showInformationMessage('Manifest is already included');
-        return;
-      }
+      if (updatedConfig.length === excludeConfig.length) return;
 
       await configuration.updateEffective('manifests.exclude', updatedConfig);
-      window.showInformationMessage(`Included manifest: ${item.label}`);
     } catch (error) {
-      window.showErrorMessage(`Failed to include manifest: ${error}`);
+      Logger.error(error, 'IncludeManifestCommand');
+      const message = error instanceof Error ? error.message : String(error);
+      const retry = { title: 'Retry' };
+      const openSettings = { title: 'Open Settings' };
+      const cancel = { title: 'Cancel', isCloseAffordance: true };
+      const choice = await window.showErrorMessage(
+        `Failed to include manifest: ${message}`,
+        retry,
+        openSettings,
+        cancel,
+      );
+      if (choice === retry) {
+        void this.execute(item);
+      } else if (choice === openSettings) {
+        void executeCoreCommand('workbench.action.openSettings', 'wcai.manifests.exclude');
+      }
     }
   }
 }
@@ -65,17 +76,27 @@ export class ExcludeManifestCommand extends CommandBase {
       const excludeConfig = configuration.get('manifests.exclude');
       const uriString = item.uri.toString();
 
-      // Add to exclude list if not already present
-      if (excludeConfig.includes(uriString)) {
-        window.showInformationMessage('Manifest is already excluded');
-        return;
-      }
+      if (excludeConfig.includes(uriString)) return;
 
       const updatedConfig = [...excludeConfig, uriString];
       await configuration.updateEffective('manifests.exclude', updatedConfig);
-      window.showInformationMessage(`Excluded manifest: ${item.label}`);
     } catch (error) {
-      window.showErrorMessage(`Failed to exclude manifest: ${error}`);
+      Logger.error(error, 'ExcludeManifestCommand');
+      const message = error instanceof Error ? error.message : String(error);
+      const retry = { title: 'Retry' };
+      const openSettings = { title: 'Open Settings' };
+      const cancel = { title: 'Cancel', isCloseAffordance: true };
+      const choice = await window.showErrorMessage(
+        `Failed to exclude manifest: ${message}`,
+        retry,
+        openSettings,
+        cancel,
+      );
+      if (choice === retry) {
+        void this.execute(item);
+      } else if (choice === openSettings) {
+        void executeCoreCommand('workbench.action.openSettings', 'wcai.manifests.exclude');
+      }
     }
   }
 }

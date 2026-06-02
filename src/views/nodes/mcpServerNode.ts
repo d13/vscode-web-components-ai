@@ -1,4 +1,4 @@
-import { TreeItem, TreeItemCollapsibleState, ThemeIcon, ThemeColor } from 'vscode';
+import { MarkdownString, ThemeColor, ThemeIcon, TreeItem, TreeItemCollapsibleState } from 'vscode';
 import type { HttpTransportInfo } from '../../mcp/utils/transport';
 
 /**
@@ -10,34 +10,39 @@ export class McpServerNode extends TreeItem {
 
   constructor(serverInfo: HttpTransportInfo | undefined) {
     const isRunning = serverInfo !== undefined;
-    const label = isRunning ? `MCP Server: ${serverInfo.url}` : 'MCP Server: Stopped';
-
-    super(label, TreeItemCollapsibleState.None);
+    super('MCP Server', TreeItemCollapsibleState.None);
 
     this.serverInfo = serverInfo;
     this.isRunning = isRunning;
 
-    // Set icon and styling based on server state
     if (isRunning) {
-      this.iconPath = new ThemeIcon('server-process', new ThemeColor('debugIcon.startForeground'));
+      this.iconPath = new ThemeIcon('mcp', new ThemeColor('debugIcon.startForeground'));
       this.contextValue = 'mcpServerRunning';
+      this.description = serverInfo.url;
       this.tooltip = this.createRunningTooltip(serverInfo);
-      this.description = 'Running';
     } else {
-      this.iconPath = new ThemeIcon('server-process', new ThemeColor('debugIcon.disconnectForeground'));
+      this.iconPath = new ThemeIcon('mcp', new ThemeColor('debugIcon.disconnectForeground'));
       this.contextValue = 'mcpServerStopped';
-      this.tooltip = 'MCP Server is not running';
       this.description = 'Stopped';
+      this.tooltip = this.createStoppedTooltip();
     }
   }
 
-  private createRunningTooltip(serverInfo: HttpTransportInfo): string {
-    return [
-      `MCP Server running at ${serverInfo.url}`,
-      `HTTP: ${serverInfo.mcpUrl}`,
-      `SSE: ${serverInfo.sseUrl}`,
-      '',
-      'Click the copy inline action to copy the server configuration',
-    ].join('\n');
+  private createRunningTooltip(serverInfo: HttpTransportInfo): MarkdownString {
+    const md = new MarkdownString(undefined, true);
+    md.isTrusted = true;
+    md.appendMarkdown(`**MCP Server** — running\n\n`);
+    md.appendMarkdown(`- URL: \`${serverInfo.url}\`\n`);
+    md.appendMarkdown(`- HTTP: \`${serverInfo.mcpUrl}\`\n`);
+    md.appendMarkdown(`- SSE: \`${serverInfo.sseUrl}\``);
+    return md;
+  }
+
+  private createStoppedTooltip(): MarkdownString {
+    const md = new MarkdownString(undefined, true);
+    md.isTrusted = true;
+    md.appendMarkdown(`**MCP Server** — stopped\n\n`);
+    md.appendMarkdown(`[Start server](command:wcai.mcp.start)`);
+    return md;
   }
 }

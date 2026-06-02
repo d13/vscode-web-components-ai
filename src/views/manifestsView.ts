@@ -1,6 +1,6 @@
 import type { TreeItem, ProviderResult, Uri, Disposable } from 'vscode';
 import type { Container } from '../container';
-import { executeCommand } from '../system/command';
+import { executeCommand, executeCoreCommand } from '../system/command';
 import { configuration } from '../system/configuration';
 import { ViewBase } from './base';
 import { LoadingNode } from './nodes/loadingNode';
@@ -57,34 +57,49 @@ export class ManifestsView extends ViewBase<ManifestTreeElement> {
     const excludeConfig = configuration.get('manifests.exclude');
     const allSources = this.container.locator.getAllManifestSources();
 
-    if (manifests.length > 0) {
-      // Create manifest tree items
-      const manifestItems: ManifestItemNode[] = manifests.map(uri => {
-        const isExcluded = excludeConfig.includes(uri.toString());
-        const sources = allSources.get(uri.toString()) || [];
-        return new ManifestItemNode(uri, sources, isExcluded);
-      });
+    void executeCoreCommand('setContext', 'wcai:manifestsLoaded', true);
+    void executeCoreCommand('setContext', 'wcai:hasManifests', manifests.length > 0);
 
-      // Group manifests by type
-      const localManifests = manifestItems.filter(item => item.sources.some(source => source.isLocal));
-
-      const dependencyManifests = manifestItems.filter(item => item.sources.some(source => !source.isLocal));
-
-      const groups: ManifestGroupedItemNode[] = [];
-
-      if (localManifests.length > 0) {
-        groups.push(new ManifestGroupedItemNode('Local Manifests', localManifests));
-      }
-
-      if (dependencyManifests.length > 0) {
-        groups.push(new ManifestGroupedItemNode('Dependency Manifests', dependencyManifests));
-      }
-
-      this._groupedData = groups;
-      result.push(...groups);
+    if (manifests.length === 0) {
+      // Return an empty list so the configured viewsWelcome content takes over.
+      this._groupedData = [];
+      return [];
     }
 
-    // Add MCP server status node at the top
+    const manifestItems: ManifestItemNode[] = manifests.map(uri => {
+      const isExcluded = excludeConfig.includes(uri.toString());
+      const sources = allSources.get(uri.toString()) || [];
+      return new ManifestItemNode(uri, sources, isExcluded);
+    });
+
+    const localManifests = manifestItems
+      .filter(item => item.sources.some(source => source.isLocal))
+      .sort((a, b) => {
+        const aLabel = typeof a.label === 'string' ? a.label : (a.label?.label ?? '');
+        const bLabel = typeof b.label === 'string' ? b.label : (b.label?.label ?? '');
+        return aLabel.localeCompare(bLabel);
+      });
+
+    const dependencyManifests = manifestItems
+      .filter(item => item.sources.some(source => !source.isLocal))
+      .sort((a, b) => {
+        const aLabel = typeof a.label === 'string' ? a.label : (a.label?.label ?? '');
+        const bLabel = typeof b.label === 'string' ? b.label : (b.label?.label ?? '');
+        return aLabel.localeCompare(bLabel);
+      });
+
+    const groups: ManifestGroupedItemNode[] = [];
+    if (localManifests.length > 0) {
+      groups.push(new ManifestGroupedItemNode('Local Manifests', localManifests));
+    }
+    if (dependencyManifests.length > 0) {
+      groups.push(new ManifestGroupedItemNode('Dependency Manifests', dependencyManifests));
+    }
+
+    this._groupedData = groups;
+    result.push(...groups);
+
+    // MCP server status node sits above the groups when there is something to show.
     const serverInfo = this.container.mcp.getServerInfo();
     result.unshift(new McpServerNode(serverInfo));
 

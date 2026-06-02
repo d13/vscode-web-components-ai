@@ -20,7 +20,7 @@ export class ListManifestsCommand extends CommandBase {
         matchOnDescription: true,
         matchOnDetail: true,
         canPickMany: false,
-        placeHolder: 'Select a manifest to configure (coming soon)',
+        placeHolder: 'Select a manifest to open',
       },
     });
 

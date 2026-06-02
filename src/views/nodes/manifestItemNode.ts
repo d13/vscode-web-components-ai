@@ -1,5 +1,5 @@
 import type { Uri } from 'vscode';
-import { TreeItem, TreeItemCollapsibleState, ThemeIcon, ThemeColor, workspace } from 'vscode';
+import { MarkdownString, TreeItem, TreeItemCollapsibleState, ThemeIcon, ThemeColor, workspace } from 'vscode';
 import type { ManifestSource } from '../../cem/locator';
 
 /**
@@ -12,9 +12,10 @@ export class ManifestItemNode extends TreeItem {
 
   constructor(uri: Uri, sources: ManifestSource[], isExcluded: boolean = false) {
     const workspaceFolder = workspace.getWorkspaceFolder(uri);
-    const relativePath = workspaceFolder ? workspace.asRelativePath(uri, false) : uri.fsPath;
+    const dependencyName = sources.find(s => s.dependencyName)?.dependencyName;
+    const label = dependencyName ?? (workspaceFolder ? workspace.asRelativePath(uri, false) : uri.fsPath);
 
-    super(relativePath, TreeItemCollapsibleState.None);
+    super(label, TreeItemCollapsibleState.None);
 
     this.uri = uri;
     this.sources = sources;
@@ -29,7 +30,7 @@ export class ManifestItemNode extends TreeItem {
     // Set the icon based on exclusion status
     this.iconPath = isExcluded
       ? new ThemeIcon('eye-closed', new ThemeColor('disabledForeground'))
-      : new ThemeIcon('file-code');
+      : new ThemeIcon('json');
 
     // Set context value for conditional commands
     this.contextValue = isExcluded ? 'manifestExcluded' : 'manifestIncluded';
@@ -42,62 +43,63 @@ export class ManifestItemNode extends TreeItem {
     };
   }
 
-  private createTooltip(): string {
-    const lines: string[] = [];
-    lines.push(`**${this.label}**`);
-    lines.push(`Path: ${this.uri.fsPath}`);
+  private createTooltip(): MarkdownString {
+    const label = typeof this.label === 'string' ? this.label : this.label?.label;
 
-    if (this.isExcluded) {
-      lines.push('Status: **Excluded**');
-    } else {
-      lines.push('Status: **Included**');
-    }
+    // Header block: bold label plus key facts, joined with markdown hard breaks.
+    const header = [
+      `**${label}**`,
+      `Path: \`${workspace.asRelativePath(this.uri, false)}\``,
+      `Status: **${this.isExcluded ? 'Excluded' : 'Included'}**`,
+    ].join('  \n');
+
+    const sections = [header];
 
     if (this.sources.length > 0) {
-      lines.push('');
-      lines.push('**Sources:**');
+      const sourceLines: string[] = ['**Sources:**'];
       this.sources.forEach(source => {
         if (source.dependencyName) {
-          lines.push(`• Dependency: ${source.dependencyName}`);
+          sourceLines.push(`- Dependency: ${source.dependencyName}`);
         } else if (source.isLocal) {
-          lines.push('• Local workspace');
+          sourceLines.push('- Local workspace');
         }
 
         if (source.packageJson) {
           const packagePath = workspace.asRelativePath(source.packageJson, false);
-          lines.push(`  Package: ${packagePath}`);
+          sourceLines.push(`  - Package: \`${packagePath}\``);
         }
       });
+      sections.push(sourceLines.join('\n'));
     }
 
-    return lines.join('\n');
+    return new MarkdownString(sections.join('\n\n'));
   }
 
   private createDescription(): string {
-    if (this.sources.length === 0) {
+    const depSources = this.sources.filter(s => s.dependencyName);
+
+    if (depSources.length === 0) {
       return this.isExcluded ? '(excluded)' : '';
     }
 
-    const descriptions: string[] = [];
+    const parts: string[] = [];
 
-    // Add dependency information
-    const dependencies = this.sources.filter(s => s.dependencyName).map(s => s.dependencyName!);
+    parts.push(workspace.asRelativePath(this.uri, false));
 
-    if (dependencies.length > 0) {
-      descriptions.push(`deps: ${dependencies.join(', ')}`);
+    // Show any additional packages that also reference this manifest
+    const labelStr = typeof this.label === 'string' ? this.label : this.label?.label;
+    const extraDeps = depSources.map(s => s.dependencyName!).filter(name => name !== labelStr);
+    if (extraDeps.length > 0) {
+      const maxShown = 2;
+      const shown = extraDeps.slice(0, maxShown).join(', ');
+      const extra = extraDeps.length - maxShown;
+      parts.push(extra > 0 ? `${shown} (+${extra} more)` : shown);
     }
 
-    // Add local indicator
-    const hasLocal = this.sources.some(s => s.isLocal && !s.dependencyName);
-    if (hasLocal) {
-      descriptions.push('local');
-    }
-
-    // Add exclusion status
     if (this.isExcluded) {
-      descriptions.push('excluded');
+      parts.push('excluded');
     }
 
-    return descriptions.length > 0 ? `(${descriptions.join(', ')})` : '';
+    return parts.join(' · ');
   }
 }
