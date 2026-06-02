@@ -1,6 +1,5 @@
 {
   "compilerOptions": {
-    "baseUrl": ".",
     "esModuleInterop": true,
     "experimentalDecorators": true,
     "forceConsistentCasingInFileNames": true,
@@ -20,6 +19,7 @@
     "sourceMap": true,
     "strict": true,
     "target": "es2022",
+    "types": ["node", "vscode"],
     "useDefineForClassFields": true,
     "useUnknownInCatchVariables": false
   }
