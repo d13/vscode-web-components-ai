@@ -5,13 +5,6 @@ import { command } from '../system/decorators/command';
 import { Logger } from '../system/logger';
 import { CommandBase } from './base';
 
-// @command('wcai.locateManifests')
-// export function locateManifests(_container: Container) {
-//     return () => {
-//         console.log('Locate manifests command executed');
-//     };
-// }
-
 @command()
 export class LocateManifestsCommand extends CommandBase {
   constructor(container: Container) {
@@ -19,23 +12,29 @@ export class LocateManifestsCommand extends CommandBase {
   }
 
   async execute(options?: ManifestLocateOptions) {
+    // Silent runs (e.g. tree view refresh) skip progress UI; the tree's own
+    // loading state already provides feedback.
+    if (options?.silent) {
+      try {
+        await this.container.locator.locate(options);
+      } catch (error) {
+        Logger.error(error, 'Failed to locate manifests');
+      }
+      return;
+    }
+
     await window.withProgress(
       {
-        location: ProgressLocation.Notification,
-        title: 'Locating manifests...',
-        cancellable: false,
+        location: ProgressLocation.Window,
+        title: 'Locating manifests…',
       },
       async () => {
-        return this.container.locator
-          .locate(options)
-          .then(manifests => {
-            const message = `Located ${manifests.length} manifest files`;
-            Logger.log(message);
-            window.showInformationMessage(message);
-          })
-          .catch(error => {
-            Logger.error('Failed to locate manifests', error);
-          });
+        try {
+          const manifests = await this.container.locator.locate(options);
+          Logger.log(`Located ${manifests.length} manifest file(s)`);
+        } catch (error) {
+          Logger.error(error, 'Failed to locate manifests');
+        }
       },
     );
   }

@@ -116,14 +116,22 @@ export async function createHttpTransport(
 
   return new Promise((resolve, reject) => {
     try {
+      let listening = false;
       httpServer.on('error', ex => {
+        // Pre-listen failures (e.g. EADDRINUSE) reject the start promise so the
+        // caller can react; runtime errors after listen() resolved are logged
+        // only, since the promise is already settled.
+        if (!listening) {
+          reject(ex);
+          return;
+        }
         debugger;
         Logger.error(ex, 'MCP HTTP server error');
-        reject(ex);
       });
 
       // Let the OS assign an available port by listening on port 0
       httpServer.listen(port, hostName, () => {
+        listening = true;
         const address = httpServer.address();
         if (address == null || typeof address === 'string') {
           reject(new Error('Failed to get server address'));

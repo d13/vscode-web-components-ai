@@ -1,8 +1,10 @@
-import type { WorkspaceFoldersChangeEvent, Disposable, Event, CancellationToken, WorkspaceFolder } from 'vscode';
-import { Uri, EventEmitter, workspace, window } from 'vscode';
+import type { Disposable, Event, WorkspaceFolder } from 'vscode';
+import { CancellationTokenSource, EventEmitter, FileSystemError, Uri, workspace } from 'vscode';
 import type { Container } from '../container';
 import { Logger } from '../system/logger';
 import { areEqual } from '../system/set';
+
+const workspaceChangeDebounceMs = 250;
 
 export interface ParsedPackageFile {
   name: string;
@@ -14,7 +16,6 @@ export interface ParsedPackageFile {
 export interface ManifestLocateOptions {
   force?: boolean;
   silent?: boolean;
-  token?: CancellationToken;
 }
 
 export interface ManifestSource {
@@ -42,36 +43,57 @@ export class ManifestLocationProvider implements Disposable {
     return this._onDidChange.event;
   }
 
+  private _runTokenSource: CancellationTokenSource | undefined;
+  private _workspaceChangeTimer: ReturnType<typeof setTimeout> | undefined;
+
   constructor(private readonly _container: Container) {
     this.locate();
 
-    this._disposables.push(
-      // TODO: this should be configurable
-      workspace.onDidChangeWorkspaceFolders((_e: WorkspaceFoldersChangeEvent) => this.locate()),
-    );
+    this._disposables.push(workspace.onDidChangeWorkspaceFolders(() => this.scheduleLocate()));
+  }
+
+  private scheduleLocate(): void {
+    if (this._workspaceChangeTimer) clearTimeout(this._workspaceChangeTimer);
+    this._workspaceChangeTimer = setTimeout(() => {
+      this._workspaceChangeTimer = undefined;
+      void this.locate({ force: true });
+    }, workspaceChangeDebounceMs);
   }
 
   async locate(options?: ManifestLocateOptions): Promise<Uri[]> {
-    const { force, silent, token } = options ?? {};
+    const { force, silent } = options ?? {};
 
     // TODO: add etag check for caching
     if (force === true || this._manifestUris === undefined) {
+      // Cancel any in-flight run so we don't emit stale results.
+      this._runTokenSource?.cancel();
+      this._runTokenSource?.dispose();
+      this._runTokenSource = new CancellationTokenSource();
+      const token = this._runTokenSource.token;
+
       const manifestUrisSet = new Set<Uri>();
-      this._manifestSources.clear();
+      const pendingSources: Map<string, ManifestSource[]> = new Map();
 
       const localPackages = await this.findLocalPackages();
+      if (token.isCancellationRequested) return Array.from(this._manifestUris ?? []);
+
       for (const uri of localPackages) {
         const manifests = await this.findManifestsFromPackage(uri, {
           includeDependencies: true,
-          token,
+          pendingSources,
         });
+        if (token.isCancellationRequested) return Array.from(this._manifestUris ?? []);
         manifests.forEach(m => manifestUrisSet.add(m));
       }
 
       if (manifestUrisSet.size === 0) {
-        const localManifests = await this.findLocalManifests();
+        const localManifests = await this.findLocalManifests(pendingSources);
+        if (token.isCancellationRequested) return Array.from(this._manifestUris ?? []);
         localManifests.forEach(m => manifestUrisSet.add(m));
       }
+
+      // Commit results atomically once cancellation is past.
+      this._manifestSources = pendingSources;
 
       if (force === true || this._manifestUris == null || !areEqual(this._manifestUris, manifestUrisSet)) {
         this._manifestUris = manifestUrisSet;
@@ -100,9 +122,9 @@ export class ManifestLocationProvider implements Disposable {
     return new Map(this._manifestSources);
   }
 
-  private addManifestSource(uri: Uri, source: ManifestSource): void {
+  private addManifestSource(target: Map<string, ManifestSource[]>, uri: Uri, source: ManifestSource): void {
     const key = uri.toString();
-    const sources = this._manifestSources.get(key) || [];
+    const sources = target.get(key) || [];
 
     // Check if this exact source already exists
     const exists = sources.some(
@@ -114,7 +136,7 @@ export class ManifestLocationProvider implements Disposable {
 
     if (!exists) {
       sources.push(source);
-      this._manifestSources.set(key, sources);
+      target.set(key, sources);
     }
   }
 
@@ -131,7 +153,7 @@ export class ManifestLocationProvider implements Disposable {
     return localPackages;
   }
 
-  private async findLocalManifests(): Promise<Uri[]> {
+  private async findLocalManifests(pendingSources: Map<string, ManifestSource[]>): Promise<Uri[]> {
     const localManifests: Uri[] = [];
     try {
       const files = await workspace.findFiles('**/custom-elements.json', '**/node_modules/**/custom-elements.json');
@@ -141,7 +163,7 @@ export class ManifestLocationProvider implements Disposable {
 
         // Track source information for local manifests
         const workspaceFolder = workspace.getWorkspaceFolder(uri);
-        this.addManifestSource(uri, {
+        this.addManifestSource(pendingSources, uri, {
           uri,
           workspaceFolder,
           isLocal: true,
@@ -155,7 +177,11 @@ export class ManifestLocationProvider implements Disposable {
 
   private async findManifestsFromPackage(
     packageUri: Uri,
-    options?: { isLocal?: boolean; includeDependencies?: boolean; token?: CancellationToken },
+    options: {
+      pendingSources: Map<string, ManifestSource[]>;
+      isLocal?: boolean;
+      includeDependencies?: boolean;
+    },
   ): Promise<Uri[]> {
     const manifests: Uri[] = [];
     const workspaceFolder = workspace.getWorkspaceFolder(packageUri);
@@ -169,16 +195,16 @@ export class ManifestLocationProvider implements Disposable {
         manifests.push(manifestUri);
 
         // Track source information for package manifest
-        this.addManifestSource(manifestUri, {
+        this.addManifestSource(options.pendingSources, manifestUri, {
           uri: manifestUri,
           workspaceFolder,
           packageJson: packageUri,
           dependencyName: packageData.name,
-          isLocal: options?.isLocal ?? true,
+          isLocal: options.isLocal ?? true,
         });
       }
 
-      if (options?.includeDependencies) {
+      if (options.includeDependencies) {
         const dependencies = {
           ...(packageData.dependencies || {}),
           ...(packageData.devDependencies || {}),
@@ -187,38 +213,34 @@ export class ManifestLocationProvider implements Disposable {
         for (const dep of Object.keys(dependencies)) {
           const depPackageUri = Uri.joinPath(packageUri, '../', 'node_modules', dep, 'package.json');
           const depManifests = await this.findManifestsFromPackage(depPackageUri, {
+            pendingSources: options.pendingSources,
             isLocal: false,
             includeDependencies: false,
-            token: options.token,
           });
 
           if (depManifests.length > 0) {
             manifests.push(...depManifests);
-            // Update source information for dependency manifests
-            // for (const manifestUri of depManifests) {
-            //   this.addManifestSource(manifestUri, {
-            //     uri: manifestUri,
-            //     workspaceFolder,
-            //     packageJson: depPackageUri,
-            //     dependencyName: dep,
-            //     isLocal: false,
-            //   });
-            // }
           }
         }
       }
     } catch (error) {
-      // Handle errors gracefully, such as file not found or JSON parse errors
-      // If error is from a dependency, we may want to warn the user their dependencies may not be installed
-      Logger.error(error, 'ManifestLocationProvider.findManifestsFromPackage');
-      window.showWarningMessage(
-        `Unable to load package at ${packageUri.fsPath}. Please ensure all dependencies are installed.`,
-      );
+      // Missing package.json is expected for declared-but-uninstalled dependencies and for
+      // hoisted node_modules layouts (pnpm, workspace packages without their own install).
+      // Treat those as silent; only log parse errors or unexpected failures.
+      if (error instanceof FileSystemError && error.code === 'FileNotFound') {
+        Logger.debug(`Package not found at ${packageUri.fsPath}`);
+      } else {
+        const message = error instanceof Error ? error.message : String(error);
+        Logger.warn(`Unable to load package at ${packageUri.fsPath}: ${message}`);
+      }
     }
     return manifests;
   }
 
   dispose() {
+    if (this._workspaceChangeTimer) clearTimeout(this._workspaceChangeTimer);
+    this._runTokenSource?.cancel();
+    this._runTokenSource?.dispose();
     this._disposables.forEach(d => d.dispose());
   }
 }

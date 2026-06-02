@@ -16,7 +16,12 @@ export class McpInstallCommand extends CommandBase {
   async execute() {
     const serverInfo = this.container.mcp.getServerInfo();
     if (!serverInfo) {
-      void window.showErrorMessage('MCP server is not running.');
+      const start = { title: 'Start Server' };
+      const cancel = { title: 'Cancel', isCloseAffordance: true };
+      const choice = await window.showErrorMessage('MCP server is not running.', start, cancel);
+      if (choice === start) {
+        void executeCommand('wcai.mcp.start');
+      }
       return;
     }
 

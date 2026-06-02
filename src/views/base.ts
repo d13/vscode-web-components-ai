@@ -64,7 +64,13 @@ export abstract class ViewBase<T extends TreeItem> implements TreeDataProvider<T
       this._data = await this.loadData();
       this._onDidChangeTreeData.fire(element);
     } catch (error) {
-      window.showErrorMessage(`Failed to refresh tree view: ${error}`);
+      const retry = { title: 'Retry' };
+      const cancel = { title: 'Cancel', isCloseAffordance: true };
+      // Fire-and-forget: the `then` callback runs after `finally` resets
+      // `_isRefreshing`, so a retry can actually proceed.
+      void window.showErrorMessage(`Failed to refresh tree view: ${error}`, retry, cancel).then(choice => {
+        if (choice === retry) void this.refresh(element);
+      });
     } finally {
       this._isRefreshing = false;
       // Fire change event again when refreshing is complete

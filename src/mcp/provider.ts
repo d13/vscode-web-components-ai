@@ -1,21 +1,26 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Disposable, Event } from 'vscode';
-import { EventEmitter } from 'vscode';
+import { EventEmitter, window } from 'vscode';
 import { z } from 'zod';
 import { getComponentDetails } from '../cem/reader';
 import type { Container } from '../container';
-import { executeCommand } from '../system/command';
+import { executeCommand, executeCoreCommand } from '../system/command';
 import { configuration } from '../system/configuration';
 import { Logger } from '../system/logger';
 import type { HttpTransportInfo } from './utils/transport';
 import { createHttpTransport } from './utils/transport';
+
+function isAddressInUseError(error: unknown): error is NodeJS.ErrnoException {
+  return typeof error === 'object' && error !== null && (error as NodeJS.ErrnoException).code === 'EADDRINUSE';
+}
 
 export const MANIFEST_SCHEME = 'manifest' as const;
 
 export class McpProvider implements Disposable {
   private _disposables: Disposable[] = [];
   private httpTransport: HttpTransportInfo | undefined;
+  private _isStarting = false;
   private _onDidChangeHttpServerState = new EventEmitter<void>();
   get onDidChangeHttpServerState(): Event<void> {
     return this._onDidChangeHttpServerState.event;
@@ -59,10 +64,11 @@ export class McpProvider implements Disposable {
   }
 
   async start(silent = false): Promise<boolean> {
-    if (this.httpTransport?.httpServer) {
+    if (this.httpTransport?.httpServer || this._isStarting) {
       return true;
     }
 
+    this._isStarting = true;
     Logger.log('Starting MCP server');
 
     try {
@@ -96,10 +102,44 @@ export class McpProvider implements Disposable {
 
       return true;
     } catch (error) {
-      Logger.error('Failed to start MCP server', error);
+      if (isAddressInUseError(error)) {
+        const host = configuration.get('mcp.host') ?? '127.0.0.1';
+        const port = configuration.get('mcp.port') ?? 0;
+        Logger.warn(`MCP server cannot bind to ${host}:${port} — address already in use`);
+        void this.promptAddressInUse(host, port);
+        return false;
+      }
+      Logger.error(error, 'Failed to start MCP server');
+    } finally {
+      this._isStarting = false;
     }
 
     return false;
+  }
+
+  private async promptAddressInUse(host: string, port: number): Promise<void> {
+    const autoAssign = { title: 'Auto-Assign Port' };
+    const openSettings = { title: 'Open Settings' };
+    const cancel = { title: 'Cancel', isCloseAffordance: true };
+    const choice = await window.showWarningMessage(
+      `MCP server cannot start: ${host}:${port} is already in use.`,
+      autoAssign,
+      openSettings,
+      cancel,
+    );
+
+    if (choice === autoAssign) {
+      // Clear any stored port so the OS picks a free one, then restart immediately.
+      // updateEffective is a no-op when the port is already at its default (0), so
+      // an explicit start() call is required rather than relying on onDidChange.
+      await configuration.updateEffective('mcp.port', 0);
+      void this.start(true);
+      return;
+    }
+
+    if (choice === openSettings) {
+      void executeCoreCommand('workbench.action.openSettings', 'wcai.mcp.port');
+    }
   }
 
   async stop(): Promise<void> {
