@@ -131,7 +131,7 @@ export class McpProvider implements Disposable {
         description: 'All discovered web components as a single JSON document.',
         mimeType: 'application/json',
       },
-      async (uri: URL) => {
+      async uri => {
         const components = (await this._container.cem.getAllComponents()).map(component =>
           getComponentDetails(component),
         );
@@ -154,7 +154,7 @@ export class McpProvider implements Disposable {
         description: 'A single web component looked up by its custom element tag name.',
         mimeType: 'application/json',
       },
-      async (uri: URL, variables) => {
+      async (uri, variables) => {
         let component = await this._container.cem.getComponentByTagName(variables.tag as string);
         if (component) {
           component = getComponentDetails(component);

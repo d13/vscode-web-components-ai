@@ -283,27 +283,27 @@
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@wc-toolkit/cem-utilities": "^1.5.5",
     "custom-elements-manifest": "^2.1.0",
-    "zod": "^4.3.6"
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@eslint/js": "^9.35.0",
     "@types/node": "^22.18.1",
     "@types/vscode": "1.101.0",
-    "@typescript-eslint/eslint-plugin": "^8.42.0",
-    "@typescript-eslint/parser": "^8.42.0",
-    "@vscode/vsce": "^3.6.0",
-    "copy-webpack-plugin": "^13.0.1",
+    "@typescript-eslint/eslint-plugin": "^8.60.1",
+    "@typescript-eslint/parser": "^8.60.1",
+    "@vscode/vsce": "^3.9.1",
+    "copy-webpack-plugin": "^14.0.0",
     "eslint": "^9.35.0",
     "eslint-config-prettier": "^10.1.8",
-    "eslint-import-resolver-typescript": "^4.4.4",
+    "eslint-import-resolver-typescript": "^4.4.5",
     "eslint-plugin-import": "^2.32.0",
     "license-checker-rseidelsohn": "^4.4.2",
-    "prettier": "^3.6.2",
-    "ts-loader": "^9.5.4",
-    "typescript": "^5.9.2",
-    "typescript-eslint": "^8.42.0",
-    "webpack": "^5.101.3",
-    "webpack-cli": "^6.0.1"
+    "prettier": "^3.8.3",
+    "ts-loader": "^9.6.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.60.1",
+    "webpack": "^5.107.2",
+    "webpack-cli": "^7.0.3"
   },
-  "packageManager": "pnpm@10.10.0"
+  "packageManager": "pnpm@11.5.1+sha512.93f7b57422ea7068257235b4c16eb60762eb68e1dc23723199cc739043ea9be2c4143274a399d8c6defa2b1176226d9ca1c4b63482d6200c1a8fbaa78c1d1485"
 }
