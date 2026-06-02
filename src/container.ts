@@ -10,6 +10,7 @@ import { memoize } from './system/decorators/memoize';
 import { Logger } from './system/logger';
 import { Storage } from './system/storage';
 import { ManifestsView } from './views/manifestsView';
+import { McpStatusBar } from './views/mcpStatusBar';
 
 export class Container {
   static #instance: Container | undefined;
@@ -65,6 +66,8 @@ export class Container {
         showCollapseAll: false,
       }),
     );
+
+    this._disposables.push(new McpStatusBar(this));
 
     queueMicrotask(async () => {
       const definitionProviders = await getDefinitionProviders(this);

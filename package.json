@@ -116,6 +116,13 @@
             "description": "Saves the host and port of the MCP server after startup if they are not already in settings. This prevents MCP configuration files from needing to be updated after the MCP server is restarted.",
             "scope": "window",
             "order": 30
+          },
+          "wcai.mcp.statusBar.enabled": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show the MCP server status in the status bar.",
+            "scope": "window",
+            "order": 40
           }
         }
       }
@@ -145,13 +152,23 @@
         "command": "wcai.mcp.start",
         "title": "Start MCP Server",
         "category": "Web Components AI",
-        "icon": "$(plug)"
+        "icon": "$(play)"
       },
       {
         "command": "wcai.mcp.stop",
         "title": "Stop MCP Server",
         "category": "Web Components AI",
-        "icon": "$(debug-disconnect)"
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "wcai.mcp.statusBar.show",
+        "title": "Show MCP Status Bar Item",
+        "category": "Web Components AI"
+      },
+      {
+        "command": "wcai.mcp.statusBar.hide",
+        "title": "Hide MCP Status Bar Item",
+        "category": "Web Components AI"
       },
       {
         "command": "wcai.views.cemList.refresh",
@@ -204,12 +221,29 @@
           "id": "wcai.views.cemList",
           "name": "Manifests",
           "type": "tree",
-          "contextualTitle": "WCAI",
+          "contextualTitle": "Web Components AI",
           "icon": "$(file-code)"
         }
       ]
     },
+    "viewsWelcome": [
+      {
+        "view": "wcai.views.cemList",
+        "when": "wcai:manifestsLoaded && !wcai:hasManifests",
+        "contents": "No Custom Elements Manifests were found in this workspace.\n\nManifests come from a `custom-elements.json` file in your workspace or from a `package.json` dependency that declares one via its `customElements` field.\n[Locate Manifests](command:wcai.manifests.locate)\n[Learn About Manifests](https://custom-elements-manifest.open-wc.org/)"
+      }
+    ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "wcai.mcp.statusBar.show",
+          "when": "!config.wcai.mcp.statusBar.enabled"
+        },
+        {
+          "command": "wcai.mcp.statusBar.hide",
+          "when": "config.wcai.mcp.statusBar.enabled"
+        }
+      ],
       "view/title": [
         {
           "command": "wcai.views.cemList.refresh",
@@ -254,9 +288,19 @@
           "group": "inline"
         },
         {
+          "command": "wcai.mcp.stop",
+          "when": "view == wcai.views.cemList && viewItem == mcpServerRunning",
+          "group": "inline@1"
+        },
+        {
           "command": "wcai.views.cemList.copyMcpConfig",
           "when": "view == wcai.views.cemList && viewItem == mcpServerRunning",
-          "group": "inline"
+          "group": "inline@2"
+        },
+        {
+          "command": "wcai.mcp.start",
+          "when": "view == wcai.views.cemList && viewItem == mcpServerStopped",
+          "group": "inline@1"
         }
       ]
     }

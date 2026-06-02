@@ -9,6 +9,9 @@ export interface Config {
     readonly port: number | null;
     readonly host: string | null;
     readonly storeHostAndPortOnStart: boolean;
+    readonly statusBar: {
+      readonly enabled: boolean;
+    };
   };
 }
 
