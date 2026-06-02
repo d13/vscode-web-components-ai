@@ -6,6 +6,33 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+### Added
+
+- Adds an MCP server status bar item with a `wcai.mcp.statusBar.enabled` setting and `Show MCP Status Bar` / `Hide MCP Status Bar` commands to toggle it.
+- Adds inline _Start_ and _Stop_ actions on the MCP server item in the Manifests view.
+- Adds a welcome view to the Manifests panel when no Custom Elements Manifests are discovered, with a `Locate Manifests` action and a link to documentation.
+
+### Changed
+
+- Quiets manifest discovery: missing or unreadable `package.json` files are now logged instead of raised as warning notifications, removing toast spam in monorepos and partial installs.
+- Removes the success notification after running `Locate Manifests`; progress appears in the status bar and the command is cancellable.
+- Removes include/exclude toast notifications; the action is reflected in the tree and logged at info level.
+- Simplifies the MCP server tree node tooltip and replaces the copy-action narration with a `Start server` link when stopped.
+- Truncates long dependency lists in manifest descriptions to two names plus `(+N more)`; the full list is still shown in the tooltip.
+- Polishes view labels and the `List Custom Elements Manifests` quick pick placeholder.
+- Shows the package name (e.g., `@shoelace-style/shoelace`) as the label for dependency manifests instead of the full file path, making the list much easier to scan.
+- Shows the workspace-relative path to the manifest file as the description for each dependency manifest.
+- Sorts manifests alphabetically within the _Local Manifests_ and _Dependency Manifests_ groups.
+- Hover tooltips for manifest items now display workspace-relative paths and render with proper formatting.
+- Updates the manifest item icon to the JSON file icon.
+- Updates the MCP Server item icon to the MCP icon.
+
+### Fixed
+
+- Debounces `workspace.onDidChangeWorkspaceFolders` and cancels in-flight locate runs so rapid workspace changes no longer produce stale or interleaved results.
+- Detects `EADDRINUSE` when the MCP HTTP server cannot bind to the configured host/port and surfaces a warning notification with _Auto-Assign Port_ and _Open Settings_ actions instead of failing silently.
+- Adds actionable buttons to all error notifications: _Start Server_ on MCP-not-running errors, _Retry_ and _Open Settings_ on manifest include/exclude failures, and _Retry_ on tree view refresh failures.
+
 ## [1.2.1] - 2025-09-21
 
 ### Fixed
