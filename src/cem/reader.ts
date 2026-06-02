@@ -14,6 +14,7 @@ import { configuration } from '../system/configuration';
 import { Logger } from '../system/logger';
 
 export interface CustomElementsManifestReader extends Disposable {
+  readonly onDidChange: Event<void>;
   getAllComponents(): Promise<Component[]>;
   getComponentByTagName(tag: string): Promise<Component | undefined>;
   getComponentByClassName(className: string): Promise<Component | undefined>;
@@ -21,16 +22,22 @@ export interface CustomElementsManifestReader extends Disposable {
 }
 
 export class ManifestsProvider implements CustomElementsManifestReader {
+  private _onDidChange = new EventEmitter<void>();
+  readonly onDidChange: Event<void> = this._onDidChange.event;
+
   private manifests: ManifestReader[] | undefined = undefined;
   private _cachedEtag: number | undefined = undefined;
   private disposables: Disposable[] = [];
+  private manifestDisposables: Disposable[] = [];
 
   constructor(private readonly _container: Container) {
     this.disposables.push(
+      this._onDidChange,
       this._container.locator.onDidChange(_e => {
         if (this.etagIsStale()) {
           this.clearManifests();
           this._cachedEtag = undefined;
+          this._onDidChange.fire();
         }
       }),
 
@@ -39,6 +46,7 @@ export class ManifestsProvider implements CustomElementsManifestReader {
         if (e.affectsConfiguration('wcai.manifests.exclude')) {
           // Force refresh when exclude configuration changes
           this.clearManifests();
+          this._onDidChange.fire();
         }
       }),
     );
@@ -65,7 +73,11 @@ export class ManifestsProvider implements CustomElementsManifestReader {
     // Filter out excluded manifests
     const filteredUris = uris.filter(uri => !excludeConfig.includes(uri.toString()));
 
-    this.manifests = filteredUris.map(u => new ManifestReader(this._container, u));
+    this.manifests = filteredUris.map(u => {
+      const reader = new ManifestReader(this._container, u);
+      this.manifestDisposables.push(reader.onDidChange(() => this._onDidChange.fire()));
+      return reader;
+    });
     this._cachedEtag = currentEtag;
 
     if (filteredUris.length > 0) {
@@ -163,6 +175,8 @@ export class ManifestsProvider implements CustomElementsManifestReader {
   }
 
   private clearManifests(): void {
+    this.manifestDisposables.forEach(d => d.dispose());
+    this.manifestDisposables = [];
     this.manifests?.forEach(m => m.dispose());
     this.manifests = undefined;
   }
@@ -184,7 +198,7 @@ export class ManifestReader implements CustomElementsManifestReader {
   private _onDidChange = new EventEmitter<void>();
 
   constructor(
-    private readonly container: Container,
+    _container: Container,
     private readonly _uri: Uri,
   ) {
     this._setupFileWatcher();

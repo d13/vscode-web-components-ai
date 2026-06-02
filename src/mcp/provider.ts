@@ -26,9 +26,14 @@ export class McpProvider implements Disposable {
     return this._onDidChangeHttpServerState.event;
   }
 
+  private _cachedComponentsPayload: string | undefined;
+
   constructor(private readonly _container: Container) {
     this._disposables.push(
       this._onDidChangeHttpServerState,
+      this._container.cem.onDidChange(() => {
+        this._cachedComponentsPayload = undefined;
+      }),
       configuration.onDidChange(async e => {
         if (e.affectsConfiguration('mcp.port') || e.affectsConfiguration('mcp.host')) {
           if (this.httpTransport) {
@@ -172,14 +177,18 @@ export class McpProvider implements Disposable {
         mimeType: 'application/json',
       },
       async uri => {
-        const components = (await this._container.cem.getAllComponents()).map(component =>
-          getComponentDetails(component),
-        );
+        if (this._cachedComponentsPayload == null) {
+          const components = (await this._container.cem.getAllComponents()).map(component =>
+            getComponentDetails(component),
+          );
+          this._cachedComponentsPayload = JSON.stringify(components);
+        }
+
         return {
           contents: [
             {
               uri: uri.href,
-              text: JSON.stringify(components),
+              text: this._cachedComponentsPayload,
             },
           ],
         };
