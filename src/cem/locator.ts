@@ -39,6 +39,8 @@ export class ManifestLocationProvider implements Disposable {
     return this._etag;
   }
 
+  private _uninstalledDependencyFolders: Uri[] = [];
+
   private _onDidChange: EventEmitter<Uri[]> = new EventEmitter<Uri[]>();
   get onDidChange(): Event<Uri[]> {
     return this._onDidChange.event;
@@ -94,8 +96,12 @@ export class ManifestLocationProvider implements Disposable {
         localManifests.forEach(m => manifestUrisSet.add(m));
       }
 
+      const uninstalledDependencyFolders = await this.findUninstalledDependencyFolders(token);
+      if (token.isCancellationRequested) return Array.from(this._manifestUris ?? []);
+
       // Commit results atomically once cancellation is past.
       this._manifestSources = pendingSources;
+      this._uninstalledDependencyFolders = uninstalledDependencyFolders;
 
       if (force === true || this._manifestUris == null || !areEqual(this._manifestUris, manifestUrisSet)) {
         this._manifestUris = manifestUrisSet;
@@ -122,6 +128,14 @@ export class ManifestLocationProvider implements Disposable {
 
   getAllManifestSources(): Map<string, ManifestSource[]> {
     return new Map(this._manifestSources);
+  }
+
+  /**
+   * Workspace folders that declare dependencies in their root `package.json` but
+   * have no `node_modules` directory — i.e. their dependencies are not installed.
+   */
+  getUninstalledDependencyFolders(): Uri[] {
+    return [...this._uninstalledDependencyFolders];
   }
 
   private addManifestSource(target: Map<string, ManifestSource[]>, uri: Uri, source: ManifestSource): void {
@@ -153,6 +167,45 @@ export class ManifestLocationProvider implements Disposable {
     }
 
     return localPackages;
+  }
+
+  /**
+   * Checks each workspace folder's root `package.json`: if it declares any
+   * dependencies but the folder has no `node_modules` directory, its
+   * dependencies are not installed. Detection is per folder so multi-root
+   * workspaces report each affected folder independently.
+   */
+  private async findUninstalledDependencyFolders(token?: CancellationToken): Promise<Uri[]> {
+    const folders = workspace.workspaceFolders;
+    if (folders == null || folders.length === 0) return [];
+
+    const uninstalled: Uri[] = [];
+    for (const folder of folders) {
+      if (token?.isCancellationRequested) break;
+
+      const packageData = await this.readPackageFile(Uri.joinPath(folder.uri, 'package.json'));
+      if (packageData == null) continue;
+
+      const declaresDependencies =
+        Object.keys(packageData.dependencies ?? {}).length > 0 ||
+        Object.keys(packageData.devDependencies ?? {}).length > 0;
+      if (!declaresDependencies) continue;
+
+      if (!(await this.hasNodeModules(folder.uri))) {
+        uninstalled.push(folder.uri);
+      }
+    }
+
+    return uninstalled;
+  }
+
+  private async hasNodeModules(folderUri: Uri): Promise<boolean> {
+    try {
+      await workspace.fs.stat(Uri.joinPath(folderUri, 'node_modules'));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private async findLocalManifests(pendingSources: Map<string, ManifestSource[]>): Promise<Uri[]> {
