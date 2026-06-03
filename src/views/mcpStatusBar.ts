@@ -41,8 +41,8 @@ export class McpStatusBar implements Disposable {
     // Right-aligned, low priority so it sits near other extension-owned items
     // rather than next to the language/encoding indicators.
     this._item = window.createStatusBarItem('wcai.mcp', StatusBarAlignment.Right, 50);
-    this._item.name = 'MCP Server';
-    this._item.command = 'wcai.mcp.showInformation';
+    this._item.name = 'Web Component AI Tools: MCP Server';
+    this._item.command = 'wcai.views.cemList.focus';
   }
 
   private update(): void {
@@ -51,11 +51,11 @@ export class McpStatusBar implements Disposable {
 
     const info = this._container.mcp.getServerInfo();
     if (info) {
-      item.text = '$(plug) MCP';
+      item.text = '$(wcai-logo-outline) Running';
       item.tooltip = this.buildTooltip(info.url, info.mcpUrl, info.sseUrl);
       item.backgroundColor = undefined;
     } else {
-      item.text = '$(debug-disconnect) MCP';
+      item.text = '$(wcai-logo-outline) Stopped';
       item.tooltip = this.buildStoppedTooltip();
       item.backgroundColor = new ThemeColor('statusBarItem.warningBackground');
     }
@@ -65,20 +65,22 @@ export class McpStatusBar implements Disposable {
   private buildTooltip(url: string, mcpUrl: string, sseUrl: string): MarkdownString {
     const md = new MarkdownString(undefined, true);
     md.isTrusted = true;
-    md.appendMarkdown(`**MCP Server** — running\n\n`);
+    md.appendMarkdown(`**Web Component AI Tools**\n\n**MCP Server** — running\n\n`);
     md.appendMarkdown(`- URL: \`${url}\`\n`);
     md.appendMarkdown(`- HTTP: \`${mcpUrl}\`\n`);
     md.appendMarkdown(`- SSE: \`${sseUrl}\`\n\n`);
     md.appendMarkdown(`[Show server info](command:wcai.mcp.showInformation) · `);
-    md.appendMarkdown(`[Stop server](command:wcai.mcp.stop)`);
+    md.appendMarkdown(`[Stop server](command:wcai.mcp.stop) · `);
+    md.appendMarkdown(`[Show Manifests](command:wcai.views.cemList.focus)`);
     return md;
   }
 
   private buildStoppedTooltip(): MarkdownString {
     const md = new MarkdownString(undefined, true);
     md.isTrusted = true;
-    md.appendMarkdown(`**MCP Server** — stopped\n\n`);
-    md.appendMarkdown(`[Start server](command:wcai.mcp.start)`);
+    md.appendMarkdown(`**Web Component AI Tools**\n\n**MCP Server** — stopped\n\n`);
+    md.appendMarkdown(`[Start server](command:wcai.mcp.start) · `);
+    md.appendMarkdown(`[Show Manifests](command:wcai.views.cemList.focus)`);
     return md;
   }
 
