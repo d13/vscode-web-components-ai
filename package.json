@@ -233,6 +233,22 @@
         "contents": "No Custom Elements Manifests were found in this workspace.\n\nManifests come from a `custom-elements.json` file in your workspace or from a `package.json` dependency that declares one via its `customElements` field.\n[Locate Manifests](command:wcai.manifests.locate)\n[Learn About Manifests](https://custom-elements-manifest.open-wc.org/)"
       }
     ],
+    "icons": {
+      "wcai-logo": {
+        "description": "Web Component AI Tools logo",
+        "default": {
+          "fontPath": "./images/wcai-icons.woff",
+          "fontCharacter": "\\E001"
+        }
+      },
+      "wcai-logo-outline": {
+        "description": "Web Component AI Tools logo (outlined)",
+        "default": {
+          "fontPath": "./images/wcai-icons.woff",
+          "fontCharacter": "\\E002"
+        }
+      }
+    },
     "menus": {
       "commandPalette": [
         {
@@ -313,6 +329,7 @@
     "clean": "pnpx rimraf dist out .vscode-test .vscode-test-web .eslintcache* tsconfig*.tsbuildinfo",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "generate:icon-font": "fantasticon",
     "generate:licenses": "node ./scripts/generateLicenses.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -341,6 +358,7 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-import-resolver-typescript": "^4.4.5",
     "eslint-plugin-import": "^2.32.0",
+    "fantasticon": "^4.1.0",
     "license-checker-rseidelsohn": "^4.4.2",
     "prettier": "^3.8.3",
     "ts-loader": "^9.6.0",

@@ -1,6 +1,8 @@
 allowBuilds:
   '@vscode/vsce-sign': false
+  es5-ext: true
   keytar: false
+  ttf2woff2: true
   unrs-resolver: false
 minimumReleaseAgeExclude:
   - '@typescript-eslint/eslint-plugin@8.60.1'
