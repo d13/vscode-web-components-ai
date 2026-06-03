@@ -1,14 +1,22 @@
 import type { TreeItem, ProviderResult, Uri, Disposable } from 'vscode';
+import { window, workspace } from 'vscode';
 import type { Container } from '../container';
 import { executeCommand, executeCoreCommand } from '../system/command';
 import { configuration } from '../system/configuration';
 import { ViewBase } from './base';
+import { DependenciesNotInstalledNode, type DependencyFolderNode } from './nodes/dependenciesNotInstalledNode';
 import { LoadingNode } from './nodes/loadingNode';
 import { ManifestGroupedItemNode } from './nodes/manifestGroupedItemNode';
 import { ManifestItemNode } from './nodes/manifestItemNode';
 import { McpServerNode } from './nodes/mcpServerNode';
 
-type ManifestTreeElement = ManifestItemNode | ManifestGroupedItemNode | LoadingNode | McpServerNode;
+type ManifestTreeElement =
+  | ManifestItemNode
+  | ManifestGroupedItemNode
+  | LoadingNode
+  | McpServerNode
+  | DependenciesNotInstalledNode
+  | DependencyFolderNode;
 
 /**
  * Tree data provider for Custom Elements Manifests
@@ -16,6 +24,7 @@ type ManifestTreeElement = ManifestItemNode | ManifestGroupedItemNode | LoadingN
 export class ManifestsView extends ViewBase<ManifestTreeElement> {
   private _groupedData: ManifestGroupedItemNode[] = [];
   private _localDisposables: Disposable[] = [];
+  private _alertedUninstalledFolders = new Set<string>();
 
   constructor(container: Container) {
     super(container);
@@ -57,13 +66,20 @@ export class ManifestsView extends ViewBase<ManifestTreeElement> {
     const excludeConfig = configuration.get('manifests.exclude');
     const allSources = this.container.locator.getAllManifestSources();
 
+    const uninstalledFolders = this.container.locator.getUninstalledDependencyFolders();
+    this.notifyUninstalledDependencies(uninstalledFolders);
+    const dependenciesNode =
+      uninstalledFolders.length > 0 ? new DependenciesNotInstalledNode(uninstalledFolders) : undefined;
+
     void executeCoreCommand('setContext', 'wcai:manifestsLoaded', true);
     void executeCoreCommand('setContext', 'wcai:hasManifests', manifests.length > 0);
 
     if (manifests.length === 0) {
-      // Return an empty list so the configured viewsWelcome content takes over.
       this._groupedData = [];
-      return [];
+      // Surface uninstalled dependencies even with no manifests, since missing
+      // installs are a common reason discovery comes up empty. When present, the
+      // node replaces the viewsWelcome content (which only renders on an empty tree).
+      return dependenciesNode ? [dependenciesNode] : [];
     }
 
     const manifestItems: ManifestItemNode[] = manifests.map(uri => {
@@ -91,6 +107,9 @@ export class ManifestsView extends ViewBase<ManifestTreeElement> {
     // MCP server status node sits above the groups when there is something to show.
     const serverInfo = this.container.mcp.getServerInfo();
     result.unshift(new McpServerNode(serverInfo));
+
+    // Uninstalled-dependency warning sits just below the MCP node so it is noticeable.
+    if (dependenciesNode) result.splice(1, 0, dependenciesNode);
 
     return result;
   }
@@ -127,6 +146,27 @@ export class ManifestsView extends ViewBase<ManifestTreeElement> {
   }
 
   /**
+   * Shows a single aggregated warning when dependencies are not installed,
+   * deduped per session so it does not re-fire on every refresh. A folder that
+   * becomes uninstalled after being installed is alerted again.
+   */
+  private notifyUninstalledDependencies(folders: Uri[]): void {
+    if (folders.length === 0) return;
+
+    const hasNew = folders.some(uri => !this._alertedUninstalledFolders.has(uri.toString()));
+    if (!hasNew) return;
+    folders.forEach(uri => this._alertedUninstalledFolders.add(uri.toString()));
+
+    const names = folders.map(uri => workspace.getWorkspaceFolder(uri)?.name ?? workspace.asRelativePath(uri, false));
+    const message =
+      folders.length === 1
+        ? `Dependencies are not installed in "${names[0]}". Some web component manifests may not be discovered until you install them.`
+        : `Dependencies are not installed in ${folders.length} workspace folders: ${names.join(', ')}. Some web component manifests may not be discovered until you install them.`;
+
+    void window.showWarningMessage(message);
+  }
+
+  /**
    * Gets the children of an element
    */
   getChildren(element?: ManifestTreeElement): ProviderResult<ManifestTreeElement[]> {
@@ -139,7 +179,7 @@ export class ManifestsView extends ViewBase<ManifestTreeElement> {
       return this.data || [];
     }
 
-    if (element instanceof ManifestGroupedItemNode) {
+    if (element instanceof ManifestGroupedItemNode || element instanceof DependenciesNotInstalledNode) {
       // Return children of the group
       return element.children;
     }

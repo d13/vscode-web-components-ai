@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 - Adds an MCP server status bar item with a `wcai.mcp.statusBar.enabled` setting and `Show MCP Status Bar` / `Hide MCP Status Bar` commands to toggle it.
 - Adds inline _Start_ and _Stop_ actions on the MCP server item in the Manifests view.
 - Adds a welcome view to the Manifests panel when no Custom Elements Manifests are discovered, with a `Locate Manifests` action and a link to documentation.
+- Adds a _Dependencies Not Installed_ section to the Manifests view, plus a single aggregated warning, when a workspace folder declares dependencies but has no `node_modules`, surfacing missing installs without per-dependency toast spam.
 
 ### Changed
 
