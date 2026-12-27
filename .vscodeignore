@@ -36,3 +36,4 @@ svgo.config.js
 tsconfig*.json
 tsconfig*.tsbuildinfo
 webpack.config*.mjs
+packages/**

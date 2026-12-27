@@ -9,7 +9,7 @@ export default tseslint.config(
 
   // TypeScript configuration for .ts files only
   {
-    files: ['src/**/*.ts'],
+    files: ['src/**/*.ts', 'packages/*/src/**/*.ts', 'packages/*/test/**/*.ts'],
     extends: [...tseslint.configs.recommended, ...tseslint.configs.recommendedTypeChecked],
     plugins: {
       import: importPlugin,
@@ -18,7 +18,7 @@ export default tseslint.config(
       parserOptions: {
         ecmaVersion: 2022,
         sourceType: 'module',
-        project: './tsconfig.node.json',
+        project: ['./tsconfig.node.json', './packages/core/tsconfig.test.json'],
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -26,7 +26,8 @@ export default tseslint.config(
       'import/resolver': {
         typescript: {
           alwaysTryTypes: true,
-          project: './tsconfig.node.json',
+          project: ['./tsconfig.node.json', './packages/core/tsconfig.test.json'],
+          noWarnOnMultipleProjects: true,
         },
       },
     },
@@ -106,6 +107,8 @@ export default tseslint.config(
   {
     ignores: [
       'dist/',
+      'packages/*/dist/',
+      'packages/*/out/',
       'node_modules/',
       '*.js',
       'webpack.config.mjs',

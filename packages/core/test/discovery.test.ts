@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import { afterEach, describe, it } from 'node:test';
+import { discoverManifests } from '../src/index.js';
+import type { Tree } from './fixtures.js';
+import { manifest, nodeHost, writeTree } from './fixtures.js';
+
+describe('discoverManifests', () => {
+  let remove: (() => Promise<void>) | undefined;
+  afterEach(async () => {
+    await remove?.();
+    remove = undefined;
+  });
+
+  async function discover(tree: Tree, warnings?: string[]) {
+    const fixture = await writeTree(tree);
+    remove = fixture.remove;
+    const logger = { warn: (message: string) => warnings?.push(message) };
+    const discovery = await discoverManifests(nodeHost, [fixture.folder], { logger });
+    assert.ok(discovery);
+    const relative = (uri: string) => uri.slice(fixture.folder.length);
+    return { discovery, folder: fixture.folder, manifests: discovery.manifests.map(relative), relative };
+  }
+
+  it("finds the project's own manifest from its customElements field", async () => {
+    const { manifests, discovery } = await discover({
+      'package.json': { name: 'app', customElements: 'dist/custom-elements.json' },
+      'dist/custom-elements.json': manifest('my-app', 'MyApp'),
+    });
+
+    assert.deepEqual(manifests, ['dist/custom-elements.json']);
+    const [source] = discovery.sources.get(discovery.manifests[0]) ?? [];
+    assert.equal(source.isLocal, true);
+    assert.equal(source.packageName, 'app');
+  });
+
+  it("finds dependencies' manifests in node_modules", async () => {
+    const { manifests, discovery } = await discover({
+      'package.json': { name: 'app', dependencies: { lib: '^1.0.0' } },
+      'node_modules/lib/package.json': { name: 'lib', customElements: 'custom-elements.json' },
+      'node_modules/lib/custom-elements.json': manifest('lib-button', 'LibButton'),
+    });
+
+    assert.deepEqual(manifests, ['node_modules/lib/custom-elements.json']);
+    const [source] = discovery.sources.get(discovery.manifests[0]) ?? [];
+    assert.equal(source.isLocal, false);
+    assert.equal(source.packageName, 'lib');
+  });
+
+  it('finds dependencies hoisted to a parent node_modules', async () => {
+    const { manifests } = await discover({
+      'package.json': { name: 'monorepo', private: true },
+      'packages/app/package.json': { name: 'app', dependencies: { '@scope/lib': '^1.0.0' } },
+      'node_modules/@scope/lib/package.json': { name: '@scope/lib', customElements: 'custom-elements.json' },
+      'node_modules/@scope/lib/custom-elements.json': manifest('lib-button', 'LibButton'),
+    });
+
+    assert.deepEqual(manifests, ['node_modules/@scope/lib/custom-elements.json']);
+  });
+
+  it('lists a manifest once when several packages depend on it', async () => {
+    const { manifests, discovery } = await discover({
+      'packages/a/package.json': { name: 'a', dependencies: { lib: '^1.0.0' } },
+      'packages/b/package.json': { name: 'b', dependencies: { lib: '^1.0.0' } },
+      'node_modules/lib/package.json': { name: 'lib', customElements: 'custom-elements.json' },
+      'node_modules/lib/custom-elements.json': manifest('lib-button', 'LibButton'),
+    });
+
+    assert.deepEqual(manifests, ['node_modules/lib/custom-elements.json']);
+    assert.equal(discovery.sources.get(discovery.manifests[0])?.length, 1);
+  });
+
+  it('keeps an unreferenced local manifest when a dependency has one', async () => {
+    const { manifests } = await discover({
+      'package.json': { name: 'app', dependencies: { lib: '^1.0.0' } },
+      'custom-elements.json': manifest('my-app', 'MyApp'),
+      'node_modules/lib/package.json': { name: 'lib', customElements: 'custom-elements.json' },
+      'node_modules/lib/custom-elements.json': manifest('lib-button', 'LibButton'),
+    });
+
+    assert.deepEqual(manifests.sort(), ['custom-elements.json', 'node_modules/lib/custom-elements.json']);
+  });
+
+  it('falls back to the usual locations when customElements is missing or wrong', async () => {
+    const { manifests } = await discover({
+      'package.json': { name: 'app', dependencies: { unlisted: '^1.0.0', broken: '^1.0.0', none: '^1.0.0' } },
+      'node_modules/unlisted/package.json': { name: 'unlisted' },
+      'node_modules/unlisted/dist/custom-elements.json': manifest('un-listed', 'Unlisted'),
+      'node_modules/broken/package.json': { name: 'broken', customElements: 'missing/custom-elements.json' },
+      'node_modules/broken/custom-elements.json': manifest('bro-ken', 'Broken'),
+      'node_modules/none/package.json': { name: 'none' },
+    });
+
+    assert.deepEqual(manifests, [
+      'node_modules/unlisted/dist/custom-elements.json',
+      'node_modules/broken/custom-elements.json',
+    ]);
+  });
+
+  it('reports a folder whose dependencies are not installed', async () => {
+    const { discovery, folder } = await discover({
+      'package.json': { name: 'app', dependencies: { lib: '^1.0.0' } },
+    });
+
+    assert.deepEqual(discovery.uninstalledFolders, [folder]);
+    assert.deepEqual(discovery.manifests, []);
+  });
+
+  it('warns about an unreadable package.json and carries on', async () => {
+    const warnings: string[] = [];
+    const { manifests } = await discover(
+      {
+        'bad/package.json': '{ not json',
+        'good/package.json': { name: 'good', customElements: 'custom-elements.json' },
+        'good/custom-elements.json': manifest('go-od', 'Good'),
+      },
+      warnings,
+    );
+
+    assert.deepEqual(manifests, ['good/custom-elements.json']);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /bad\/package\.json/);
+  });
+
+  it('returns undefined when cancelled', async () => {
+    const fixture = await writeTree({ 'package.json': { name: 'app' } });
+    remove = fixture.remove;
+    const discovery = await discoverManifests(nodeHost, [fixture.folder], { signal: AbortSignal.abort() });
+    assert.equal(discovery, undefined);
+  });
+});

@@ -334,6 +334,7 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "package": "vsce package --no-dependencies",
+    "test": "pnpm -r run test",
     "package-pre": "pnpm run package --pre-release",
     "pub": "vsce publish --no-dependencies",
     "pub-pre": "vsce publish --no-dependencies --pre-release",
