@@ -26,6 +26,7 @@ export default function (env, argv) {
 
   return [
     getExtensionConfig('node', mode, env),
+    getCliConfig(mode),
     // getWebviewsConfig(mode, env),
   ];
 }
@@ -92,6 +93,66 @@ function getExtensionConfig(target = 'node', mode = 'none', env) {
   };
 
   return extensionConfig;
+}
+
+/**
+ * Bundles the `wcai` CLI into `dist/wcai.mjs` so the extension can run its stdio MCP server.
+ * Type checking happens in the package builds, so this only transpiles.
+ * @param { 'production' | 'development' | 'none' } mode
+ * @returns { WebpackConfig }
+ */
+function getCliConfig(mode = 'none') {
+  /** @type WebpackConfig */
+  const cliConfig = {
+    name: 'cli:node',
+    target: 'node',
+    mode: mode,
+    devtool: mode === 'production' ? false : 'source-map',
+    entry: './packages/cli/src/cli.ts',
+    experiments: {
+      outputModule: true,
+    },
+    output: {
+      filename: 'wcai.mjs',
+      chunkFormat: 'module',
+      module: true,
+      library: { type: 'module' },
+      path: path.resolve(__dirname, 'dist'),
+    },
+    resolve: {
+      alias: {
+        '@wcai/core$': path.join(__dirname, 'packages', 'core', 'src', 'index.ts'),
+      },
+      extensionAlias: {
+        '.js': ['.ts', '.js'],
+      },
+      extensions: ['.ts', '.js', '.json'],
+    },
+    module: {
+      parser: {
+        javascript: { importMeta: false, url: false },
+      },
+      rules: [
+        {
+          test: /\.ts$/,
+          include: [path.join(__dirname, 'packages', 'cli', 'src'), path.join(__dirname, 'packages', 'core', 'src')],
+          exclude: /\.d\.ts$/,
+          use: [
+            {
+              loader: 'ts-loader',
+              options: {
+                configFile: path.join(__dirname, 'packages', 'cli', 'tsconfig.json'),
+                compilerOptions: { rootDir: path.join(__dirname, 'packages') },
+                transpileOnly: true,
+              },
+            },
+          ],
+        },
+      ],
+    },
+  };
+
+  return cliConfig;
 }
 
 /**
