@@ -11,6 +11,8 @@ This is a VS Code extension that provides web component information to AI assist
 
 The extension is moving onto `packages/core` (`@wcai/core`, private), a pnpm workspace package that finds and reads manifests in Node and in the browser. It reaches files only through the `Host` interface in `packages/core/src/host.ts` and must not import Node or VS Code modules. The extension uses it through `src/cem/host.ts`, and webpack compiles it from source (`@wcai/core` is aliased to `packages/core/src/index.ts`).
 
+`packages/cli` (`@wcai/cli`, private) is the `wcai` command: `list`, `search` and `get` print what the core finds, and `wcai mcp` serves the same as MCP tools over stdio on `@modelcontextprotocol/server` 2.x, answering both 2026-07-28 and 2025-era clients. Build it with `pnpm --filter @wcai/cli build`; its tests drive the built server through the SDK client.
+
 ## Working Style Expectations
 
 Behavioral rules for any agent or contributor editing this repo. These bias toward caution over speed. For trivial edits, use judgment.
