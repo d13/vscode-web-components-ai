@@ -1,6 +1,8 @@
 import type { Event, McpServerDefinition, McpServerDefinitionProvider } from 'vscode';
-import { Disposable, EventEmitter, lm, McpHttpServerDefinition, Uri } from 'vscode';
+import { Disposable, EventEmitter, lm, McpStdioServerDefinition, workspace } from 'vscode';
 import type { Container } from '../container';
+
+const serverLabel = 'Web Component AI Tools';
 
 export class McpDefinitionProvider implements McpServerDefinitionProvider, Disposable {
   private readonly _disposable: Disposable;
@@ -11,27 +13,29 @@ export class McpDefinitionProvider implements McpServerDefinitionProvider, Dispo
 
   constructor(private readonly container: Container) {
     this._disposable = Disposable.from(
-      this.container.mcp.onDidChangeHttpServerState(e => this.onDidChangeHttpServerState(e)),
+      workspace.onDidChangeWorkspaceFolders(() => this._onDidChangeMcpServerDefinitions.fire()),
       lm.registerMcpServerDefinitionProvider('wcai.McpDefinitionProvider', this),
     );
   }
 
+  /**
+   * One stdio server per local workspace folder, running the bundled `wcai` CLI on the editor's
+   * own Node.js. Each server reads its folder fresh on every tool call.
+   */
   provideMcpServerDefinitions(): McpServerDefinition[] {
-    const serverInfo = this.container.mcp.getServerInfo();
-    if (!serverInfo) return [];
+    const folders = (workspace.workspaceFolders ?? []).filter(f => f.uri.scheme === 'file');
+    const script = this.container.context.asAbsolutePath('dist/wcai.mjs');
 
-    const serverDefinition = new McpHttpServerDefinition(
-      'Web Component AI Tools',
-      Uri.parse(serverInfo.mcpUrl),
-      {},
-      this.container.version,
+    return folders.map(
+      folder =>
+        new McpStdioServerDefinition(
+          folders.length > 1 ? `${serverLabel} (${folder.name})` : serverLabel,
+          process.execPath,
+          [script, 'mcp', '--root', folder.uri.fsPath],
+          { ELECTRON_RUN_AS_NODE: '1' },
+          this.container.version,
+        ),
     );
-
-    return [serverDefinition];
-  }
-
-  private onDidChangeHttpServerState(e: void) {
-    this._onDidChangeMcpServerDefinitions.fire(e);
   }
 
   dispose(): void {

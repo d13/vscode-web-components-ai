@@ -7,7 +7,7 @@ This is the single source of truth for agent guidance in this repo. There is no 
 
 ## Project Overview
 
-This is a VS Code extension that provides web component information to AI assistants via Model Context Protocol (MCP). The extension discovers Custom Elements Manifests in workspaces and their dependencies and exposes them through an MCP server with Streamable HTTP and SSE transports, registered with VS Code 1.101+ via the `mcpServerDefinitionProviders` contribution.
+This is a VS Code extension that provides web component information to AI assistants via Model Context Protocol (MCP). The extension discovers Custom Elements Manifests in workspaces and their dependencies and exposes them over MCP. VS Code 1.101+ gets a stdio server per local workspace folder through the `mcpServerDefinitionProviders` contribution: the bundled `wcai` CLI (`dist/wcai.mjs`) run on the editor's own Node.js. The in-process Streamable HTTP and SSE server still runs for editors that copy its config (Cursor, Kiro and others).
 
 The extension is moving onto `packages/core` (`@wcai/core`, private), a pnpm workspace package that finds and reads manifests in Node and in the browser. It reaches files only through the `Host` interface in `packages/core/src/host.ts` and must not import Node or VS Code modules. The extension uses it through `src/cem/host.ts`, and webpack compiles it from source (`@wcai/core` is aliased to `packages/core/src/index.ts`).
 
