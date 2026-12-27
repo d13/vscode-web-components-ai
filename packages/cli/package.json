@@ -1,0 +1,29 @@
+{
+  "name": "@wcai/cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Gives agents and people the web components a project depends on, from the terminal and over MCP",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "bin": {
+    "wcai": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "pnpm --filter @wcai/core build && tsc -p tsconfig.json",
+    "clean": "pnpx rimraf dist out tsconfig*.tsbuildinfo",
+    "test": "pnpm run build && tsc -p tsconfig.test.json && node --test \"out/test/**/*.test.js\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
+    "@wcai/core": "workspace:*",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@types/node": "^22.18.1",
+    "typescript": "^6.0.3"
+  }
+}

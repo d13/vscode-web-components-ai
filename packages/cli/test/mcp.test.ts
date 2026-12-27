@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+
+const cli = fileURLToPath(new URL('../../dist/cli.js', import.meta.url));
+
+const files: Record<string, object> = {
+  'package.json': { name: 'app', dependencies: { '@awesome/ui': '^3.0.0' } },
+  'node_modules/@awesome/ui/package.json': { name: '@awesome/ui', customElements: 'custom-elements.json' },
+  'node_modules/@awesome/ui/custom-elements.json': {
+    schemaVersion: '1.0.0',
+    modules: [
+      {
+        kind: 'javascript-module',
+        path: 'dialog.js',
+        declarations: [
+          {
+            kind: 'class',
+            name: 'WaDialog',
+            tagName: 'wa-dialog',
+            customElement: true,
+            summary: 'Dialogs appear above the page.',
+            attributes: [{ name: 'open', type: { text: 'boolean' } }],
+            slots: [{ name: 'footer' }],
+          },
+        ],
+        exports: [],
+      },
+    ],
+  },
+};
+
+for (const era of ['modern', 'legacy'] as const) {
+  describe(`wcai mcp (${era} client)`, () => {
+    let root: string;
+    let client: Client;
+
+    before(async () => {
+      root = await mkdtemp(join(tmpdir(), 'wcai-cli-'));
+      for (const [path, content] of Object.entries(files)) {
+        await mkdir(dirname(join(root, path)), { recursive: true });
+        await writeFile(join(root, path), JSON.stringify(content));
+      }
+
+      client = new Client(
+        { name: 'wcai-test', version: '0.0.0' },
+        era === 'modern' ? { versionNegotiation: { mode: 'auto' } } : undefined,
+      );
+      const transport = new StdioClientTransport({ command: process.execPath, args: [cli, 'mcp', '--root', root] });
+      await client.connect(transport, era === 'legacy' ? { prior: { kind: 'legacy' } } : undefined);
+    });
+
+    after(async () => {
+      await client.close();
+      await rm(root, { recursive: true, force: true });
+    });
+
+    it(`negotiates the ${era} protocol`, () => {
+      const version = client.getNegotiatedProtocolVersion();
+      if (era === 'modern') assert.equal(version, '2026-07-28');
+      else assert.match(version ?? '', /^2025-/);
+    });
+
+    it('offers the three tools', async () => {
+      const { tools } = await client.listTools();
+      assert.deepEqual(tools.map(t => t.name).sort(), ['find_components', 'get_component', 'list_libraries']);
+      assert.ok(tools.every(t => t.outputSchema != null));
+    });
+
+    it('lists libraries with manifest paths relative to the project', async () => {
+      const result = await client.callTool({ name: 'list_libraries', arguments: {} });
+      assert.deepEqual(result.structuredContent, {
+        libraries: [
+          {
+            name: '@awesome/ui',
+            manifest: join('node_modules', '@awesome', 'ui', 'custom-elements.json'),
+            isLocal: false,
+            componentCount: 1,
+          },
+        ],
+        uninstalledFolders: [],
+      });
+    });
+
+    it('finds components and returns the JSON as text too', async () => {
+      const result = await client.callTool({ name: 'find_components', arguments: { query: 'dialog' } });
+      const expected = {
+        total: 1,
+        components: [
+          {
+            tagName: 'wa-dialog',
+            name: 'WaDialog',
+            description: 'Dialogs appear above the page.',
+            library: '@awesome/ui',
+          },
+        ],
+      };
+      assert.deepEqual(result.structuredContent, expected);
+      assert.deepEqual(result.content, [{ type: 'text', text: JSON.stringify(expected) }]);
+    });
+
+    it('gets only the requested sections of a component', async () => {
+      const result = await client.callTool({
+        name: 'get_component',
+        arguments: { tagName: 'wa-dialog', sections: ['slots'] },
+      });
+      assert.deepEqual(result.structuredContent, {
+        tagName: 'wa-dialog',
+        name: 'WaDialog',
+        description: 'Dialogs appear above the page.',
+        library: '@awesome/ui',
+        modulePath: 'dialog.js',
+        slots: [{ name: 'footer' }],
+      });
+    });
+
+    it('reports an unknown tag name as a tool error', async () => {
+      const result = await client.callTool({ name: 'get_component', arguments: { tagName: 'wa-missing' } });
+      assert.equal(result.isError, true);
+      assert.match(JSON.stringify(result.content), /find_components/);
+    });
+  });
+}

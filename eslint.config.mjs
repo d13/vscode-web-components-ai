@@ -18,7 +18,7 @@ export default tseslint.config(
       parserOptions: {
         ecmaVersion: 2022,
         sourceType: 'module',
-        project: ['./tsconfig.node.json', './packages/core/tsconfig.test.json'],
+        project: ['./tsconfig.node.json', './packages/core/tsconfig.test.json', './packages/cli/tsconfig.test.json'],
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -26,7 +26,7 @@ export default tseslint.config(
       'import/resolver': {
         typescript: {
           alwaysTryTypes: true,
-          project: ['./tsconfig.node.json', './packages/core/tsconfig.test.json'],
+          project: ['./tsconfig.node.json', './packages/core/tsconfig.test.json', './packages/cli/tsconfig.test.json'],
           noWarnOnMultipleProjects: true,
         },
       },

@@ -1,0 +1,151 @@
+#!/usr/bin/env node
+import { readFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import type { ComponentDescription, ComponentSection } from '@wcai/core';
+import { componentSections } from '@wcai/core';
+import { createServer } from './mcp.js';
+import { openProject, resolveRoot } from './project.js';
+
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+  version: string;
+};
+
+const usage = `Usage: wcai <command> [options]
+
+Commands:
+  list                 List the web component libraries the project can use
+  search <words...>    Find components matching a need, best matches first
+  get <tag-name>       Show a component's API
+  mcp                  Serve the same over MCP on stdio
+
+Options:
+  --root <path>        Project folder (default: $CLAUDE_PROJECT_DIR, then the working directory)
+  --json               Print JSON instead of text
+  --limit <n>          Most search results to show (default: 10)
+  --sections <list>    Comma-separated sections for get: ${componentSections.join(', ')}
+  -h, --help           Show this help
+  -v, --version        Show the version
+`;
+
+async function main(argv: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      root: { type: 'string' },
+      json: { type: 'boolean', default: false },
+      limit: { type: 'string' },
+      sections: { type: 'string' },
+      help: { type: 'boolean', short: 'h', default: false },
+      version: { type: 'boolean', short: 'v', default: false },
+    },
+  });
+
+  if (values.version) {
+    console.log(version);
+    return 0;
+  }
+
+  const [command, ...args] = positionals;
+  if (values.help || command == null) {
+    console.log(usage);
+    return values.help ? 0 : 1;
+  }
+
+  const root = resolveRoot(values.root);
+  const print = (data: unknown, text: () => string) =>
+    console.log(values.json ? JSON.stringify(data, null, 2) : text());
+
+  switch (command) {
+    case 'list': {
+      const { project, displayPath } = await openProject(root);
+      const libraries = (await project.libraries()).map(l => ({ ...l, manifest: displayPath(l.manifest) }));
+      const uninstalledFolders = project.discovery.uninstalledFolders.map(displayPath);
+      print({ libraries, uninstalledFolders }, () => {
+        const lines = libraries.map(
+          l => `${l.name}  ${l.componentCount} component${l.componentCount === 1 ? '' : 's'}  ${l.manifest}`,
+        );
+        if (lines.length === 0) lines.push('No Custom Elements Manifests found.');
+        for (const folder of uninstalledFolders) lines.push(`Dependencies are not installed in ${folder}`);
+        return lines.join('\n');
+      });
+      return 0;
+    }
+
+    case 'search': {
+      const limit = values.limit != null ? Number.parseInt(values.limit, 10) : 10;
+      if (!Number.isInteger(limit) || limit < 1) return fail(`--limit must be a positive whole number`);
+
+      const { project } = await openProject(root);
+      const found = await project.findComponents(args.join(' '), limit);
+      print(found, () => {
+        if (found.total === 0) return 'No matching components.';
+        const lines = found.components.map(
+          c => `<${c.tagName}>  ${c.library}${c.description ? `\n  ${c.description}` : ''}`,
+        );
+        if (found.total > found.components.length) {
+          lines.push(`${found.total - found.components.length} more; use --limit to see them.`);
+        }
+        return lines.join('\n');
+      });
+      return 0;
+    }
+
+    case 'get': {
+      const [tagName] = args;
+      if (!tagName) return fail('get needs a tag name, such as wcai get wa-dialog');
+
+      const requested = values.sections?.split(',').map(section => section.trim());
+      const unknown = requested?.filter(section => !(componentSections as readonly string[]).includes(section));
+      if (unknown?.length) return fail(`Unknown sections: ${unknown.join(', ')}`);
+      const sections = requested as ComponentSection[] | undefined;
+
+      const { project } = await openProject(root);
+      const component = await project.getComponent(tagName, sections);
+      if (component == null) return fail(`No component with the tag name ${tagName}. Try wcai search.`);
+
+      print(component, () => formatComponent(component));
+      return 0;
+    }
+
+    case 'mcp':
+      serveStdio(() => createServer(root, version));
+      return await new Promise<number>(() => {});
+
+    default:
+      return fail(`Unknown command: ${command}\n\n${usage}`);
+  }
+}
+
+function formatComponent(component: ComponentDescription): string {
+  const lines = [`<${component.tagName}>  ${component.name} from ${component.library}`];
+  if (component.description) lines.push('', component.description);
+  for (const section of componentSections) {
+    const entries = component[section];
+    if (!entries?.length) continue;
+
+    lines.push('', `${section}:`);
+    for (const e of entries) {
+      const type = e.type ? `: ${e.type}` : '';
+      const fallback = e.default ? ` = ${e.default}` : '';
+      lines.push(`  ${e.name}${type}${fallback}${e.description ? `  ${e.description}` : ''}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+function fail(message: string): number {
+  console.error(`wcai: ${message}`);
+  return 1;
+}
+
+main(process.argv.slice(2)).then(
+  code => {
+    process.exitCode = code;
+  },
+  (error: unknown) => {
+    console.error(`wcai: ${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 1;
+  },
+);
