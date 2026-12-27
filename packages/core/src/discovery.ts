@@ -1,0 +1,192 @@
+import type { CancellationSignal, Host, Logger } from './host.js';
+
+const packageReadConcurrency = 24;
+const fallbackManifestPaths = ['custom-elements.json', 'dist/custom-elements.json'];
+
+export interface ManifestSource {
+  uri: string;
+  /** The project folder the manifest was found from. */
+  folder: string;
+  packageJson?: string;
+  packageName?: string;
+  /** True for the project's own manifests, false for dependencies'. */
+  isLocal: boolean;
+}
+
+export interface Discovery {
+  /** Manifest URIs, without duplicates, in discovery order. */
+  manifests: string[];
+  /** Every place each manifest was found from, keyed by manifest URI. */
+  sources: Map<string, ManifestSource[]>;
+  /** Folders whose `package.json` declares dependencies but that have no `node_modules`. */
+  uninstalledFolders: string[];
+}
+
+export interface DiscoverOptions {
+  logger?: Logger;
+  signal?: CancellationSignal;
+}
+
+interface PackageFile {
+  name?: string;
+  customElements?: unknown;
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+}
+
+/**
+ * Finds the Custom Elements Manifests in each project folder and in its packages' dependencies.
+ * Returns `undefined` when `signal` is aborted before discovery finishes.
+ */
+export async function discoverManifests(
+  host: Host,
+  folders: readonly string[],
+  options?: DiscoverOptions,
+): Promise<Discovery | undefined> {
+  const { logger, signal } = options ?? {};
+  const sources = new Map<string, ManifestSource[]>();
+  const add = (source: ManifestSource) => addSource(sources, source);
+  const uninstalledFolders: string[] = [];
+
+  for (const folder of folders.map(f => (f.endsWith('/') ? f : `${f}/`))) {
+    for (const packageJson of await host.findFiles(folder, 'package.json')) {
+      if (signal?.aborted) return undefined;
+
+      const packageData = await readPackage(host, packageJson, logger);
+      if (packageData == null) continue;
+
+      const manifest = await findPackageManifest(host, packageJson, packageData);
+      if (manifest != null) {
+        add({ uri: manifest, folder, packageJson, packageName: packageData.name, isLocal: true });
+      }
+
+      const dependencies = Object.keys({ ...packageData.dependencies, ...packageData.devDependencies });
+      const found = await mapWithConcurrency(dependencies, packageReadConcurrency, async name => {
+        if (signal?.aborted) return undefined;
+        return findDependencyManifest(host, packageJson, name, folder, logger);
+      });
+      for (const dependency of found) {
+        if (dependency != null) add({ ...dependency, folder, isLocal: false });
+      }
+    }
+    if (signal?.aborted) return undefined;
+
+    for (const uri of await host.findFiles(folder, 'custom-elements.json')) {
+      if (!sources.has(uri)) add({ uri, folder, isLocal: true });
+    }
+
+    if (await declaresUninstalledDependencies(host, folder, logger)) {
+      uninstalledFolders.push(folder);
+    }
+  }
+
+  if (signal?.aborted) return undefined;
+  return { manifests: [...sources.keys()], sources, uninstalledFolders };
+}
+
+function addSource(sources: Map<string, ManifestSource[]>, source: ManifestSource): void {
+  const existing = sources.get(source.uri);
+  if (existing == null) {
+    sources.set(source.uri, [source]);
+    return;
+  }
+
+  const duplicate = existing.some(
+    s => s.isLocal === source.isLocal && s.packageJson === source.packageJson && s.packageName === source.packageName,
+  );
+  if (!duplicate) existing.push(source);
+}
+
+/**
+ * Resolves a dependency the way Node does, from the package's own `node_modules` up through each
+ * parent folder's, so hoisted installs are found. The search stops at the project folder.
+ */
+async function findDependencyManifest(
+  host: Host,
+  fromPackageJson: string,
+  name: string,
+  folder: string,
+  logger: Logger | undefined,
+): Promise<{ uri: string; packageJson: string; packageName: string } | undefined> {
+  let dir = new URL('./', fromPackageJson).href;
+  while (dir.startsWith(folder)) {
+    const packageJson = new URL(`node_modules/${name}/package.json`, dir).href;
+    const packageData = await readPackage(host, packageJson, logger);
+    if (packageData != null) {
+      const uri = await findPackageManifest(host, packageJson, packageData);
+      return uri != null ? { uri, packageJson, packageName: packageData.name ?? name } : undefined;
+    }
+
+    const parent = new URL('../', dir).href;
+    if (parent === dir) break;
+    dir = parent;
+  }
+
+  if (logger?.debug) logger.debug(`Dependency ${name} is not installed for ${fromPackageJson}`);
+  return undefined;
+}
+
+/**
+ * The manifest a package points to with its `customElements` field. When the field is missing
+ * or names a file that doesn't exist, looks in the places manifests are usually published.
+ */
+async function findPackageManifest(
+  host: Host,
+  packageJson: string,
+  packageData: PackageFile,
+): Promise<string | undefined> {
+  const candidates = typeof packageData.customElements === 'string' ? [packageData.customElements] : [];
+  candidates.push(...fallbackManifestPaths);
+
+  for (const candidate of new Set(candidates)) {
+    const uri = new URL(candidate, packageJson).href;
+    if ((await host.stat(uri)) != null) return uri;
+  }
+  return undefined;
+}
+
+async function declaresUninstalledDependencies(
+  host: Host,
+  folder: string,
+  logger: Logger | undefined,
+): Promise<boolean> {
+  const packageData = await readPackage(host, new URL('package.json', folder).href, logger);
+  if (packageData == null) return false;
+
+  const declaresDependencies =
+    Object.keys(packageData.dependencies ?? {}).length > 0 || Object.keys(packageData.devDependencies ?? {}).length > 0;
+  return declaresDependencies && (await host.stat(new URL('node_modules/', folder).href)) == null;
+}
+
+async function readPackage(host: Host, uri: string, logger: Logger | undefined): Promise<PackageFile | undefined> {
+  try {
+    const text = await host.readText(uri);
+    return text != null ? (JSON.parse(text) as PackageFile) : undefined;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger?.warn(`Unable to load package at ${uri}: ${message}`);
+    return undefined;
+  }
+}
+
+/**
+ * Maps over `items` with at most `limit` calls to `fn` in flight at once, returning results in
+ * the original order. Keeps file system fan-out bounded when a package declares many dependencies.
+ */
+async function mapWithConcurrency<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  if (items.length === 0) return [];
+
+  const results: R[] = new Array<R>(items.length);
+  let next = 0;
+
+  const workerCount = Math.min(limit, items.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await fn(items[index]);
+    }
+  });
+
+  await Promise.all(workers);
+  return results;
+}

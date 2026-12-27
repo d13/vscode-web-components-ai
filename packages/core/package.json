@@ -1,0 +1,30 @@
+{
+  "name": "@wcai/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Finds and reads the Custom Elements Manifests a project depends on, in Node and in the browser",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "pnpx rimraf dist out tsconfig*.tsbuildinfo",
+    "test": "tsc -p tsconfig.test.json && node --test \"out/test/**/*.test.js\""
+  },
+  "dependencies": {
+    "@wc-toolkit/cem-utilities": "^1.5.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.1",
+    "custom-elements-manifest": "^2.1.0",
+    "typescript": "^6.0.3"
+  }
+}

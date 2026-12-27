@@ -9,6 +9,8 @@ This is the single source of truth for agent guidance in this repo. There is no 
 
 This is a VS Code extension that provides web component information to AI assistants via Model Context Protocol (MCP). The extension discovers Custom Elements Manifests in workspaces and their dependencies and exposes them through an MCP server with Streamable HTTP and SSE transports, registered with VS Code 1.101+ via the `mcpServerDefinitionProviders` contribution.
 
+The extension is moving onto `packages/core` (`@wcai/core`, private), a pnpm workspace package that finds and reads manifests in Node and in the browser. It reaches files only through the `Host` interface in `packages/core/src/host.ts` and must not import Node or VS Code modules. The extension does not use it yet.
+
 ## Working Style Expectations
 
 Behavioral rules for any agent or contributor editing this repo. These bias toward caution over speed. For trivial edits, use judgment.
@@ -110,15 +112,16 @@ A task is not complete until:
 - Code compiles: `pnpm run bundle` succeeds (or `pnpm run build` for development).
 - Lint is clean: `pnpm run lint` passes.
 - Formatting is clean: `pnpm run format:check` passes.
+- Tests pass: `pnpm test` (runs each workspace package's tests).
 - Any branch-owned issues (see Rule #8) are fixed or explicitly raised to the user.
 
 The one-liner to verify before handing off:
 
 ```
-pnpm run lint && pnpm run format:check && pnpm run bundle
+pnpm run lint && pnpm run format:check && pnpm run bundle && pnpm test
 ```
 
-This repository currently has no automated unit or E2E test suite. Verify behavior manually via the Extension Development Host (F5) and, for MCP changes, `@modelcontextprotocol/inspector` against the local server.
+`packages/core` has unit tests on Node's built-in test runner (`pnpm test`); the extension has none. Verify extension behavior manually via the Extension Development Host (F5) and, for MCP changes, `@modelcontextprotocol/inspector` against the local server.
 
 ## Hands-Off Actions
 

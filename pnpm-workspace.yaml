@@ -1,3 +1,5 @@
+packages:
+  - packages/*
 allowBuilds:
   '@vscode/vsce-sign': false
   es5-ext: false
