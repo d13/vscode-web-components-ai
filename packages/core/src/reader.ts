@@ -97,6 +97,13 @@ export class ManifestReader {
     return results;
   }
 
+  /** Forgets the manifest so the next query reads it again, even if its modification time is unchanged. */
+  invalidate(): void {
+    this.manifest = undefined;
+    this._lastModified = undefined;
+    this.clearCaches();
+  }
+
   clearCaches(): void {
     this._cachedComponents = undefined;
     this._cachedComponentsByTag.clear();

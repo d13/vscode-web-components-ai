@@ -354,6 +354,7 @@
     "@typescript-eslint/eslint-plugin": "^8.60.1",
     "@typescript-eslint/parser": "^8.60.1",
     "@vscode/vsce": "^3.9.1",
+    "@wcai/core": "workspace:*",
     "copy-webpack-plugin": "^14.0.0",
     "eslint": "^9.35.0",
     "eslint-config-prettier": "^10.1.8",

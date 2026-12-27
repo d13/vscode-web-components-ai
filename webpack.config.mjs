@@ -58,6 +58,10 @@ function getExtensionConfig(target = 'node', mode = 'none', env) {
     resolve: {
       alias: {
         '@env': path.join(__dirname, 'src', 'env', 'node'),
+        '@wcai/core$': path.join(__dirname, 'packages', 'core', 'src', 'index.ts'),
+      },
+      extensionAlias: {
+        '.js': ['.ts', '.js'],
       },
       mainFields: ['module', 'main'],
       extensions: ['.ts', '.js', '.json'],
@@ -66,7 +70,7 @@ function getExtensionConfig(target = 'node', mode = 'none', env) {
       rules: [
         {
           test: /\.ts$/,
-          include: path.join(__dirname, 'src'),
+          include: [path.join(__dirname, 'src'), path.join(__dirname, 'packages', 'core', 'src')],
           exclude: /\.d\.ts$/,
           use: [
             {

@@ -1,17 +1,13 @@
 import type { Component } from '@wc-toolkit/cem-utilities';
-import {
-  getAllComponents,
-  getComponentByClassName,
-  getComponentByTagName,
-  getComponentPublicMethods,
-  getPropertyOnlyFields,
-} from '@wc-toolkit/cem-utilities';
-import type { Package } from 'custom-elements-manifest';
 import type { Disposable, Event, FileSystemWatcher, Uri } from 'vscode';
 import { EventEmitter, workspace } from 'vscode';
+import { ManifestReader as CoreManifestReader } from '@wcai/core';
 import type { Container } from '../container';
 import { configuration } from '../system/configuration';
 import { Logger } from '../system/logger';
+import { coreLogger, vscodeHost } from './host';
+
+export { getComponentDetails } from '@wcai/core';
 
 export interface CustomElementsManifestReader extends Disposable {
   readonly onDidChange: Event<void>;
@@ -188,12 +184,7 @@ export class ManifestsProvider implements CustomElementsManifestReader {
 }
 
 export class ManifestReader implements CustomElementsManifestReader {
-  private manifest: Package | undefined;
-  private _lastModified: number | undefined;
-  private _cachedComponents: Component[] | undefined;
-  private _cachedComponentsByTag: Map<string, Component> = new Map();
-  private _cachedComponentsByClass: Map<string, Component> = new Map();
-  private _searchCache: Map<string, Component[]> = new Map();
+  private readonly _reader: CoreManifestReader;
   private _fileWatcher: FileSystemWatcher | undefined = undefined;
   private _onDidChange = new EventEmitter<void>();
 
@@ -201,6 +192,7 @@ export class ManifestReader implements CustomElementsManifestReader {
     _container: Container,
     private readonly _uri: Uri,
   ) {
+    this._reader = new CoreManifestReader(vscodeHost, _uri.toString(), coreLogger);
     this._setupFileWatcher();
   }
 
@@ -212,140 +204,34 @@ export class ManifestReader implements CustomElementsManifestReader {
     return this._uri;
   }
 
-  private async ensureManifest(force: boolean = false): Promise<boolean> {
-    try {
-      // Check file modification time for more granular cache invalidation
-      const stat = await workspace.fs.stat(this._uri);
-      const currentModified = stat.mtime;
-
-      if (this.manifest !== undefined && !force && this._lastModified === currentModified) {
-        return true;
-      }
-
-      const manifest = await workspace.fs.readFile(this._uri);
-      this.manifest = JSON.parse(manifest.toString());
-      this._lastModified = currentModified;
-
-      // Clear component caches when manifest is reloaded
-      this._cachedComponents = undefined;
-      this._cachedComponentsByTag.clear();
-      this._cachedComponentsByClass.clear();
-      this._searchCache.clear();
-
-      return true;
-    } catch (error) {
-      Logger.error(error, 'ManifestReader.parseManifest');
-    }
-
-    return false;
+  getAllComponents(): Promise<Component[]> {
+    return this._reader.getAllComponents();
   }
 
-  async getAllComponents(): Promise<Component[]> {
-    await this.ensureManifest();
-    if (this.manifest === undefined) {
-      return [];
-    }
-    if (this._cachedComponents !== undefined) {
-      return this._cachedComponents;
-    }
-    const components = getAllComponents(this.manifest);
-    this._cachedComponents = components;
-    components.forEach(component => {
-      if (component.tagName) {
-        this._cachedComponentsByTag.set(component.tagName, component);
-      }
-      if (typeof component.className === 'string') {
-        this._cachedComponentsByClass.set(component.className, component);
-      }
-    });
-    return components;
+  getComponentByTagName(tag: string): Promise<Component | undefined> {
+    return this._reader.getComponentByTagName(tag);
   }
 
-  async getComponentByTagName(tag: string): Promise<Component | undefined> {
-    await this.ensureManifest();
-    if (this.manifest === undefined) {
-      return undefined;
-    }
-    if (this._cachedComponentsByTag.has(tag)) {
-      return this._cachedComponentsByTag.get(tag);
-    }
-    const component = getComponentByTagName(this.manifest, tag);
-    if (component !== undefined) {
-      this._cachedComponentsByTag.set(tag, component);
-    }
-    return component;
+  getComponentByClassName(className: string): Promise<Component | undefined> {
+    return this._reader.getComponentByClassName(className);
   }
 
-  async getComponentByClassName(className: string): Promise<Component | undefined> {
-    await this.ensureManifest();
-    if (this.manifest === undefined) {
-      return undefined;
-    }
-    if (this._cachedComponentsByClass.has(className)) {
-      return this._cachedComponentsByClass.get(className);
-    }
-    const component = getComponentByClassName(this.manifest, className);
-    if (component !== undefined) {
-      this._cachedComponentsByClass.set(className, component);
-    }
-    return component;
-  }
-
-  async searchComponents(query: string, matching?: 'strict' | 'all' | 'any'): Promise<Component[]> {
-    await this.ensureManifest();
-    if (this.manifest === undefined) {
-      return [];
-    }
-    query = query.trim();
-    if (query.length === 0) {
-      return [];
-    }
-
-    // Create cache key based on query and matching type
-    const cacheKey = `${query}:${matching || 'any'}`;
-    if (this._searchCache.has(cacheKey)) {
-      return this._searchCache.get(cacheKey)!;
-    }
-
-    // Use cached components if available, otherwise get from manifest
-    const components = this._cachedComponents || getAllComponents(this.manifest);
-    const results = filterComponents(components, query, matching);
-
-    // Cache the search results
-    this._searchCache.set(cacheKey, results);
-
-    return results;
+  searchComponents(query: string, matching?: 'strict' | 'all' | 'any'): Promise<Component[]> {
+    return this._reader.searchComponents(query, matching);
   }
 
   /**
    * Clear all caches for this manifest reader
    */
   clearCaches(): void {
-    this._cachedComponents = undefined;
-    this._cachedComponentsByTag.clear();
-    this._cachedComponentsByClass.clear();
-    this._searchCache.clear();
+    this._reader.clearCaches();
   }
 
   /**
    * Get cache statistics for this manifest reader
    */
-  getCacheStats(): {
-    uri: string;
-    lastModified: number | undefined;
-    cachedComponents: number;
-    tagCacheSize: number;
-    classCacheSize: number;
-    searchCacheSize: number;
-  } {
-    return {
-      uri: this._uri.toString(),
-      lastModified: this._lastModified,
-      cachedComponents: this._cachedComponents?.length || 0,
-      tagCacheSize: this._cachedComponentsByTag.size,
-      classCacheSize: this._cachedComponentsByClass.size,
-      searchCacheSize: this._searchCache.size,
-    };
+  getCacheStats(): ReturnType<CoreManifestReader['getCacheStats']> {
+    return this._reader.getCacheStats();
   }
 
   private _setupFileWatcher(): void {
@@ -355,10 +241,7 @@ export class ManifestReader implements CustomElementsManifestReader {
 
       const onFileChanged = () => {
         Logger.debug(`Manifest file changed: ${this._uri.toString()}`);
-        // Clear all caches when the file changes
-        this.clearCaches();
-        // Reset last modified to force reload on next access
-        this._lastModified = undefined;
+        this._reader.invalidate();
         // Notify that this manifest has changed
         this._onDidChange.fire();
       };
@@ -377,61 +260,4 @@ export class ManifestReader implements CustomElementsManifestReader {
     this._fileWatcher?.dispose();
     this._onDidChange.dispose();
   }
-}
-
-function filterComponents(
-  components: Component[],
-  query: string,
-  matching: 'strict' | 'all' | 'any' = 'any',
-): Component[] {
-  if (matching === 'strict') {
-    return components.filter(c => c.tagName === query || c.name === query || c.description === query);
-  }
-
-  const filterComponent = (c: Component, text: string): boolean =>
-    (c.tagName?.toLowerCase().includes(text) ||
-      c.name.toLowerCase().includes(text) ||
-      c.description?.toLowerCase().includes(text)) ??
-    false;
-
-  const normalizedQuery = query.toLowerCase();
-  if (normalizedQuery.includes(' ')) {
-    const words = normalizedQuery.split(/\s+/).filter(word => word.length > 0);
-    if (matching === 'all') {
-      return components.filter(c => words.every(word => filterComponent(c, word)));
-    }
-    return components.filter(c => words.some(word => filterComponent(c, word)));
-  }
-
-  return components.filter(c => filterComponent(c, normalizedQuery));
-}
-
-export function getComponentDetails(component: Component, detail: 'basic' | 'public' | 'all' = 'public') {
-  switch (detail) {
-    case 'basic':
-      return getComponentBasicInfo(component);
-    case 'public':
-      return getComponentPublicApi(component);
-    case 'all':
-      return component;
-  }
-}
-
-function getComponentPublicApi(component: Component): Component {
-  const properties = getPropertyOnlyFields(component);
-  const methods = getComponentPublicMethods(component);
-  return {
-    ...component,
-    members: [...properties, ...methods],
-  };
-}
-
-function getComponentBasicInfo(component: Component): Component {
-  return {
-    name: component.name,
-    tagName: component.tagName,
-    className: component.className,
-    description: component.description,
-    customElement: component.customElement,
-  };
 }

@@ -1,0 +1,43 @@
+import { FileSystemError, RelativePattern, Uri, workspace } from 'vscode';
+import type { Host, Logger as CoreLogger } from '@wcai/core';
+import { Logger } from '../system/logger';
+
+const decoder = new TextDecoder();
+
+/** File access for `@wcai/core` through `workspace.fs`, so it works on any file system VS Code can open. */
+export const vscodeHost: Host = {
+  async findFiles(folder, fileName) {
+    const files = await workspace.findFiles(
+      new RelativePattern(Uri.parse(folder), `**/${fileName}`),
+      '**/node_modules/**',
+    );
+    return files.map(uri => uri.toString());
+  },
+  async readText(uri) {
+    try {
+      return decoder.decode(await workspace.fs.readFile(Uri.parse(uri)));
+    } catch (error) {
+      if (isFileNotFound(error)) return undefined;
+      throw error;
+    }
+  },
+  async stat(uri) {
+    try {
+      return { mtime: (await workspace.fs.stat(Uri.parse(uri))).mtime };
+    } catch (error) {
+      if (isFileNotFound(error)) return undefined;
+      throw error;
+    }
+  },
+};
+
+export const coreLogger: CoreLogger = {
+  warn: message => Logger.warn(message),
+  debug: message => {
+    if (Logger.enabled('debug')) Logger.debug(message);
+  },
+};
+
+function isFileNotFound(error: unknown): boolean {
+  return error instanceof FileSystemError && error.code === 'FileNotFound';
+}

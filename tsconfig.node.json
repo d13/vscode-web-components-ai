@@ -2,8 +2,10 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "paths": {
-      "@env/*": ["./src/env/node/*"]
+      "@env/*": ["./src/env/node/*"],
+      "@wcai/core": ["./packages/core/src/index.ts"]
     },
+    "rootDir": ".",
     "tsBuildInfoFile": "tsconfig.node.tsbuildinfo"
   },
   "include": ["src/**/*"],

@@ -57,6 +57,21 @@ describe('ManifestReader', () => {
     assert.equal(await r.getComponentByTagName('wa-dialog'), undefined);
   });
 
+  it('re-reads after invalidate even when the modification time is unchanged', async () => {
+    const r = await reader();
+    const path = fileURLToPath(r.uri);
+    const fixed = new Date('2026-01-01T00:00:00Z');
+    await utimes(path, fixed, fixed);
+    assert.equal((await r.getAllComponents())[0].tagName, 'wa-dialog');
+
+    await writeFile(path, JSON.stringify(manifest('wa-drawer', 'WaDrawer')));
+    await utimes(path, fixed, fixed);
+
+    assert.equal((await r.getAllComponents())[0].tagName, 'wa-dialog');
+    r.invalidate();
+    assert.equal((await r.getAllComponents())[0].tagName, 'wa-drawer');
+  });
+
   it('returns nothing for a missing or invalid manifest, with a warning', async () => {
     const fixture = await writeTree({ 'custom-elements.json': '{ not json' });
     remove = fixture.remove;

@@ -39,6 +39,9 @@ importers:
       '@vscode/vsce':
         specifier: ^3.9.1
         version: 3.9.1
+      '@wcai/core':
+        specifier: workspace:*
+        version: link:packages/core
       copy-webpack-plugin:
         specifier: ^14.0.0
         version: 14.0.0(webpack@5.107.2)
