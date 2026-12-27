@@ -1,5 +1,5 @@
 import type { Disposable, Event, WorkspaceFolder } from 'vscode';
-import { CancellationTokenSource, EventEmitter, Uri, workspace } from 'vscode';
+import { CancellationTokenSource, EventEmitter, RelativePattern, Uri, workspace } from 'vscode';
 import { discoverManifests } from '@wcai/core';
 import type { Container } from '../container';
 import { areEqual } from '../system/set';
@@ -23,6 +23,7 @@ export interface ManifestSource {
 // TODO: think about this API could be reused to build locators for other component frameworks in the future
 export class ManifestLocationProvider implements Disposable {
   private _disposables: Disposable[] = [];
+  private _installWatchers: Disposable[] = [];
   // TODO: this should be in workspace storage
   private _manifestUris: Uri[] | undefined = undefined;
   private _manifestKeys: Set<string> | undefined = undefined;
@@ -46,7 +47,43 @@ export class ManifestLocationProvider implements Disposable {
   constructor(private readonly _container: Container) {
     this.locate();
 
-    this._disposables.push(workspace.onDidChangeWorkspaceFolders(() => this.scheduleLocate()));
+    this._disposables.push(
+      workspace.onDidChangeWorkspaceFolders(() => {
+        this.watchInstalls();
+        this.scheduleLocate();
+      }),
+    );
+    this.watchInstalls();
+
+    // Installs, new manifests and edited package.json files change what discovery finds.
+    const onFileChange = (uri: Uri) => {
+      if (!uri.path.includes('/node_modules/')) this.scheduleLocate();
+    };
+    const fileWatcher = workspace.createFileSystemWatcher('**/{package.json,custom-elements.json}');
+    this._disposables.push(
+      fileWatcher,
+      fileWatcher.onDidCreate(onFileChange),
+      fileWatcher.onDidChange(onFileChange),
+      fileWatcher.onDidDelete(onFileChange),
+    );
+  }
+
+  /** Watches each workspace folder's `node_modules`, which appears or goes away when dependencies are installed or removed. */
+  private watchInstalls(): void {
+    this._installWatchers.forEach(d => d.dispose());
+    this._installWatchers = (workspace.workspaceFolders ?? []).flatMap(folder => {
+      const watcher = workspace.createFileSystemWatcher(
+        new RelativePattern(folder, 'node_modules'),
+        false,
+        true,
+        false,
+      );
+      return [
+        watcher,
+        watcher.onDidCreate(() => this.scheduleLocate()),
+        watcher.onDidDelete(() => this.scheduleLocate()),
+      ];
+    });
   }
 
   private scheduleLocate(): void {
@@ -143,6 +180,7 @@ export class ManifestLocationProvider implements Disposable {
     if (this._workspaceChangeTimer) clearTimeout(this._workspaceChangeTimer);
     this._runTokenSource?.cancel();
     this._runTokenSource?.dispose();
+    this._installWatchers.forEach(d => d.dispose());
     this._disposables.forEach(d => d.dispose());
   }
 }
