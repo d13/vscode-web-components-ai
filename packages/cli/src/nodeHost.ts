@@ -34,6 +34,15 @@ export const nodeHost: Host = {
       throw error;
     }
   },
+  async readDirectory(uri) {
+    try {
+      const entries = await readdir(fileURLToPath(uri), { withFileTypes: true });
+      return entries.map(e => (e.isDirectory() ? `${e.name}/` : e.name));
+    } catch (error) {
+      if (isNotFound(error)) return undefined;
+      throw error;
+    }
+  },
   async stat(uri) {
     try {
       return { mtime: (await stat(fileURLToPath(uri))).mtimeMs };

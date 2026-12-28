@@ -20,6 +20,7 @@ Commands:
   search <words...>    Find components matching a need, best matches first
   get <tag-name>       Show a component's API
   setup <tag-name>     Show how to import a component, checked against the installed package
+  usage <tag-name>     Show examples of a component and where the project uses it
   mcp                  Serve the same over MCP on stdio
   init [agents...]     Set up agents to use the MCP server: ${agentIds.join(', ')}
                        (default: the agents the project already uses, or claude)
@@ -130,6 +131,31 @@ async function main(argv: string[]): Promise<number> {
           ...setup.warnings.map(w => `\nNote: ${w}`),
         ].join('\n'),
       );
+      return 0;
+    }
+
+    case 'usage': {
+      const [tagName] = args;
+      if (!tagName) return fail('usage needs a tag name, such as wcai usage wa-dialog');
+
+      const { project } = await openProject(root);
+      const usage = await project.getUsage(tagName);
+      if (usage == null) return fail(`No component with the tag name ${tagName}. Try wcai search.`);
+
+      print(usage, () => {
+        const lines = [`<${usage.tagName}> from ${usage.library}`];
+        if (usage.documentation) lines.push(`Docs: ${usage.documentation}`);
+        if (usage.uses?.length) lines.push(`Uses: ${usage.uses.map(t => `<${t}>`).join(', ')}`);
+        for (const example of usage.examples) lines.push('', example);
+        if (usage.reference) lines.push('', `Reference: ${usage.reference}`);
+        const { total, usages } = usage.projectUsages;
+        lines.push(
+          '',
+          total === 0 ? 'Not used in this project yet.' : `Used ${total} time${total === 1 ? '' : 's'} here:`,
+        );
+        for (const u of usages) lines.push(`  ${u.file}:${u.line}  ${u.text}`);
+        return lines.join('\n');
+      });
       return 0;
     }
 

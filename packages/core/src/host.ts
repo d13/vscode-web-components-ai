@@ -7,6 +7,11 @@ export interface Host {
   findFiles(folder: string, fileName: string): Promise<string[]>;
   /** The file's text, or `undefined` when it doesn't exist. Other failures throw. */
   readText(uri: string): Promise<string | undefined>;
+  /**
+   * The names of a folder's entries, with a trailing `/` on folders, or `undefined` when the
+   * folder doesn't exist. Entry names are not URI-encoded.
+   */
+  readDirectory(uri: string): Promise<string[] | undefined>;
   /** The file's modification time in milliseconds, or `undefined` when it doesn't exist. */
   stat(uri: string): Promise<{ mtime: number } | undefined>;
 }

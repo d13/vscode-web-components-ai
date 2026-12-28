@@ -9,7 +9,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
 const cli = fileURLToPath(new URL('../../dist/cli.js', import.meta.url));
 
-const files: Record<string, object> = {
+const files: Record<string, object | string> = {
   'package.json': { name: 'app', dependencies: { '@awesome/ui': '^3.0.0' } },
   'node_modules/@awesome/ui/package.json': {
     name: '@awesome/ui',
@@ -17,6 +17,7 @@ const files: Record<string, object> = {
     customElements: 'custom-elements.json',
   },
   'node_modules/@awesome/ui/dialog.js': {},
+  'index.html': '<wa-dialog label="Hi"></wa-dialog>',
   'node_modules/@awesome/ui/custom-elements.json': {
     schemaVersion: '1.0.0',
     modules: [
@@ -49,7 +50,7 @@ for (const era of ['modern', 'legacy'] as const) {
       root = await mkdtemp(join(tmpdir(), 'wcai-cli-'));
       for (const [path, content] of Object.entries(files)) {
         await mkdir(dirname(join(root, path)), { recursive: true });
-        await writeFile(join(root, path), JSON.stringify(content));
+        await writeFile(join(root, path), typeof content === 'string' ? content : JSON.stringify(content));
       }
 
       client = new Client(
@@ -71,12 +72,14 @@ for (const era of ['modern', 'legacy'] as const) {
       else assert.match(version ?? '', /^2025-/);
     });
 
-    it('offers the four tools', async () => {
+    it('offers the six tools', async () => {
       const { tools } = await client.listTools();
       assert.deepEqual(tools.map(t => t.name).sort(), [
         'find_components',
+        'find_usages',
         'get_component',
         'get_setup',
+        'get_usage',
         'list_libraries',
       ]);
       assert.ok(tools.every(t => t.outputSchema != null));
@@ -139,6 +142,17 @@ for (const era of ['modern', 'legacy'] as const) {
         module: 'dialog.js',
         import: "import '@awesome/ui/dialog.js';",
       });
+    });
+
+    it("finds the project's usages of a component", async () => {
+      const result = await client.callTool({ name: 'find_usages', arguments: { tagName: 'wa-dialog' } });
+      assert.deepEqual(result.structuredContent, {
+        total: 1,
+        usages: [{ file: 'index.html', line: 1, text: '<wa-dialog label="Hi"></wa-dialog>' }],
+      });
+
+      const usage = await client.callTool({ name: 'get_usage', arguments: { tagName: 'wa-dialog' } });
+      assert.equal((usage.structuredContent as { projectUsages: { total: number } }).projectUsages.total, 1);
     });
 
     it('reports an unknown tag name as a tool error', async () => {

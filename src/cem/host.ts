@@ -1,4 +1,4 @@
-import { FileSystemError, RelativePattern, Uri, workspace } from 'vscode';
+import { FileSystemError, FileType, RelativePattern, Uri, workspace } from 'vscode';
 import type { Host, Logger as CoreLogger } from '@wcai/core';
 import { Logger } from '../system/logger';
 
@@ -16,6 +16,15 @@ export const vscodeHost: Host = {
   async readText(uri) {
     try {
       return decoder.decode(await workspace.fs.readFile(Uri.parse(uri)));
+    } catch (error) {
+      if (isFileNotFound(error)) return undefined;
+      throw error;
+    }
+  },
+  async readDirectory(uri) {
+    try {
+      const entries = await workspace.fs.readDirectory(Uri.parse(uri));
+      return entries.map(([name, type]) => (type & FileType.Directory ? `${name}/` : name));
     } catch (error) {
       if (isFileNotFound(error)) return undefined;
       throw error;

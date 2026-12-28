@@ -5,6 +5,8 @@ import { discoverManifests } from './discovery.js';
 import type { Host } from './host.js';
 import { ManifestReader } from './reader.js';
 import { exportedSubpath, modulePathCandidates } from './setup.js';
+import type { Usage } from './usage.js';
+import { findLibraryGuidance, findUsages } from './usage.js';
 
 const summaryDescriptionLength = 200;
 
@@ -55,6 +57,22 @@ export interface ComponentSetup {
   warnings: string[];
 }
 
+export interface ComponentUsage {
+  tagName: string;
+  library: string;
+  /** The component's documentation page, when the manifest links one. */
+  documentation?: string;
+  /** Other components it renders or expects, from the manifest's `dependencies`. */
+  uses?: string[];
+  /** HTML examples from the library's own reference for the component. */
+  examples: string[];
+  /** That reference and the library's other guides for agents, as paths in the project. */
+  reference?: string;
+  guides: string[];
+  /** Where the project already uses the component. */
+  projectUsages: { total: number; usages: Usage[] };
+}
+
 export type ComponentDescription = ComponentSummary & {
   modulePath?: string;
 } & Partial<Record<ComponentSection, ApiEntry[]>>;
@@ -63,6 +81,7 @@ export type ComponentDescription = ComponentSummary & {
 export class Project {
   private constructor(
     private readonly _host: Host,
+    private readonly _folders: string[],
     readonly discovery: Discovery,
     private readonly _readers: ManifestReader[],
     private readonly _libraryNames: Map<string, string>,
@@ -75,7 +94,8 @@ export class Project {
 
     const readers = discovery.manifests.map(uri => new ManifestReader(host, uri, options?.logger));
     const names = new Map(discovery.manifests.map(uri => [uri, libraryName(discovery, uri)]));
-    return new Project(host, discovery, readers, names);
+    const normalized = folders.map(f => (f.endsWith('/') ? f : `${f}/`));
+    return new Project(host, normalized, discovery, readers, names);
   }
 
   async libraries(): Promise<Library[]> {
@@ -186,6 +206,51 @@ export class Project {
 
       setup.import = `import '${subpath === '.' ? name : `${name}/${subpath.slice(2)}`}';`;
       return setup;
+    }
+    return undefined;
+  }
+
+  /** Where the project's own files use `tagName`, outside dependencies and build output. */
+  async findUsages(tagName: string, limit = 20): Promise<{ total: number; usages: Usage[] }> {
+    let total = 0;
+    const usages: Usage[] = [];
+    for (const folder of this._folders) {
+      const found = await findUsages(this._host, folder, tagName, limit - usages.length);
+      total += found.total;
+      usages.push(...found.usages);
+    }
+    return { total, usages };
+  }
+
+  /** How the component is meant to be used: the library's examples and guides, and the project's own usages. */
+  async getUsage(tagName: string): Promise<ComponentUsage | undefined> {
+    for (const reader of this._readers) {
+      const component = await reader.getComponentByTagName(tagName);
+      if (component == null) continue;
+
+      const usage: ComponentUsage = {
+        tagName,
+        library: this.libraryOf(reader),
+        examples: [],
+        guides: [],
+        projectUsages: await this.findUsages(tagName, 5),
+      };
+      if (typeof component.documentation === 'string') usage.documentation = component.documentation;
+      if (Array.isArray(component.dependencies) && component.dependencies.length > 0) {
+        usage.uses = component.dependencies.filter((d): d is string => typeof d === 'string');
+      }
+
+      const dependency = this.discovery.sources.get(reader.uri)?.find(s => !s.isLocal && s.packageJson != null);
+      if (dependency?.packageJson != null) {
+        const packageDir = new URL('./', dependency.packageJson).href;
+        const inProject = (path: string) =>
+          decodeURIComponent(new URL(path, packageDir).href.slice(dependency.folder.length));
+        const guidance = await findLibraryGuidance(this._host, packageDir, tagName);
+        usage.examples = guidance.examples;
+        usage.guides = guidance.guides.map(inProject);
+        if (guidance.reference != null) usage.reference = inProject(guidance.reference);
+      }
+      return usage;
     }
     return undefined;
   }
