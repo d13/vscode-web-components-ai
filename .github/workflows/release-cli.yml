@@ -1,0 +1,88 @@
+name: Release CLI
+
+on:
+  push:
+    tags: ['cli-v*.*.*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Pack @wc-ai/cli without publishing it
+        type: boolean
+        default: true
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    name: Package
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+      - uses: pnpm/setup@v3
+        with:
+          install: false
+      - name: Check the version
+        id: version
+        env:
+          PUBLISH: ${{ github.event_name == 'push' || !inputs.dry_run }}
+        run: |
+          version=$(node -p "require('./packages/cli/package.json').version")
+          if [ "$PUBLISH" = true ] && [ "$GITHUB_REF" != "refs/tags/cli-v$version" ]; then
+            echo "::error::packages/cli/package.json is at $version, so the tag must be cli-v$version, not $GITHUB_REF."
+            exit 1
+          fi
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+      - run: pnpm install --frozen-lockfile
+      # pnpm, because it rewrites the workspace: versions and embeds the README that npm shows.
+      - name: Pack
+        run: pnpm --filter @wc-ai/cli pack --pack-destination "$RUNNER_TEMP/cli"
+      - name: Check that the README is embedded
+        run: |
+          tar -xOzf "$RUNNER_TEMP"/cli/*.tgz package/package.json |
+            node -e "if (!JSON.parse(require('fs').readFileSync(0, 'utf8')).readme) { console.log('::error::The packed manifest has no README. Check embedReadme in pnpm-workspace.yaml.'); process.exit(1); }"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cli
+          path: ${{ runner.temp }}/cli/*.tgz
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: package
+    if: needs.package.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # npm trusts this workflow file, job environment and repository, so there's no token to store.
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+      - uses: pnpm/setup@v3
+        with:
+          install: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: cli
+          path: ${{ runner.temp }}/cli
+      - name: Publish to npm
+        run: pnpm publish "$RUNNER_TEMP"/cli/*.tgz --access public --no-git-checks
