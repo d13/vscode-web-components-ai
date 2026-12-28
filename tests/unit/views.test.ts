@@ -136,9 +136,62 @@ describe('the Agents view', () => {
 
     const ids = (view.getChildren() as TreeItem[])
       .flatMap(row => view.getChildren(row as never) as TreeItem[])
+      .filter(row => row.contextValue === 'agent-legacy')
       .map(row => row.id);
     assert.equal(ids.length, 4);
     assert.equal(new Set(ids).size, 4);
+    view.dispose();
+  });
+
+  it('lists the agents each project uses, and the rest in a collapsed row', async () => {
+    project = await scratch({
+      'none/package.json': {},
+      'some/CLAUDE.md': '# Rules',
+      'some/.cursor/mcp.json': { mcpServers: { 'mcp-wcai-http': oldServer } },
+      'some/.kiro/settings/mcp.json': { mcpServers: { wcai: other } },
+      'all/GEMINI.md': '',
+      'all/.claude/settings.json': {},
+      'all/.cursor/rules.md': '',
+      'all/.codex/config.toml': '',
+      'all/.kiro/steering.md': '',
+    });
+    openFolders(project.path('none'));
+    const view = new AgentsView(project.container);
+    await view.refresh();
+    const none = [
+      'GitHub Copilot: built in',
+      'Claude Code: not set up',
+      'Other supported agents: undefined',
+      '  Cursor: not set up',
+      '  Codex: not set up',
+      '  Gemini CLI: not set up',
+      '  Kiro: not set up',
+    ];
+    assert.deepEqual(show(view), none);
+    const others = (view.getChildren() as TreeItem[])[2];
+    assert.equal(others.collapsibleState, 1);
+    // What the Set Up action's `when` clause looks for.
+    const [cursor] = view.getChildren(others) as TreeItem[];
+    assert.equal(cursor.contextValue, 'agent-unconfigured');
+
+    openFolders(project.path('none'), project.path('some'), project.path('all'));
+    await view.refresh();
+    const [first, second, third] = (view.getChildren() as TreeItem[]).map(folder =>
+      show(view, view.getChildren(folder as never) as TreeItem[]),
+    );
+    assert.deepEqual(first, none);
+    assert.deepEqual(second, [
+      'GitHub Copilot: built in',
+      'Claude Code: not set up',
+      'Cursor: .cursor/mcp.json',
+      '  Old 1.2.1 entry: mcp-wcai-http',
+      'Kiro: .kiro/settings/mcp.json',
+      'Other supported agents: undefined',
+      '  Codex: not set up',
+      '  Gemini CLI: not set up',
+    ]);
+    assert.equal(third.length, 6);
+    assert.ok(third.every(row => !row.startsWith('Other')));
     view.dispose();
   });
 
@@ -147,7 +200,7 @@ describe('the Agents view', () => {
     openFolders(project.path('app'));
     const view = new AgentsView(project.container);
     await view.refresh();
-    assert.equal(show(view).at(-1), 'Kiro: not set up');
+    assert.equal(show(view).at(-1), '  Kiro: not set up');
     view.dispose();
   });
 });
