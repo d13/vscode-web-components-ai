@@ -1,6 +1,6 @@
 import type { QuickPickItem, WorkspaceFolder } from 'vscode';
 import { window, workspace } from 'vscode';
-import type { AgentId } from '@wc-ai/cli/init';
+import type { AgentId, Change } from '@wc-ai/cli/init';
 import { agentIds, agents, detectAgents, init } from '@wc-ai/cli/init';
 import type { Container } from '../container';
 import { command } from '../system/decorators/command';
@@ -59,11 +59,22 @@ export class McpInstallCommand extends CommandBase {
     const removedNote = removed.length > 0 ? ` Removed the old ${removed.join(' and ')}.` : '';
 
     if (skipped.length > 0) {
+      const list = (changes: Change[]) => changes.map(c => c.file).join(', ');
+      const byHand = skipped.filter(c => !c.notUtf8);
+      const notUtf8 = skipped.filter(c => c.notUtf8);
+      const message = [
+        written.length > 0 ? `Updated ${written.join(', ')}.` : '',
+        byHand.length > 0
+          ? `Couldn't update ${list(byHand)}, which can't be edited safely. Copy the config and add the wcai server by hand.`
+          : '',
+        notUtf8.length > 0
+          ? `Couldn't update ${list(notUtf8)}, which isn't saved as UTF-8. Save it as UTF-8 and run Set Up Agents… again.`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
       const copy = { title: 'Copy Config' };
-      const choice = await window.showWarningMessage(
-        `Couldn't update ${skipped.map(c => c.file).join(', ')}, which can't be edited safely. Copy the config and add the wcai server by hand.${removedNote}`,
-        copy,
-      );
+      const choice = await window.showWarningMessage(message + removedNote, ...(byHand.length > 0 ? [copy] : []));
       if (choice === copy) void copyMcpConfig();
       return;
     }

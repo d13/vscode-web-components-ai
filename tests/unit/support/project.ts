@@ -15,7 +15,10 @@ export async function scratch(files: Record<string, unknown> = {}) {
   const path = (...segments: string[]) => join(root, ...segments);
   for (const [file, content] of Object.entries(files)) {
     await mkdir(dirname(path(file)), { recursive: true });
-    await writeFile(path(file), typeof content === 'string' ? content : JSON.stringify(content));
+    await writeFile(
+      path(file),
+      typeof content === 'string' || Buffer.isBuffer(content) ? content : JSON.stringify(content),
+    );
   }
   process.env.WCAI_TEST_HOME = path('home');
 

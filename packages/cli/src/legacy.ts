@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseJsonc } from './jsonc.js';
@@ -33,6 +34,7 @@ export interface LegacyEntry {
 /** The keys agents list their MCP servers under: most of them, VS Code's `mcp.json`, and Amp. */
 const serverKeys = ['mcpServers', 'servers', 'amp.mcpServers'];
 const notPlainJson = "it has comments or isn't plain JSON";
+const notUtf8 = "it isn't saved as UTF-8";
 const notPlainToml = 'its TOML is too complex to edit safely';
 
 type JsonObject = Record<string, unknown>;
@@ -99,9 +101,20 @@ export function removeEntries(
     }
   }
 
-  const indent = /^([ \t]+)"/m.exec(text)?.[1] ?? (text.trim().includes('\n') ? 2 : undefined);
+  const indent = indentOf(text) ?? (text.trim().includes('\n') ? 2 : undefined);
   const json = JSON.stringify(config, null, indent);
   return `${text.includes('\r\n') ? json.replaceAll('\n', '\r\n') : json}${/\s*$/.exec(text)?.[0] ?? ''}`;
+}
+
+/** What the config indents its first level with, if anything. */
+export function indentOf(text: string): string | undefined {
+  return /^([ \t]+)"/m.exec(text)?.[1];
+}
+
+/** The file's text, or undefined when it isn't UTF-8, which writing it back would corrupt. */
+export function decodeText(data: Buffer): string | undefined {
+  // UTF-16 without a byte order mark can pass for UTF-8 that has null characters.
+  return isUtf8(data) && !data.includes(0) ? data.toString('utf8') : undefined;
 }
 
 /** Removes the entries from a config file. False when it can't be edited or no longer has them. */
@@ -112,7 +125,9 @@ export async function removeFromFile(
 ): Promise<boolean> {
   if (config.manual != null) return false;
 
-  const text = await readFile(config.file, 'utf8');
+  const text = decodeText(await readFile(config.file));
+  if (text == null) return false;
+
   const updated = removeEntries(text, config.format, entries, old);
   if (updated == null) return false;
 
@@ -158,15 +173,17 @@ export function legacyHomeConfigs(home: string, platform: NodeJS.Platform = proc
 
 /** Reads a config and finds its old servers. A missing or unreadable file has none. */
 export async function findInFile(config: LegacyConfig, old: OldAddress): Promise<LegacyEntry[]> {
-  let text: string;
+  let data: Buffer;
   try {
-    text = await readFile(config.file, 'utf8');
+    data = await readFile(config.file);
   } catch {
     return [];
   }
 
-  const entries = findLegacyEntries(text, config.format, old);
-  return config.manual != null ? entries.map(e => ({ ...e, manual: config.manual })) : entries;
+  const text = decodeText(data);
+  const manual = config.manual ?? (text == null ? notUtf8 : undefined);
+  const entries = findLegacyEntries(text ?? data.toString(data.includes(0) ? 'utf16le' : 'latin1'), config.format, old);
+  return manual != null ? entries.map(e => ({ ...e, manual })) : entries;
 }
 
 function addressesOf(server: unknown): string[] {
@@ -204,7 +221,7 @@ function serverMapsOf(config: unknown): { path: string[]; servers: JsonObject }[
   );
 }
 
-function isObject(value: unknown): value is JsonObject {
+export function isObject(value: unknown): value is JsonObject {
   return value != null && typeof value === 'object' && !Array.isArray(value);
 }
 

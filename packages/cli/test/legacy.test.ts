@@ -172,6 +172,28 @@ describe('config files', () => {
     }
   });
 
+  it("lists what's in a file that isn't UTF-8, to remove by hand", async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'wcai-legacy-'));
+    try {
+      for (const encoding of ['latin1', 'utf16le'] as const) {
+        const original = Buffer.from(
+          '\ufeff{ "mcpServers": { "café": {}, "mcp-wcai-http": {} } }'.slice(encoding === 'latin1' ? 1 : 0),
+          encoding,
+        );
+        const config = { agent: 'Cursor', file: join(folder, encoding), format: 'json' } as const;
+        await writeFile(config.file, original);
+
+        const entries = await findInFile(config, none);
+        assert.deepEqual(names(entries), ['mcp-wcai-http'], encoding);
+        assert.match(entries[0].manual ?? '', /UTF-8/);
+        assert.equal(await removeFromFile(config, entries, none), false);
+        assert.deepEqual(await readFile(config.file), original);
+      }
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
   it('keeps every home config inside the given home folder', () => {
     for (const platform of ['darwin', 'win32', 'linux'] as const) {
       for (const { file } of legacyHomeConfigs('/fake-home', platform))

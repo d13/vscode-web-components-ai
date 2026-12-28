@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { ExtensionContext, McpStdioServerDefinition } from 'vscode';
 import { ConfigurationTarget, Uri, workspace } from 'vscode';
 import { copyMcpConfig } from '../../src/commands/mcp-information';
+import { McpInstallCommand } from '../../src/commands/mcp-install';
 import { McpDefinitionProvider } from '../../src/mcp/definition-provider';
 import { Configuration } from '../../src/system/configuration';
 import type { Scratch } from './support/project';
-import { scratch } from './support/project';
+import { other, scratch } from './support/project';
 import { openFolders, state } from './support/vscode';
 
 let project: Scratch;
@@ -60,5 +61,26 @@ describe('Copy Config', () => {
     state.press = ['Copy with --root'];
     await copyMcpConfig();
     assert.equal(copied().at(-1), '<project folder>');
+  });
+});
+
+describe('Set Up Agents…', () => {
+  it("says what it set up, and what it couldn't change and why", async () => {
+    project = await scratch({
+      'app/.mcp.json': { mcpServers: { other } },
+      'app/.cursor/mcp.json': '{ // mine\n "mcpServers": {} }',
+      'app/AGENTS.md': Buffer.from('\ufeff# Rules\r\n', 'utf16le'),
+    });
+    openFolders(project.path('app'));
+    await new McpInstallCommand(project.container).execute();
+
+    const [message] = state.messages;
+    assert.match(message, /Updated \.mcp\.json\./);
+    assert.match(message, /Couldn't update \.cursor[\\/]mcp\.json, which .*by hand/);
+    assert.match(message, /Couldn't update AGENTS\.md, which isn't saved as UTF-8/);
+    assert.deepEqual(Object.keys(((await project.read('app/.mcp.json')) as { mcpServers: object }).mcpServers), [
+      'other',
+      'wcai',
+    ]);
   });
 });
