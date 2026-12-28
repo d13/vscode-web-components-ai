@@ -54,7 +54,14 @@ Do this just before pushing the first `cli-v*` tag. The configuration expires if
 When both have changes to release, publish the CLI first. _Set Up Agents…_ points agents at whatever `@wc-ai/cli` is on npm, not at the copy in the extension.
 
 1. [Release the CLI](#releasing-the-cli).
-2. Check that npm serves the new version: `npx -y @wc-ai/cli@latest --version`.
+2. Wait until a new, empty npm cache can install it, before tagging the extension. This has to print the new version:
+
+   ```bash
+   npm_config_cache=$(mktemp -d) npx -y @wc-ai/cli@latest --version
+   ```
+
+   npm can list a version minutes before its file can be downloaded, about 5 minutes for 0.2.1. Until then it fails with `E404`. Wait and try again; don't publish again.
+
 3. [Tag the extension](#releasing-the-extension).
 
 ## Releasing the extension
