@@ -55,6 +55,14 @@ With no agents named, `init` sets up the agents your project already uses. Name 
 
 Both ways merge into existing files and never overwrite an existing `wcai` entry. Cursor and Claude Code ask you to approve a project's MCP servers the first time; in Cursor's agent, `cursor-agent mcp enable wcai` approves it. They also add a short block to `AGENTS.md` telling agents when to use the tools, and point `CLAUDE.md` at it when one exists. Commit the files so everyone on the project gets the server.
 
+## Allow the tools without asking
+
+Agents can ask before each tool call. The tools are marked read-only, but that doesn't stop Claude Code, Copilot CLI or VS Code's newer Copilot chat from asking. To allow them all:
+
+- **VS Code**: run **Chat: Manage Tool Approval** and choose _Run any tool without approval_ for _Web Component AI Tools_.
+- **Claude Code**: start it with `--allowedTools "mcp__wcai__*"`.
+- **Copilot CLI**: start it with `--allow-tool=wcai`.
+
 ## Manual configuration
 
 Most agents take this configuration in their MCP settings:

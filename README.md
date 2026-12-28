@@ -62,6 +62,8 @@ To use it with other agents, run **Set Up Agents…** from the Agents view or th
 
 <img src="docs/images/set-up-agents.png" width="500" alt="The Set Up Agents list of Claude Code, Cursor, Codex, Gemini CLI and Kiro, each with its config file. Claude Code and Cursor are ticked because the project already uses them.">
 
+Agents can ask before each tool call, although the tools only read. See [how to allow them all](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#allow-the-tools-without-asking).
+
 > Have questions or concerns? Let's talk directly through the [GitHub Discussions page](https://github.com/d13/vscode-web-components-ai/discussions). Having a positive experience? Feel free to [write a review](https://marketplace.visualstudio.com/items?itemName=d13.vscode-web-components-ai&ssr=false#review-details).
 
 ## 🛠️ Available Tools
