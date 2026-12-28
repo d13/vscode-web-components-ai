@@ -1,5 +1,7 @@
 packages:
   - packages/*
+# npm shows a package's README only when it's in the published manifest, which pnpm leaves out by default.
+embedReadme: true
 allowBuilds:
   '@vscode/vsce-sign': false
   es5-ext: false

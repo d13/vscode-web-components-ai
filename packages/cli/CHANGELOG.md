@@ -13,6 +13,10 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 
 - `wcai init` removes the entries that version 1.2.1 of the VS Code extension had people add (`mcp-wcai-http`, `mcp-wcai-sse`, or any at the address in the project's `wcai.mcp.port` and `wcai.mcp.host` settings) from the configs it writes, and says so. The server they point at is gone.
 
+### Fixed
+
+- npm shows this package's README, which 0.1.0 and 0.1.1 were published without.
+
 ## [0.1.1] - 2026-12-27
 
 ### Fixed
