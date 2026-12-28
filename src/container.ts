@@ -8,7 +8,8 @@ import { configuration } from './system/configuration';
 import { memoize } from './system/decorators/memoize';
 import { Logger } from './system/logger';
 import { Storage } from './system/storage';
-import { ManifestsView } from './views/manifestsView';
+import { AgentsView } from './views/agentsView';
+import { ComponentsView } from './views/componentsView';
 
 export class Container {
   static #instance: Container | undefined;
@@ -52,16 +53,13 @@ export class Container {
     this._disposables.push((this._locator = new ManifestLocationProvider(this)));
     this._cem = new ManifestsProvider(this);
 
-    // Initialize tree view provider
-    this._manifestTreeProvider = new ManifestsView(this);
-    this._disposables.push(this._manifestTreeProvider);
-
-    // Register the tree view
+    this._componentsView = new ComponentsView(this);
+    this._agentsView = new AgentsView(this);
     this._disposables.push(
-      window.createTreeView('wcai.views.cemList', {
-        treeDataProvider: this._manifestTreeProvider,
-        showCollapseAll: false,
-      }),
+      this._componentsView,
+      this._agentsView,
+      window.createTreeView('wcai.views.cemList', { treeDataProvider: this._componentsView, showCollapseAll: true }),
+      window.createTreeView('wcai.views.agents', { treeDataProvider: this._agentsView }),
     );
 
     queueMicrotask(async () => {
@@ -103,9 +101,14 @@ export class Container {
     return this._locator;
   }
 
-  private _manifestTreeProvider: ManifestsView;
-  get manifestTreeProvider() {
-    return this._manifestTreeProvider;
+  private _componentsView: ComponentsView;
+  get componentsView() {
+    return this._componentsView;
+  }
+
+  private _agentsView: AgentsView;
+  get agentsView() {
+    return this._agentsView;
   }
 
   private _prerelease: boolean;

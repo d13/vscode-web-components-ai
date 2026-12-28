@@ -4,7 +4,7 @@ import { executeCoreCommand } from '../system/command';
 import { configuration } from '../system/configuration';
 import { command } from '../system/decorators/command';
 import { Logger } from '../system/logger';
-import { ManifestItemNode } from '../views/nodes/manifestItemNode';
+import { LibraryNode } from '../views/nodes/libraryNode';
 import { CommandBase } from './base';
 
 @command()
@@ -14,7 +14,7 @@ export class RefreshManifestTreeCommand extends CommandBase {
   }
 
   async execute() {
-    const treeProvider = this.container.manifestTreeProvider;
+    const treeProvider = this.container.componentsView;
     if (treeProvider) {
       await treeProvider.forceRefresh();
     }
@@ -27,8 +27,8 @@ export class IncludeManifestCommand extends CommandBase {
     super(container, 'wcai.views.cemList.include');
   }
 
-  async execute(item: ManifestItemNode) {
-    if (!item || !(item instanceof ManifestItemNode)) {
+  async execute(item: LibraryNode) {
+    if (!item || !(item instanceof LibraryNode)) {
       return;
     }
 
@@ -47,7 +47,7 @@ export class IncludeManifestCommand extends CommandBase {
       const openSettings = { title: 'Open Settings' };
       const cancel = { title: 'Cancel', isCloseAffordance: true };
       const choice = await window.showErrorMessage(
-        `Failed to include manifest: ${message}`,
+        `Couldn't include the library: ${message}`,
         retry,
         openSettings,
         cancel,
@@ -67,8 +67,8 @@ export class ExcludeManifestCommand extends CommandBase {
     super(container, 'wcai.views.cemList.exclude');
   }
 
-  async execute(item: ManifestItemNode) {
-    if (!item || !(item instanceof ManifestItemNode)) {
+  async execute(item: LibraryNode) {
+    if (!item || !(item instanceof LibraryNode)) {
       return;
     }
 
@@ -87,7 +87,7 @@ export class ExcludeManifestCommand extends CommandBase {
       const openSettings = { title: 'Open Settings' };
       const cancel = { title: 'Cancel', isCloseAffordance: true };
       const choice = await window.showErrorMessage(
-        `Failed to exclude manifest: ${message}`,
+        `Couldn't exclude the library: ${message}`,
         retry,
         openSettings,
         cancel,

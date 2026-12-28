@@ -226,9 +226,9 @@ pnpm --filter @wc-ai/cli publish             # restricted
 - **`src/container.ts`** — Service-locator container managing all services and providers.
 - **`src/mcp/definition-provider.ts`** — Implements VS Code 1.101+'s `McpServerDefinitionProvider`, returning a stdio server per local workspace folder that runs the bundled CLI (`dist/wcai.mjs`) on the editor's Node.js. Changes to how the server is surfaced to VS Code go here.
 - **`packages/cli/src/mcp.ts`** — The MCP server and its tools: `list_libraries`, `find_components`, `get_component`, `get_setup`, `get_usage`, `find_usages`. Tool changes go here, built on the project model in `packages/core`.
-- **`src/cem/locator.ts`, `src/cem/reader.ts`, `src/cem/host.ts`** — The Manifests view's discovery and reading, through `@wc-ai/core` with a `workspace.fs` host, plus watchers that rerun discovery after installs and manifest changes.
+- **`src/cem/locator.ts`, `src/cem/reader.ts`, `src/cem/host.ts`** — The views' discovery and reading, through `@wc-ai/core` with a `workspace.fs` host, plus watchers that rerun discovery after installs and manifest changes.
 - **`src/commands/`** — VS Code command implementations: manifest actions, tree refresh, _MCP Server Information_ and _Set Up Agents…_ (`mcp-install.ts`, which runs the CLI's `init` from `packages/cli/src/init.ts`).
-- **`src/views/`, `src/views/nodes/`** — Tree view for discovered manifests and uninstalled dependencies.
+- **`src/views/`, `src/views/nodes/`** — The Components view (`componentsView.ts`: libraries, their components and each component's API, import and usages, read through `@wc-ai/core`'s `Project`) and the Agents view (`agentsView.ts`: each agent's setup, from `agentStatus` in `packages/cli/src/init.ts`).
 - **`src/quickpicks/`** — Quick pick / input implementations (e.g., manifest picker).
 - **`src/system/`** — Logging, configuration, decorators, Disposable/EventEmitter utilities, helpers.
 - **`src/env/node/`** — Node-only platform implementations (`crypto`, `hrtime`, `platform`) imported via the `@env/` path alias. Prepares for a future browser/webworker target; today only `node` exists.
@@ -239,7 +239,7 @@ pnpm --filter @wc-ai/cli publish             # restricted
 2. CEM files are discovered, parsed, and cached.
 3. VS Code's MCP definition provider surfaces a stdio server per folder to consumers (Copilot Chat, etc.); VS Code starts it when a chat needs it.
 4. The server, the bundled `wcai` CLI, discovers the folder's manifests itself and reads them fresh on each tool call.
-5. The tree view shows discovered manifests with include/exclude controls; `wcai.manifests.exclude` persists excludes. Excludes apply to the view only, not to the MCP server.
+5. The Components view shows each library and its components with include/exclude controls; `wcai.manifests.exclude` persists excludes. Excludes apply to the view only, not to the MCP server.
 
 ### Configuration
 

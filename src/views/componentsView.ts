@@ -1,59 +1,60 @@
-import type { TreeItem, ProviderResult, Uri, Disposable } from 'vscode';
-import { window, workspace } from 'vscode';
+import type { Disposable, ProviderResult, TreeItem } from 'vscode';
+import { Uri, window, workspace } from 'vscode';
+import type { Usage } from '@wc-ai/core';
+import { componentSections, Project } from '@wc-ai/core';
+import { coreLogger, vscodeHost } from '../cem/host';
 import type { Container } from '../container';
 import { executeCommand, executeCoreCommand } from '../system/command';
 import { configuration } from '../system/configuration';
+import { Logger } from '../system/logger';
 import { ViewBase } from './base';
+import type { ComponentChildNode, EntryNode, UsageNode } from './nodes/componentNodes';
+import { ComponentNode, ImportNode, SectionNode, UsagesNode } from './nodes/componentNodes';
 import { DependenciesNotInstalledNode, type DependencyFolderNode } from './nodes/dependenciesNotInstalledNode';
+import { LibraryNode } from './nodes/libraryNode';
 import { LoadingNode } from './nodes/loadingNode';
-import { ManifestGroupedItemNode } from './nodes/manifestGroupedItemNode';
-import { ManifestItemNode } from './nodes/manifestItemNode';
 
-type ManifestTreeElement =
-  | ManifestItemNode
-  | ManifestGroupedItemNode
+type ComponentsTreeElement =
+  | LibraryNode
+  | ComponentNode
+  | ComponentChildNode
+  | EntryNode
+  | UsageNode
   | LoadingNode
   | DependenciesNotInstalledNode
   | DependencyFolderNode;
 
-/**
- * Tree data provider for Custom Elements Manifests
- */
-export class ManifestsView extends ViewBase<ManifestTreeElement> {
-  private _groupedData: ManifestGroupedItemNode[] = [];
+const shownUsages = 20;
+
+/** The project's libraries and their components, read through `@wc-ai/core` as the MCP tools read them. */
+export class ComponentsView extends ViewBase<ComponentsTreeElement> {
+  private _project: Project | undefined;
   private _localDisposables: Disposable[] = [];
   private _alertedUninstalledFolders = new Set<string>();
+  private _generation = 0;
 
   constructor(container: Container) {
     super(container);
 
-    // Listen for changes in the manifest location provider
     this._localDisposables.push(
-      this.container.locator.onDidChange(() => {
-        this.refresh();
-      }),
-
-      // Listen for configuration changes
+      this.container.locator.onDidChange(() => void this.refresh()),
       configuration.onDidChangeAny(e => {
-        if (e.affectsConfiguration('wcai.manifests.exclude')) {
-          this.refresh();
-        }
+        if (e.affectsConfiguration('wcai.manifests.exclude')) void this.refresh();
       }),
     );
 
-    // Initial load
-    queueMicrotask(() => this.refresh());
+    queueMicrotask(() => void this.refresh());
   }
 
-  /**
-   * Loads manifest data from the location provider
-   */
-  protected async loadData(): Promise<ManifestTreeElement[]> {
-    const result: ManifestTreeElement[] = [];
+  /** The project the view shows, for commands acting on its rows. */
+  get project(): Project | undefined {
+    return this._project;
+  }
 
+  protected async loadData(): Promise<ComponentsTreeElement[]> {
+    const generation = ++this._generation;
     const manifests = await this.container.locator.getManifests();
-    const excludeConfig = configuration.get('manifests.exclude');
-    const allSources = this.container.locator.getAllManifestSources();
+    const discovery = this.container.locator.discovery;
 
     const uninstalledFolders = this.container.locator.getUninstalledDependencyFolders();
     this.notifyUninstalledDependencies(uninstalledFolders);
@@ -63,71 +64,157 @@ export class ManifestsView extends ViewBase<ManifestTreeElement> {
     void executeCoreCommand('setContext', 'wcai:manifestsLoaded', true);
     void executeCoreCommand('setContext', 'wcai:hasManifests', manifests.length > 0);
 
-    if (manifests.length === 0) {
-      this._groupedData = [];
-      // Surface uninstalled dependencies even with no manifests, since missing
-      // installs are a common reason discovery comes up empty. When present, the
-      // node replaces the viewsWelcome content (which only renders on an empty tree).
+    if (discovery == null || manifests.length === 0) {
+      this._project = undefined;
       return dependenciesNode ? [dependenciesNode] : [];
     }
 
-    const manifestItems: ManifestItemNode[] = manifests.map(uri => {
-      const isExcluded = excludeConfig.includes(uri.toString());
-      const sources = allSources.get(uri.toString()) || [];
-      return new ManifestItemNode(uri, sources, isExcluded);
-    });
+    const folders = (workspace.workspaceFolders ?? []).map(f => f.uri.toString());
+    const project = Project.fromDiscovery(vscodeHost, folders, discovery, coreLogger);
+    this._project = project;
 
-    const localManifests = this.sortByLabel(manifestItems.filter(item => item.sources.some(source => source.isLocal)));
-    const dependencyManifests = this.sortByLabel(
-      manifestItems.filter(item => item.sources.some(source => !source.isLocal)),
+    const excluded = new Set(configuration.get('manifests.exclude'));
+    const libraries = await Promise.all(
+      (await project.libraries()).map(
+        async library =>
+          new LibraryNode({
+            name: library.name,
+            manifest: Uri.parse(library.manifest),
+            coreUri: library.manifest,
+            isLocal: library.isLocal,
+            componentCount: library.componentCount,
+            version: await this.installedVersion(library.manifest),
+            excluded: excluded.has(Uri.parse(library.manifest).toString()),
+          }),
+      ),
+    );
+    libraries.sort(
+      (a, b) => Number(b.library.isLocal) - Number(a.library.isLocal) || a.library.name.localeCompare(b.library.name),
     );
 
-    const groups: ManifestGroupedItemNode[] = [];
-    if (localManifests.length > 0) {
-      groups.push(new ManifestGroupedItemNode('Local Manifests', localManifests));
-    }
-    if (dependencyManifests.length > 0) {
-      groups.push(new ManifestGroupedItemNode('Dependency Manifests', dependencyManifests));
-    }
+    void this.checkModules(project, libraries, generation);
 
-    this._groupedData = groups;
-    result.push(...groups);
-
-    // Uninstalled-dependency warning sits above the groups so it is noticeable.
-    if (dependenciesNode) result.unshift(dependenciesNode);
-
-    return result;
+    return dependenciesNode ? [dependenciesNode, ...libraries] : libraries;
   }
 
-  /**
-   * Gets the tree item representation of an element
-   */
-  getTreeItem(element: ManifestTreeElement): TreeItem {
+  getTreeItem(element: ComponentsTreeElement): TreeItem {
     return element;
   }
 
-  /**
-   * Lazily fills in the (relatively expensive) manifest tooltip only when VS Code
-   * actually needs it, e.g. on hover, rather than for every node on every refresh.
-   */
-  resolveTreeItem(item: TreeItem, element: ManifestTreeElement): TreeItem {
-    if (element instanceof ManifestItemNode && item.tooltip == null) {
-      item.tooltip = element.buildTooltip();
+  getChildren(element?: ComponentsTreeElement): ProviderResult<ComponentsTreeElement[]> {
+    if (element == null) {
+      if (this.isRefreshing) return [new LoadingNode()];
+      return this.data ?? [];
     }
-    return item;
+
+    if (element instanceof DependenciesNotInstalledNode) return element.children;
+    if (element instanceof LibraryNode) return this.libraryChildren(element);
+    if (element instanceof ComponentNode) return this.componentChildren(element);
+    if (element instanceof SectionNode || element instanceof UsagesNode) return element.children;
+    return [];
   }
 
-  /**
-   * Sorts manifest items by their display label, computing each label once.
-   */
-  private sortByLabel(items: ManifestItemNode[]): ManifestItemNode[] {
-    return items
-      .map(item => ({
-        item,
-        label: typeof item.label === 'string' ? item.label : (item.label?.label ?? ''),
-      }))
-      .sort((a, b) => a.label.localeCompare(b.label))
-      .map(entry => entry.item);
+  override async forceRefresh(): Promise<void> {
+    await executeCommand('wcai.manifests.locate', { force: true });
+    await super.forceRefresh();
+  }
+
+  override dispose(): void {
+    this._localDisposables.forEach(d => d.dispose());
+    super.dispose();
+  }
+
+  private async libraryChildren(library: LibraryNode): Promise<ComponentNode[]> {
+    const project = this._project;
+    if (project == null || library.library.excluded) return [];
+
+    if (library.children == null) {
+      const components = await project.componentsOf(library.library.coreUri);
+      library.children = await Promise.all(
+        components.map(async c => new ComponentNode(c, library.uri, await project.documentation(c.tagName))),
+      );
+    }
+    return library.children;
+  }
+
+  private async componentChildren(component: ComponentNode): Promise<ComponentChildNode[]> {
+    const project = this._project;
+    if (project == null) return [];
+
+    if (component.children == null) {
+      const [description, setup] = await Promise.all([
+        project.getComponent(component.tagName),
+        project.getSetup(component.tagName),
+      ]);
+
+      const children: ComponentChildNode[] = [];
+      if (setup != null) children.push(new ImportNode(component, setup));
+      for (const section of componentSections) {
+        const entries = description?.[section];
+        if (entries?.length) children.push(new SectionNode(component, section, entries));
+      }
+
+      const usages = new UsagesNode(component);
+      children.push(usages);
+      component.children = children;
+      void this.findUsages(project, usages);
+    }
+    return component.children;
+  }
+
+  private async findUsages(project: Project, node: UsagesNode): Promise<void> {
+    try {
+      const { total, usages } = await project.findUsages(node.component.tagName, shownUsages);
+      node.setUsages(total, await Promise.all(usages.map(async usage => ({ usage, uri: await this.usageUri(usage) }))));
+    } catch (error) {
+      Logger.error(error, 'ComponentsView.findUsages');
+      node.description = "couldn't search";
+    }
+    this.fireTreeDataChanged(node);
+  }
+
+  /** Usages are relative to a project folder; in a multi-root workspace, the first folder that has the file. */
+  private async usageUri(usage: Usage): Promise<Uri> {
+    const folders = workspace.workspaceFolders ?? [];
+    for (const folder of folders) {
+      const uri = Uri.joinPath(folder.uri, usage.file);
+      if ((await vscodeHost.stat(uri.toString())) != null) return uri;
+    }
+    return Uri.joinPath(folders[0]?.uri ?? Uri.file('/'), usage.file);
+  }
+
+  /** Flags libraries whose manifests name modules the package doesn't have, after the tree is shown. */
+  private async checkModules(project: Project, libraries: LibraryNode[], generation: number): Promise<void> {
+    for (const library of libraries) {
+      if (library.library.excluded || library.isRemote) continue;
+
+      const missing: string[] = [];
+      for (const component of await project.componentsOf(library.library.coreUri)) {
+        if (generation !== this._generation) return;
+        const setup = await project.getSetup(component.tagName);
+        if (setup != null && setup.module == null) missing.push(component.tagName);
+      }
+
+      if (missing.length > 0 && generation === this._generation) {
+        library.setMissingModules(missing);
+        this.fireTreeDataChanged(library);
+      }
+    }
+  }
+
+  private async installedVersion(manifest: string): Promise<string | undefined> {
+    const source = this.container.locator.discovery?.sources
+      .get(manifest)
+      ?.find(s => !s.isLocal && s.packageJson != null);
+    if (source?.packageJson == null) return undefined;
+
+    try {
+      const text = await vscodeHost.readText(source.packageJson);
+      const version: unknown = text != null ? (JSON.parse(text) as { version?: unknown }).version : undefined;
+      return typeof version === 'string' ? version : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /**
@@ -149,67 +236,5 @@ export class ManifestsView extends ViewBase<ManifestTreeElement> {
         : `Dependencies are not installed in ${folders.length} workspace folders: ${names.join(', ')}. Some web component manifests may not be discovered until you install them.`;
 
     void window.showWarningMessage(message);
-  }
-
-  /**
-   * Gets the children of an element
-   */
-  getChildren(element?: ManifestTreeElement): ProviderResult<ManifestTreeElement[]> {
-    if (!element) {
-      // Show loading state while refreshing
-      if (this.isRefreshing) {
-        return [new LoadingNode()];
-      }
-      // Return root level items (MCP server node + groups)
-      return this.data || [];
-    }
-
-    if (element instanceof ManifestGroupedItemNode || element instanceof DependenciesNotInstalledNode) {
-      // Return children of the group
-      return element.children;
-    }
-
-    // Manifest items, MCP server nodes, and loading nodes have no children
-    return [];
-  }
-
-  /**
-   * Forces a refresh by calling locate with force: true
-   */
-  override async forceRefresh(): Promise<void> {
-    await executeCommand('wcai.manifests.locate', { force: true });
-    await super.forceRefresh();
-  }
-
-  /**
-   * Gets a manifest tree item by URI
-   */
-  getManifestItem(uri: Uri): ManifestItemNode | undefined {
-    for (const group of this._groupedData) {
-      const item = group.children.find(child => child.uri.toString() === uri.toString());
-      if (item) {
-        return item;
-      }
-    }
-    return undefined;
-  }
-
-  /**
-   * Gets all manifest tree items
-   */
-  getAllManifestItems(): ManifestItemNode[] {
-    const items: ManifestItemNode[] = [];
-    for (const group of this._groupedData) {
-      items.push(...group.children);
-    }
-    return items;
-  }
-
-  /**
-   * Dispose of local resources
-   */
-  override dispose(): void {
-    this._localDisposables.forEach(d => d.dispose());
-    super.dispose();
   }
 }

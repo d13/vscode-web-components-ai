@@ -4,6 +4,7 @@ import type { AgentId } from '@wc-ai/cli/init';
 import { agentIds, agents, detectAgents, init } from '@wc-ai/cli/init';
 import type { Container } from '../container';
 import { command } from '../system/decorators/command';
+import { AgentNode } from '../views/agentsView';
 import { CommandBase } from './base';
 import { copyMcpConfig } from './mcp-information';
 
@@ -15,15 +16,15 @@ interface AgentItem extends QuickPickItem {
 @command()
 export class McpInstallCommand extends CommandBase {
   constructor(container: Container) {
-    super(container, 'wcai.mcp.install');
+    super(container, ['wcai.mcp.install', 'wcai.views.agents.setUp']);
   }
 
-  async execute() {
-    const folder = await pickFolder();
+  async execute(node?: AgentNode) {
+    const folder = node instanceof AgentNode ? node.folder : await pickFolder();
     if (folder == null) return;
 
     const root = folder.uri.fsPath;
-    const detected = await detectAgents(root);
+    const detected = node instanceof AgentNode ? [node.agentId] : await detectAgents(root);
     const picked = await window.showQuickPick<AgentItem>(
       agentIds.map(id => ({ id, label: agents[id].name, description: agents[id].file, picked: detected.includes(id) })),
       {

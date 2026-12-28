@@ -25,7 +25,7 @@ Version 1.2.1 ran an HTTP server inside the extension, and its _Copy Config_ add
 
 ## Set up other agents
 
-In VS Code, open the Manifests view and run **Set Up Agents…**, or run `Web Components AI: Set Up Agents…` from the command palette. Pick your agents, and the extension adds the server to their project configs.
+In VS Code, run **Set Up Agents…** from the Agents view, or run `Web Components AI: Set Up Agents…` from the command palette. Pick your agents, and the extension adds the server to their project configs.
 
 From a terminal, in your project folder:
 

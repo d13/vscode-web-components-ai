@@ -1,106 +1,92 @@
 import type { Uri } from 'vscode';
-import { MarkdownString, TreeItem, TreeItemCollapsibleState, ThemeIcon, ThemeColor, workspace } from 'vscode';
-import type { ManifestSource } from '../../cem/locator';
+import { MarkdownString, ThemeColor, ThemeIcon, TreeItem, TreeItemCollapsibleState, workspace } from 'vscode';
+import type { ComponentNode } from './componentNodes';
 
-/**
- * Represents a manifest item in the tree view
- */
-export class ManifestItemNode extends TreeItem {
-  public readonly uri: Uri;
-  public readonly sources: ManifestSource[];
-  public readonly isExcluded: boolean;
+export interface LibraryInfo {
+  name: string;
+  manifest: Uri;
+  /** The manifest as `@wc-ai/core` names it, which `Uri.toString()` may encode differently. */
+  coreUri: string;
+  isLocal: boolean;
+  componentCount: number;
+  version?: string;
+  excluded: boolean;
+}
 
-  constructor(uri: Uri, sources: ManifestSource[], isExcluded: boolean = false) {
-    const workspaceFolder = workspace.getWorkspaceFolder(uri);
-    const dependencyName = sources.find(s => s.dependencyName)?.dependencyName;
-    const label = dependencyName ?? (workspaceFolder ? workspace.asRelativePath(uri, false) : uri.fsPath);
+/** One manifest's library: a dependency, the project's own components, or one read from jsDelivr. */
+export class LibraryNode extends TreeItem {
+  children: ComponentNode[] | undefined;
+  /** Components whose module the manifest names but that can't be found. */
+  missingModules: string[] = [];
 
-    super(label, TreeItemCollapsibleState.None);
+  constructor(readonly library: LibraryInfo) {
+    super(
+      library.name,
+      library.excluded || library.componentCount === 0
+        ? TreeItemCollapsibleState.None
+        : TreeItemCollapsibleState.Collapsed,
+    );
 
-    this.uri = uri;
-    this.sources = sources;
-    this.isExcluded = isExcluded;
-
-    // Tooltip is built lazily via the view's resolveTreeItem so it is only
-    // constructed for nodes the user actually hovers, not for every node on
-    // every refresh.
-
-    // Set the description based on source information
-    this.description = this.createDescription();
-
-    // Set the icon based on exclusion status
-    this.iconPath = isExcluded
-      ? new ThemeIcon('eye-closed', new ThemeColor('disabledForeground'))
-      : new ThemeIcon('json');
-
-    // Set context value for conditional commands
-    this.contextValue = isExcluded ? 'manifestExcluded' : 'manifestIncluded';
-
-    // Add command to open the file
-    this.command = {
-      command: 'vscode.open',
-      title: 'Open',
-      arguments: [uri],
-    };
+    this.id = `library:${library.manifest.toString()}`;
+    this.contextValue = library.excluded ? 'library-excluded' : 'library-included';
+    this.update();
   }
 
-  buildTooltip(): MarkdownString {
-    const label = typeof this.label === 'string' ? this.label : this.label?.label;
-
-    // Header block: bold label plus key facts, joined with markdown hard breaks.
-    const header = [
-      `**${label}**`,
-      `Path: \`${workspace.asRelativePath(this.uri, false)}\``,
-      `Status: **${this.isExcluded ? 'Excluded' : 'Included'}**`,
-    ].join('  \n');
-
-    const sections = [header];
-
-    if (this.sources.length > 0) {
-      const sourceLines: string[] = ['**Sources:**'];
-      this.sources.forEach(source => {
-        if (source.dependencyName) {
-          sourceLines.push(`- Dependency: ${source.dependencyName}`);
-        } else if (source.isLocal) {
-          sourceLines.push('- Local workspace');
-        }
-
-        if (source.packageJson) {
-          const packagePath = workspace.asRelativePath(source.packageJson, false);
-          sourceLines.push(`  - Package: \`${packagePath}\``);
-        }
-      });
-      sections.push(sourceLines.join('\n'));
-    }
-
-    return new MarkdownString(sections.join('\n\n'));
+  get uri(): Uri {
+    return this.library.manifest;
   }
 
-  private createDescription(): string {
-    const depSources = this.sources.filter(s => s.dependencyName);
+  get isRemote(): boolean {
+    return this.library.manifest.scheme === 'https';
+  }
 
-    if (depSources.length === 0) {
-      return this.isExcluded ? '(excluded)' : '';
+  setMissingModules(tagNames: string[]): void {
+    this.missingModules = tagNames;
+    this.update();
+  }
+
+  private update(): void {
+    const { library } = this;
+    const count = `${library.componentCount} component${library.componentCount === 1 ? '' : 's'}`;
+    const version = library.version ? `${library.version} · ` : '';
+
+    if (library.excluded) {
+      this.iconPath = new ThemeIcon('eye-closed', new ThemeColor('disabledForeground'));
+      this.description = 'excluded';
+    } else if (this.missingModules.length > 0) {
+      const missing = this.missingModules.length;
+      this.iconPath = new ThemeIcon('warning', new ThemeColor('problemsWarningIcon.foreground'));
+      this.description = `${version}${missing} component${missing === 1 ? '' : 's'} with missing files`;
+    } else if (this.isRemote) {
+      this.iconPath = new ThemeIcon('cloud');
+      this.description = `from jsDelivr · not installed · ${count}`;
+    } else if (library.isLocal) {
+      this.iconPath = new ThemeIcon('folder');
+      this.description = `this project · ${count}`;
+    } else {
+      this.iconPath = new ThemeIcon('package');
+      this.description = `${version}${count}`;
     }
 
-    const parts: string[] = [];
+    this.tooltip = this.buildTooltip(count);
+  }
 
-    parts.push(workspace.asRelativePath(this.uri, false));
+  private buildTooltip(count: string): MarkdownString {
+    const { library } = this;
+    const where = this.isRemote ? library.manifest.toString() : workspace.asRelativePath(library.manifest, false);
+    const lines = [`**${library.name}**${library.version ? ` ${library.version}` : ''}`, '', count, '', `\`${where}\``];
 
-    // Show any additional packages that also reference this manifest
-    const labelStr = typeof this.label === 'string' ? this.label : this.label?.label;
-    const extraDeps = depSources.map(s => s.dependencyName!).filter(name => name !== labelStr);
-    if (extraDeps.length > 0) {
-      const maxShown = 2;
-      const shown = extraDeps.slice(0, maxShown).join(', ');
-      const extra = extraDeps.length - maxShown;
-      parts.push(extra > 0 ? `${shown} (+${extra} more)` : shown);
+    if (this.isRemote) lines.push('', "Read from jsDelivr because the package isn't installed.");
+    if (library.excluded) lines.push('', 'Excluded. Include it again from its inline action.');
+    if (this.missingModules.length > 0) {
+      const shown = this.missingModules.slice(0, 5).map(t => `\`${t}\``);
+      const more = this.missingModules.length - shown.length;
+      lines.push(
+        '',
+        `The manifest names files that aren't in the package for ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}, so there's no import to give for them.`,
+      );
     }
 
-    if (this.isExcluded) {
-      parts.push('excluded');
-    }
-
-    return parts.join(' · ');
+    return new MarkdownString(lines.join('\n'));
   }
 }

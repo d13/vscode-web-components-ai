@@ -13,4 +13,9 @@ export type WorkspaceStorage = {};
 
 export type Commands = `wcai.${string}`;
 
-export type CoreCommands = 'vscode.open' | 'setContext' | 'workbench.action.openSettings';
+export type CoreCommands =
+  | 'vscode.open'
+  | 'setContext'
+  | 'workbench.action.openSettings'
+  | 'workbench.action.findInFiles'
+  | 'workbench.action.chat.open';
