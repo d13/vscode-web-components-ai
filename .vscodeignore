@@ -8,11 +8,12 @@
 !LICENSE
 !ThirdPartyNotices.txt
 
-# Bundles from `pnpm run bundle`. wcai.mjs carries the notices for what it bundles, which
-# ThirdPartyNotices.txt does not cover.
+# Bundles from `pnpm run bundle`. The wcai CLI bundle ships with the licenses of the packages it
+# contains, which ThirdPartyNotices.txt does not cover.
 !dist/*.js
 !dist/wcai.mjs
 !dist/wcai.mjs.LICENSE.txt
+!dist/wcai-third-party-notices.txt
 
 # Marketplace icon, view container icon and the icon font
 !images/wcai-icon.png
