@@ -4,6 +4,7 @@ import type { DiscoverOptions, Discovery } from './discovery.js';
 import { discoverManifests } from './discovery.js';
 import type { Host } from './host.js';
 import { ManifestReader } from './reader.js';
+import { exportedSubpath, modulePathCandidates } from './setup.js';
 
 const summaryDescriptionLength = 200;
 
@@ -41,6 +42,19 @@ export interface ApiEntry {
   default?: string;
 }
 
+export interface ComponentSetup {
+  tagName: string;
+  library: string;
+  /** The installed version of the library. */
+  version?: string;
+  /** The statement that loads and registers the element, when it can be worked out. */
+  import?: string;
+  /** The file that defines the element: in its package, or in the project for its own components. */
+  module?: string;
+  /** What stands in the way of a reliable import, for the agent to act on. */
+  warnings: string[];
+}
+
 export type ComponentDescription = ComponentSummary & {
   modulePath?: string;
 } & Partial<Record<ComponentSection, ApiEntry[]>>;
@@ -48,6 +62,7 @@ export type ComponentDescription = ComponentSummary & {
 /** The components a project can use: its own manifests and its dependencies'. */
 export class Project {
   private constructor(
+    private readonly _host: Host,
     readonly discovery: Discovery,
     private readonly _readers: ManifestReader[],
     private readonly _libraryNames: Map<string, string>,
@@ -60,7 +75,7 @@ export class Project {
 
     const readers = discovery.manifests.map(uri => new ManifestReader(host, uri, options?.logger));
     const names = new Map(discovery.manifests.map(uri => [uri, libraryName(discovery, uri)]));
-    return new Project(discovery, readers, names);
+    return new Project(host, discovery, readers, names);
   }
 
   async libraries(): Promise<Library[]> {
@@ -118,6 +133,77 @@ export class Project {
       return description;
     }
     return undefined;
+  }
+
+  /** How to load the component with this tag name, checked against the installed package. */
+  async getSetup(tagName: string): Promise<ComponentSetup | undefined> {
+    for (const reader of this._readers) {
+      const component = await reader.getComponentByTagName(tagName);
+      if (component == null) continue;
+
+      const setup: ComponentSetup = { tagName, library: this.libraryOf(reader), warnings: [] };
+      const declared = component.definitionPath ?? component.modulePath;
+      if (!declared) {
+        setup.warnings.push("The library's manifest gives no module path for this component.");
+        return setup;
+      }
+
+      const sources = this.discovery.sources.get(reader.uri) ?? [];
+      const dependency = sources.find(s => !s.isLocal && s.packageJson != null);
+      const dependencyJson = dependency?.packageJson;
+      const local = sources.find(s => s.isLocal);
+      const packageJson = dependencyJson ?? local?.packageJson;
+      const base = packageJson != null ? new URL('./', packageJson).href : new URL('./', reader.uri).href;
+
+      const file = await this.findModule(base, declared);
+      if (dependencyJson == null) {
+        if (file != null && local != null)
+          setup.module = decodeURIComponent(new URL(file, base).href.slice(local.folder.length));
+        else setup.warnings.push(`The module ${declared} named in the manifest doesn't exist.`);
+        setup.warnings.push(
+          "This is one of the project's own components: import it the way the project imports its other modules.",
+        );
+        return setup;
+      }
+
+      const packageData = await this.readPackage(dependencyJson);
+      const name = packageData?.name ?? dependency?.packageName ?? setup.library;
+      if (typeof packageData?.version === 'string') setup.version = packageData.version;
+
+      if (file == null) {
+        setup.warnings.push(
+          `The manifest names ${declared}, which isn't in the installed ${name}, so the import can't be worked out. Check the library's documentation.`,
+        );
+        return setup;
+      }
+
+      setup.module = file;
+      const subpath = exportedSubpath(packageData?.exports, file);
+      if (subpath == null) {
+        setup.warnings.push(`${name} doesn't export ${file}. Check the library's documentation for the import path.`);
+        return setup;
+      }
+
+      setup.import = `import '${subpath === '.' ? name : `${name}/${subpath.slice(2)}`}';`;
+      return setup;
+    }
+    return undefined;
+  }
+
+  private async findModule(base: string, declared: string): Promise<string | undefined> {
+    for (const candidate of modulePathCandidates(declared)) {
+      if ((await this._host.stat(new URL(candidate, base).href)) != null) return candidate;
+    }
+    return undefined;
+  }
+
+  private async readPackage(uri: string): Promise<{ name?: string; version?: unknown; exports?: unknown } | undefined> {
+    try {
+      const text = await this._host.readText(uri);
+      return text != null ? (JSON.parse(text) as { name?: string; version?: unknown; exports?: unknown }) : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   private libraryOf(reader: ManifestReader): string {

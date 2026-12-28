@@ -61,7 +61,7 @@ export function createServer(root: string, version: string): McpServer {
     {
       title: 'Find web components',
       description:
-        "Finds web components available in this project that match a need, such as 'dialog' or 'date picker', best matches first. Use the tag names it returns with get_component before writing markup.",
+        "Finds web components available in this project that match a need, such as 'dialog' or 'date picker', best matches first. Use the tag names it returns with get_component and get_setup before writing markup.",
       inputSchema: z.object({
         query: z.string().describe('Words describing the component, such as "modal dialog". Empty lists everything.'),
         limit: z.number().int().min(1).max(50).default(10).describe('Most results to return.'),
@@ -94,19 +94,46 @@ export function createServer(root: string, version: string): McpServer {
     async ({ tagName, sections }): Promise<CallToolResult> => {
       const { project } = await openProject(root);
       const component = await project.getComponent(tagName, sections);
-      if (component == null) {
-        return {
-          isError: true,
-          content: [
-            { type: 'text', text: `No component with the tag name ${tagName}. Use find_components to search.` },
-          ],
-        };
-      }
+      if (component == null) return notFound(tagName);
       return result(component);
     },
   );
 
+  server.registerTool(
+    'get_setup',
+    {
+      title: 'Get how to load a web component',
+      description:
+        "Gets the import that loads and registers a web component, checked against the installed package and its exports, plus the installed version. Call it before adding a component the page doesn't load yet; follow any warnings rather than guessing a path.",
+      inputSchema: z.object({
+        tagName: z.string().describe('The custom element tag name, such as "wa-dialog".'),
+      }),
+      outputSchema: z.object({
+        tagName: z.string(),
+        library: z.string(),
+        version: z.string().optional(),
+        import: z.string().optional(),
+        module: z.string().optional(),
+        warnings: z.array(z.string()),
+      }),
+      annotations: readOnly,
+    },
+    async ({ tagName }): Promise<CallToolResult> => {
+      const { project } = await openProject(root);
+      const setup = await project.getSetup(tagName);
+      if (setup == null) return notFound(tagName);
+      return result(setup);
+    },
+  );
+
   return server;
+}
+
+function notFound(tagName: string): CallToolResult {
+  return {
+    isError: true,
+    content: [{ type: 'text', text: `No component with the tag name ${tagName}. Use find_components to search.` }],
+  };
 }
 
 function result(output: object): CallToolResult {
