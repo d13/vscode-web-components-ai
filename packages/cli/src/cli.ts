@@ -2,12 +2,12 @@
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
-import type { ComponentDescription, ComponentSection } from '@wc-ai/core';
+import type { ComponentDescription, ComponentSection, Project } from '@wc-ai/core';
 import { componentSections } from '@wc-ai/core';
 import type { AgentId } from './init.js';
 import { agentIds, init } from './init.js';
 import { createServer } from './mcp.js';
-import { openProject, registry, resolveRoot } from './project.js';
+import { openProject, registry, resolveRoot, uninstalledHint } from './project.js';
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
   version: string;
@@ -94,7 +94,10 @@ async function main(argv: string[]): Promise<number> {
       const { project } = await openProject(root, values.exclude);
       const found = await project.findComponents(args.join(' '), limit);
       print(found, () => {
-        if (found.total === 0) return 'No matching components.';
+        if (found.total === 0) {
+          const next = uninstalledHint(project) ?? 'Try other words, or run wcai search on its own to list components.';
+          return `No matching components. ${next}`;
+        }
         const lines = found.components.map(
           c => `<${c.tagName}>  ${c.library}${c.description ? `\n  ${c.description}` : ''}`,
         );
@@ -117,7 +120,7 @@ async function main(argv: string[]): Promise<number> {
 
       const { project } = await openProject(root, values.exclude);
       const component = await project.getComponent(tagName, sections);
-      if (component == null) return fail(`No component with the tag name ${tagName}. Try wcai search.`);
+      if (component == null) return failNotFound(tagName, project);
 
       print(component, () => formatComponent(component));
       return 0;
@@ -129,7 +132,7 @@ async function main(argv: string[]): Promise<number> {
 
       const { project } = await openProject(root, values.exclude);
       const setup = await project.getSetup(tagName);
-      if (setup == null) return fail(`No component with the tag name ${tagName}. Try wcai search.`);
+      if (setup == null) return failNotFound(tagName, project);
 
       print(setup, () =>
         [
@@ -148,7 +151,7 @@ async function main(argv: string[]): Promise<number> {
 
       const { project } = await openProject(root, values.exclude);
       const usage = await project.getUsage(tagName);
-      if (usage == null) return fail(`No component with the tag name ${tagName}. Try wcai search.`);
+      if (usage == null) return failNotFound(tagName, project);
 
       print(usage, () => {
         const lines = [`<${usage.tagName}> from ${usage.library}`];
@@ -156,6 +159,7 @@ async function main(argv: string[]): Promise<number> {
         if (usage.uses?.length) lines.push(`Uses: ${usage.uses.map(t => `<${t}>`).join(', ')}`);
         for (const example of usage.examples) lines.push('', example);
         if (usage.reference) lines.push('', `Reference: ${usage.reference}`);
+        if (usage.note) lines.push('', `Note: ${usage.note}`);
         const { total, usages } = usage.projectUsages;
         lines.push(
           '',
@@ -212,6 +216,10 @@ function formatComponent(component: ComponentDescription): string {
     }
   }
   return lines.join('\n');
+}
+
+function failNotFound(tagName: string, project: Project): number {
+  return fail(`No component with the tag name ${tagName}. ${uninstalledHint(project) ?? 'Try wcai search.'}`);
 }
 
 function fail(message: string): number {

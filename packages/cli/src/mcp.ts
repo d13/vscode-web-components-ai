@@ -1,8 +1,9 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { McpServer } from '@modelcontextprotocol/server';
+import type { Project } from '@wc-ai/core';
 import { componentSections } from '@wc-ai/core';
 import { z } from 'zod';
-import { openProject } from './project.js';
+import { openProject, uninstalledHint } from './project.js';
 
 const apiEntry = z.object({
   name: z.string(),
@@ -61,7 +62,7 @@ export function createServer(root: string, version: string, exclude: readonly st
     {
       title: 'Find web components',
       description:
-        "Finds web components available in this project that match a need, such as 'dialog' or 'date picker', best matches first. Use the tag names it returns with get_component and get_setup before writing markup.",
+        "Finds web components available in this project that match a need, such as 'dialog' or 'progress bar', best matches first. Use the tag names it returns with get_component and get_setup before writing markup.",
       inputSchema: z.object({
         query: z
           .string()
@@ -70,12 +71,22 @@ export function createServer(root: string, version: string, exclude: readonly st
           ),
         limit: z.number().int().min(1).max(50).default(10).describe('Most results to return.'),
       }),
-      outputSchema: z.object({ total: z.number(), components: z.array(componentSummary) }),
+      outputSchema: z.object({
+        total: z.number(),
+        components: z.array(componentSummary),
+        hint: z.string().optional().describe('What to try when nothing matches.'),
+      }),
       annotations: readOnly,
     },
     async ({ query, limit }) => {
       const { project } = await openProject(root, exclude);
-      return result(await project.findComponents(query, limit));
+      const found = await project.findComponents(query, limit);
+      if (found.total > 0) return result(found);
+
+      const hint =
+        uninstalledHint(project) ??
+        (query.trim() ? 'Try other words for it, or an empty query to list every component.' : undefined);
+      return result({ ...found, hint });
     },
   );
 
@@ -98,7 +109,7 @@ export function createServer(root: string, version: string, exclude: readonly st
     async ({ tagName, sections }): Promise<CallToolResult> => {
       const { project } = await openProject(root, exclude);
       const component = await project.getComponent(tagName, sections);
-      if (component == null) return notFound(tagName);
+      if (component == null) return notFound(tagName, project);
       return result(component);
     },
   );
@@ -125,7 +136,7 @@ export function createServer(root: string, version: string, exclude: readonly st
     async ({ tagName }): Promise<CallToolResult> => {
       const { project } = await openProject(root, exclude);
       const setup = await project.getSetup(tagName);
-      if (setup == null) return notFound(tagName);
+      if (setup == null) return notFound(tagName, project);
       return result(setup);
     },
   );
@@ -150,6 +161,7 @@ export function createServer(root: string, version: string, exclude: readonly st
         examples: z.array(z.string()),
         reference: z.string().optional(),
         guides: z.array(z.string()),
+        note: z.string().optional(),
         projectUsages: usages,
       }),
       annotations: readOnly,
@@ -157,7 +169,7 @@ export function createServer(root: string, version: string, exclude: readonly st
     async ({ tagName }): Promise<CallToolResult> => {
       const { project } = await openProject(root, exclude);
       const found = await project.getUsage(tagName);
-      if (found == null) return notFound(tagName);
+      if (found == null) return notFound(tagName, project);
       return result(found);
     },
   );
@@ -177,7 +189,7 @@ export function createServer(root: string, version: string, exclude: readonly st
     },
     async ({ tagName, limit }): Promise<CallToolResult> => {
       const { project } = await openProject(root, exclude);
-      if (await project.isExcluded(tagName)) return notFound(tagName);
+      if (await project.isExcluded(tagName)) return notFound(tagName, project);
       return result(await project.findUsages(tagName, limit));
     },
   );
@@ -185,11 +197,9 @@ export function createServer(root: string, version: string, exclude: readonly st
   return server;
 }
 
-function notFound(tagName: string): CallToolResult {
-  return {
-    isError: true,
-    content: [{ type: 'text', text: `No component with the tag name ${tagName}. Use find_components to search.` }],
-  };
+function notFound(tagName: string, project: Project): CallToolResult {
+  const next = uninstalledHint(project) ?? 'Use find_components to search.';
+  return { isError: true, content: [{ type: 'text', text: `No component with the tag name ${tagName}. ${next}` }] };
 }
 
 function result(output: object): CallToolResult {

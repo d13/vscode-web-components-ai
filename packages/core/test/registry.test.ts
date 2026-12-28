@@ -98,7 +98,7 @@ describe('discovery from the registry', () => {
     assert.deepEqual(setup, {
       tagName: 'lib-card',
       library: 'lib',
-      warnings: [],
+      warnings: ["lib isn't installed in this project. Install it first, or this import won't resolve."],
       version: '1.2.3',
       module: 'lib-card.js',
       import: "import 'lib/lib-card.js';",

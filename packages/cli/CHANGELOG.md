@@ -4,6 +4,19 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `find_components` and `wcai search` find components by other common names, such as "modal" for a dialog and "alert" for a callout. They rank below direct matches.
+- When a search finds nothing, `find_components` and `wcai search` suggest what to try.
+- `wcai init` says that the agent will ask for approval, or for the folder to be trusted, before the server loads.
+
+### Changed
+
+- A component that matches every word of a search ranks above one that matches only some.
+- When a component isn't found and the project's dependencies aren't installed, the tools and commands say so, and say when offline mode is why.
+- `get_setup` warns when a library must be installed before its import works, and `get_usage` says when that's why there are no examples.
+- When `wcai init` leaves a config alone, it prints the entry to add, and says whether the config has comments or isn't valid.
+
 ### Fixed
 
 - `wcai init` no longer deletes text from an `AGENTS.md` where one of the `wcai` block's markers is missing.

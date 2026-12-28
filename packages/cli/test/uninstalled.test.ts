@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+
+const cli = fileURLToPath(new URL('../../dist/wcai.mjs', import.meta.url));
+
+const cdn = 'https://cdn.jsdelivr.net/npm/ui@1.0.0/';
+const published = {
+  [`${cdn}package.json`]: { name: 'ui', version: '1.0.0', customElements: 'custom-elements.json' },
+  [`${cdn}ui-card.js`]: {},
+  [`${cdn}custom-elements.json`]: {
+    schemaVersion: '1.0.0',
+    modules: [
+      {
+        kind: 'javascript-module',
+        path: 'ui-card.js',
+        declarations: [{ kind: 'class', name: 'UiCard', tagName: 'ui-card', customElement: true }],
+        exports: [],
+      },
+    ],
+  },
+};
+/** Stands in for jsDelivr in the server's own process. */
+const registry = `const files = ${JSON.stringify(published)};
+globalThis.fetch = async url => new Response(JSON.stringify(files[url]), { status: files[url] ? 200 : 404 });`;
+
+describe("dependencies that aren't installed", () => {
+  let root: string;
+  before(async () => {
+    root = await mkdtemp(join(tmpdir(), 'wcai-uninstalled-'));
+    await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'app', dependencies: { ui: '1.0.0' } }));
+    await writeFile(join(root, 'registry.mjs'), registry);
+  });
+  after(() => rm(root, { recursive: true, force: true }));
+
+  const nodeArgs = (...args: string[]) => [
+    '--import',
+    pathToFileURL(join(root, 'registry.mjs')).href,
+    cli,
+    ...args,
+    '--root',
+    root,
+  ];
+  const env = { ...process.env, WCAI_OFFLINE: '' };
+
+  async function call(name: string, args: Record<string, unknown>, ...options: string[]) {
+    const client = new Client({ name: 'wcai-test', version: '0.0.0' }, { versionNegotiation: { mode: 'auto' } });
+    await client.connect(
+      new StdioClientTransport({ command: process.execPath, args: nodeArgs('mcp', ...options), env }),
+    );
+    try {
+      return await client.callTool({ name, arguments: args });
+    } finally {
+      await client.close();
+    }
+  }
+  const run = (...args: string[]) => spawnSync(process.execPath, nodeArgs(...args), { encoding: 'utf8', env });
+
+  it('are given as the reason a component is missing, with offline mode when it is on', async () => {
+    for (const name of ['get_component', 'get_setup', 'get_usage']) {
+      const result = await call(name, { tagName: 'ui-card' }, '--offline');
+      assert.equal(result.isError, true, name);
+      assert.match(JSON.stringify(result.content), /aren't installed.*offline mode/, name);
+    }
+    assert.match(run('get', 'ui-card', '--offline').stderr, /aren't installed.*offline mode/);
+
+    const online = JSON.stringify((await call('get_component', { tagName: 'ui-other' })).content);
+    assert.match(online, /aren't installed/);
+    assert.doesNotMatch(online, /offline mode/);
+  });
+
+  it('are given as the reason a search finds nothing', async () => {
+    const found = (await call('find_components', { query: 'card' }, '--offline')).structuredContent;
+    assert.match((found as { hint: string }).hint, /aren't installed.*offline mode/);
+    assert.match(run('search', 'card', '--offline').stdout, /aren't installed.*offline mode/);
+  });
+
+  it('are said to need installing before their import works', async () => {
+    const setup = (await call('get_setup', { tagName: 'ui-card' })).structuredContent as Record<string, unknown>;
+    assert.equal(setup.import, "import 'ui/ui-card.js';");
+    assert.match(String(setup.warnings), /ui isn't installed.*install/i);
+  });
+
+  it('are given as the reason for having no examples', async () => {
+    const usage = (await call('get_usage', { tagName: 'ui-card' })).structuredContent as Record<string, unknown>;
+    assert.deepEqual(usage.examples, []);
+    assert.match(String(usage.note), /ui isn't installed/);
+    assert.match(run('usage', 'ui-card').stdout, /ui isn't installed/);
+  });
+});

@@ -44,6 +44,15 @@ export async function openProject(root: string, exclude: readonly string[] = [])
   };
 }
 
+/** Why a component might be missing when the project's dependencies aren't installed. */
+export function uninstalledHint(project: Project): string | undefined {
+  if (project.discovery.uninstalledFolders.length === 0) return undefined;
+
+  return registry.enabled
+    ? "The project's dependencies aren't installed, and not all of them can be looked up on jsDelivr. Install them and try again."
+    : "The project's dependencies aren't installed, and offline mode (--offline, WCAI_OFFLINE=1 or the wcai.mcp.offline setting) stops them being looked up on jsDelivr. Install them and try again.";
+}
+
 /** `wcai.manifests.exclude` from the project's `.vscode/settings.json`, where excludes made in VS Code are shared. */
 async function vscodeExcludes(root: string): Promise<string[]> {
   const file = join(root, '.vscode', 'settings.json');
