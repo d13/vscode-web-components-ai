@@ -26,8 +26,9 @@ const commandToml = `command = ${JSON.stringify(serverCommand.command)}`;
 const argsToml = `args = [${serverCommand.args.map(a => JSON.stringify(a)).join(', ')}]`;
 const blockStart = '<!-- wcai:start -->';
 const blockEnd = '<!-- wcai:end -->';
+const blockHeading = '## Web components';
 const agentsBlock = `${blockStart}
-## Web components
+${blockHeading}
 
 This project's web components are described by Custom Elements Manifests. Before writing or changing markup that uses them, call the \`wcai\` MCP tools: \`find_components\` to find the right tag, then \`get_component\` for its attributes, properties, events, slots and CSS API, \`get_setup\` for the import that loads it, and \`get_usage\` for examples. Use only what they return; don't guess tag, attribute, slot or event names or import paths.
 ${blockEnd}`;
@@ -244,7 +245,7 @@ async function addToJson(file: string, agent: AgentConfig): Promise<Change> {
 
 /** Leaves a config alone, with what to add by hand and where. */
 function skipJson(file: string, agent: AgentConfig, reason: string, config: unknown): Change {
-  const left = `${agent.name}: ${reason}, so it was left alone`;
+  const left = `${agent.name}: ${reason}, so ${serverName} wasn't added`;
   const servers = isObject(config) ? (config.mcpServers ?? null) : {};
   if (servers == null) {
     const note = `${left}; it has no "mcpServers" yet, so add this by hand`;
@@ -283,7 +284,7 @@ async function addToToml(file: string, agent: AgentConfig): Promise<Change> {
   const text = (await readText(file)) ?? '';
   const names = tomlServerNames(text);
   if (names == null) {
-    const note = `${agent.name}: its servers are in one inline table, so it was left alone; add this to the table by hand`;
+    const note = `${agent.name}: its servers are in one inline table, so ${serverName} wasn't added; add this to the table by hand`;
     return { file, outcome: 'skipped', note, entry: `${serverName} = { ${commandToml}, ${argsToml} }` };
   }
   if (names.includes(serverName)) {
@@ -303,7 +304,8 @@ async function writeAgentsBlock(file: string): Promise<Change> {
     return { file, outcome: 'added', note: 'created with instructions for using the wcai tools' };
   }
 
-  const block = findBlock(text);
+  // A fence it can't follow, such as one in a list, can hide the block, and it would add another.
+  const block = findBlock(text, true) ?? findBlock(text, false);
   if (block != null) {
     const { start, end } = block;
     const current = text.slice(start, end);
@@ -321,9 +323,10 @@ async function writeAgentsBlock(file: string): Promise<Change> {
 
 /**
  * Where the block is: between markers alone on their lines, outside code fences. A marker can lose its
- * pair, so it takes the closest two: anything else between them is the user's.
+ * pair, so it takes the closest two: anything else between them is the user's. Without `fences`, it
+ * takes a block inside one too, but only when it starts with our heading.
  */
-function findBlock(text: string, fences = true): { start: number; end: number } | undefined {
+function findBlock(text: string, fences: boolean): { start: number; end: number } | undefined {
   let fence: string | undefined;
   let start: number | undefined;
   let offset = 0;
@@ -337,12 +340,14 @@ function findBlock(text: string, fences = true): { start: number; end: number } 
     } else if (content === blockStart) {
       start = offset + line.indexOf(blockStart);
     } else if (content === blockEnd && start != null) {
-      return { start, end: offset + line.indexOf(blockEnd) + blockEnd.length };
+      const end = offset + line.indexOf(blockEnd) + blockEnd.length;
+      const body = text.slice(start + blockStart.length).trimStart();
+      if (fences || body.startsWith(blockHeading)) return { start, end };
+      start = undefined;
     }
     offset += line.length + 1;
   }
-  // A fence that's never closed would hide the block, and add another each time.
-  return fence != null ? findBlock(text, false) : undefined;
+  return undefined;
 }
 
 /** Claude Code reads AGENTS.md only when there is no CLAUDE.md, so point CLAUDE.md at it. */
