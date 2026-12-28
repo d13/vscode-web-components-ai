@@ -1,10 +1,9 @@
-import { window, env } from 'vscode';
+import { env, window } from 'vscode';
+import { serverCommand } from '@wc-ai/cli/init';
 import type { Container } from '../container';
-import type { HttpTransportInfo } from '../mcp/utils/transport';
 import { executeCommand } from '../system/command';
 import { command } from '../system/decorators/command';
-import { supportsMcpDefinitionProvider, supportsMcpUrlHandler } from '../system/mcp';
-import { getHostAppName } from '../system/vscode';
+import { supportsMcpDefinitionProvider } from '../system/mcp';
 import { CommandBase } from './base';
 
 @command()
@@ -14,79 +13,24 @@ export class McpInformationCommand extends CommandBase {
   }
 
   async execute() {
-    const serverInfo = this.container.mcp.getServerInfo();
-    if (!serverInfo) {
-      const start = { title: 'Start Server' };
-      const cancel = { title: 'Cancel', isCloseAffordance: true };
-      const choice = await window.showErrorMessage('MCP server is not running.', start, cancel);
-      if (choice === start) {
-        void executeCommand('wcai.mcp.start');
-      }
-      return;
-    }
+    const message = (await supportsMcpDefinitionProvider())
+      ? 'Your editor runs the Web Component AI Tools MCP server for each project folder, so its chat can use it now. To use it with other agents, such as Claude Code, Cursor or Codex, set them up for this project.'
+      : "Set up your agents to use the Web Component AI Tools MCP server for this project, or copy its config into your agent's MCP settings.";
 
-    const doesSupportDefinitionProvider = await supportsMcpDefinitionProvider();
-    let message = `Web Component AI Tools MCP server (HTTP & SSE) listening at: ${serverInfo.url}`;
+    const setUp = { title: 'Set Up Agents…' };
+    const copy = { title: 'Copy Config' };
+    const help = { title: 'Help' };
+    const choice = await window.showInformationMessage(message, setUp, copy, help);
 
-    const copyConfig = { title: 'Copy Config JSON' };
-    const installConfig = { title: 'Install MCP' };
-    const openDocs = { title: 'MCP Integration Help' };
-    const cancel = { title: 'Ok', isCloseAffordance: true };
-    let actions = [copyConfig, openDocs, cancel];
-    if (doesSupportDefinitionProvider) {
-      message += '. This MCP is automatically installed and active with your AI chat.';
-      actions = [copyConfig, cancel];
-    } else if (supportsMcpUrlHandler(await getHostAppName())) {
-      actions = [installConfig, copyConfig, cancel];
-    } else {
-      message += '. Copy the configuration below to manually add to your MCP settings.';
-    }
-
-    const result = await window.showInformationMessage(message, ...actions);
-
-    if (result === copyConfig) {
-      void copyMcpConfig(serverInfo);
-      return;
-    }
-
-    if (result === installConfig) {
-      void executeCommand('wcai.mcp.install');
-      return;
-    }
-
-    if (result === openDocs) {
-      void executeCommand('wcai.views.cemList.helpMcpConfig');
-    }
+    if (choice === setUp) void executeCommand('wcai.mcp.install');
+    else if (choice === copy) void copyMcpConfig();
+    else if (choice === help) void executeCommand('wcai.views.cemList.helpMcpConfig');
   }
 }
 
-export async function copyMcpConfig(serverInfo?: HttpTransportInfo): Promise<void> {
-  if (!serverInfo) {
-    const start = { title: 'Start Server' };
-    const cancel = { title: 'Cancel', isCloseAffordance: true };
-    const choice = await window.showErrorMessage('MCP server is not running.', start, cancel);
-    if (choice === start) {
-      void executeCommand('wcai.mcp.start');
-    }
-    return;
-  }
-
-  const configString = JSON.stringify(
-    {
-      mcpServers: {
-        'mcp-wcai-http': {
-          type: 'http',
-          url: serverInfo.mcpUrl,
-        },
-        'mcp-wcai-sse': {
-          type: 'sse',
-          url: serverInfo.sseUrl,
-        },
-      },
-    },
-    undefined,
-    2,
-  );
-  await env.clipboard.writeText(configString);
-  window.showInformationMessage('MCP configuration copied to clipboard.');
+/** Copies the config that runs the published `wcai` MCP server, for any agent's MCP settings. */
+export async function copyMcpConfig(): Promise<void> {
+  const config = { mcpServers: { wcai: { command: serverCommand.command, args: [...serverCommand.args] } } };
+  await env.clipboard.writeText(JSON.stringify(config, undefined, 2));
+  void window.showInformationMessage('MCP configuration copied to clipboard.');
 }

@@ -8,13 +8,11 @@ import { DependenciesNotInstalledNode, type DependencyFolderNode } from './nodes
 import { LoadingNode } from './nodes/loadingNode';
 import { ManifestGroupedItemNode } from './nodes/manifestGroupedItemNode';
 import { ManifestItemNode } from './nodes/manifestItemNode';
-import { McpServerNode } from './nodes/mcpServerNode';
 
 type ManifestTreeElement =
   | ManifestItemNode
   | ManifestGroupedItemNode
   | LoadingNode
-  | McpServerNode
   | DependenciesNotInstalledNode
   | DependencyFolderNode;
 
@@ -35,18 +33,9 @@ export class ManifestsView extends ViewBase<ManifestTreeElement> {
         this.refresh();
       }),
 
-      // Listen for HTTP server state changes
-      this.container.mcp.onDidChangeHttpServerState(() => {
-        this.refresh();
-      }),
-
       // Listen for configuration changes
       configuration.onDidChangeAny(e => {
-        if (
-          e.affectsConfiguration('wcai.manifests.exclude') ||
-          e.affectsConfiguration('wcai.mcp.port') ||
-          e.affectsConfiguration('wcai.mcp.host')
-        ) {
+        if (e.affectsConfiguration('wcai.manifests.exclude')) {
           this.refresh();
         }
       }),
@@ -104,12 +93,8 @@ export class ManifestsView extends ViewBase<ManifestTreeElement> {
     this._groupedData = groups;
     result.push(...groups);
 
-    // MCP server status node sits above the groups when there is something to show.
-    const serverInfo = this.container.mcp.getServerInfo();
-    result.unshift(new McpServerNode(serverInfo));
-
-    // Uninstalled-dependency warning sits just below the MCP node so it is noticeable.
-    if (dependenciesNode) result.splice(1, 0, dependenciesNode);
+    // Uninstalled-dependency warning sits above the groups so it is noticeable.
+    if (dependenciesNode) result.unshift(dependenciesNode);
 
     return result;
   }

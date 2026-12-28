@@ -3,38 +3,9 @@ Web Component AI Tools
 THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
 This project incorporates components from the projects listed below.
 
-1. @modelcontextprotocol/sdk version 1.17.5 (https://github.com/modelcontextprotocol/typescript-sdk)
-2. @wc-toolkit/cem-utilities version 1.4.1 (https://github.com/wc-toolkit/cem-utilities)
-3. custom-elements-manifest version 2.1.0 (https://github.com/webcomponents/custom-elements-manifest)
-4. microsoft/vscode (https://github.com/microsoft/vscode)
-5. zod version 3.25.76 (https://github.com/colinhacks/zod)
-
-%% @modelcontextprotocol/sdk NOTICES AND INFORMATION BEGIN HERE
-=========================================
-MIT License
-
-Copyright (c) 2024 Anthropic, PBC
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-=========================================
-END OF  @modelcontextprotocol/sdk NOTICES AND INFORMATION
+1. @wc-toolkit/cem-utilities version 1.5.5 (https://github.com/wc-toolkit/cem-utilities)
+2. custom-elements-manifest version 2.1.0 (https://github.com/webcomponents/custom-elements-manifest)
+3. microsoft/vscode (https://github.com/microsoft/vscode)
 
 %% @wc-toolkit/cem-utilities NOTICES AND INFORMATION BEGIN HERE
 =========================================
@@ -122,30 +93,3 @@ SOFTWARE.
 
 =========================================
 END OF  microsoft/vscode NOTICES AND INFORMATION
-
-%% zod NOTICES AND INFORMATION BEGIN HERE
-=========================================
-MIT License
-
-Copyright (c) 2025 Colin McDonnell
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-=========================================
-END OF  zod NOTICES AND INFORMATION

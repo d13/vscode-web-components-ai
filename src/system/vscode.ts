@@ -39,9 +39,3 @@ export async function getHostAppName(): Promise<string | undefined> {
 
   return _hostAppName ?? undefined;
 }
-
-export function isHostVSCode(hostAppName: string | undefined): boolean {
-  if (!hostAppName) return false;
-
-  return ['code', 'code-insiders', 'code-exploration'].includes(hostAppName);
-}

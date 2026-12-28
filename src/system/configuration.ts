@@ -75,7 +75,7 @@ export class Configuration implements Disposable {
     const value =
       defaultValue === undefined
         ? workspace.getConfiguration(extensionPrefix, scope).get<ConfigPathValue<S>>(section)!
-        : workspace.getConfiguration(extensionPrefix, scope).get<ConfigPathValue<S>>(section, defaultValue)!;
+        : workspace.getConfiguration(extensionPrefix, scope).get<ConfigPathValue<S>>(section, defaultValue);
     return skipOverrides || this._overrides?.get == null ? value : this._overrides.get<S>(section, value);
   }
 

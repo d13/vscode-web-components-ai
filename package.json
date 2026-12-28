@@ -95,41 +95,6 @@
             "order": 10
           }
         }
-      },
-      {
-        "id": "mcp",
-        "title": "Model Context Protocol (MCP) Server",
-        "order": 10,
-        "properties": {
-          "wcai.mcp.port": {
-            "type": "number",
-            "default": 0,
-            "description": "The HTTP port for the MCP server. The OS will assign a port if this is not set and likely different each time.",
-            "scope": "window",
-            "order": 10
-          },
-          "wcai.mcp.host": {
-            "type": "string",
-            "default": "127.0.0.1",
-            "description": "The HTTP host for the MCP server.",
-            "scope": "window",
-            "order": 20
-          },
-          "wcai.mcp.storeHostAndPortOnStart": {
-            "type": "boolean",
-            "default": true,
-            "description": "Saves the host and port of the MCP server after startup if they are not already in settings. This prevents MCP configuration files from needing to be updated after the MCP server is restarted.",
-            "scope": "window",
-            "order": 30
-          },
-          "wcai.mcp.statusBar.enabled": {
-            "type": "boolean",
-            "default": true,
-            "description": "Show the MCP server status in the status bar.",
-            "scope": "window",
-            "order": 40
-          }
-        }
       }
     ],
     "commands": [
@@ -150,29 +115,7 @@
       },
       {
         "command": "wcai.mcp.install",
-        "title": "Install MCP Server",
-        "category": "Web Components AI"
-      },
-      {
-        "command": "wcai.mcp.start",
-        "title": "Start MCP Server",
-        "category": "Web Components AI",
-        "icon": "$(play)"
-      },
-      {
-        "command": "wcai.mcp.stop",
-        "title": "Stop MCP Server",
-        "category": "Web Components AI",
-        "icon": "$(debug-stop)"
-      },
-      {
-        "command": "wcai.mcp.statusBar.show",
-        "title": "Show MCP Status Bar Item",
-        "category": "Web Components AI"
-      },
-      {
-        "command": "wcai.mcp.statusBar.hide",
-        "title": "Hide MCP Status Bar Item",
+        "title": "Set Up Agents…",
         "category": "Web Components AI"
       },
       {
@@ -204,11 +147,6 @@
         "command": "wcai.views.cemList.exclude",
         "title": "Exclude Manifest",
         "icon": "$(eye-closed)"
-      },
-      {
-        "command": "wcai.views.cemList.copyMcpConfig",
-        "title": "Copy Server Config",
-        "icon": "$(copy)"
       }
     ],
     "viewsContainers": {
@@ -255,16 +193,6 @@
       }
     },
     "menus": {
-      "commandPalette": [
-        {
-          "command": "wcai.mcp.statusBar.show",
-          "when": "!config.wcai.mcp.statusBar.enabled"
-        },
-        {
-          "command": "wcai.mcp.statusBar.hide",
-          "when": "config.wcai.mcp.statusBar.enabled"
-        }
-      ],
       "view/title": [
         {
           "command": "wcai.views.cemList.refresh",
@@ -307,21 +235,6 @@
           "command": "wcai.views.cemList.exclude",
           "when": "view == wcai.views.cemList && viewItem == manifestIncluded",
           "group": "inline"
-        },
-        {
-          "command": "wcai.mcp.stop",
-          "when": "view == wcai.views.cemList && viewItem == mcpServerRunning",
-          "group": "inline@1"
-        },
-        {
-          "command": "wcai.views.cemList.copyMcpConfig",
-          "when": "view == wcai.views.cemList && viewItem == mcpServerRunning",
-          "group": "inline@2"
-        },
-        {
-          "command": "wcai.mcp.start",
-          "when": "view == wcai.views.cemList && viewItem == mcpServerStopped",
-          "group": "inline@1"
         }
       ]
     }
@@ -348,10 +261,8 @@
     "watch": "webpack --watch --mode development"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
     "@wc-toolkit/cem-utilities": "^1.5.5",
-    "custom-elements-manifest": "^2.1.0",
-    "zod": "^4.4.3"
+    "custom-elements-manifest": "^2.1.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.35.0",

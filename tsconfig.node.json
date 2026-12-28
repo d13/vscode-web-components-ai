@@ -3,7 +3,8 @@
   "compilerOptions": {
     "paths": {
       "@env/*": ["./src/env/node/*"],
-      "@wc-ai/core": ["./packages/core/src/index.ts"]
+      "@wc-ai/core": ["./packages/core/src/index.ts"],
+      "@wc-ai/cli/init": ["./packages/cli/src/init.ts"]
     },
     "rootDir": ".",
     "tsBuildInfoFile": "tsconfig.node.tsbuildinfo"

@@ -4,13 +4,11 @@ import { ManifestLocationProvider } from './cem/locator';
 import type { CustomElementsManifestReader } from './cem/reader';
 import { ManifestsProvider } from './cem/reader';
 import { getDefinitionProviders } from './mcp/definition-provider.utils';
-import { McpProvider } from './mcp/provider';
 import { configuration } from './system/configuration';
 import { memoize } from './system/decorators/memoize';
 import { Logger } from './system/logger';
 import { Storage } from './system/storage';
 import { ManifestsView } from './views/manifestsView';
-import { McpStatusBar } from './views/mcpStatusBar';
 
 export class Container {
   static #instance: Container | undefined;
@@ -53,7 +51,6 @@ export class Container {
 
     this._disposables.push((this._locator = new ManifestLocationProvider(this)));
     this._cem = new ManifestsProvider(this);
-    this._disposables.push((this._mcp = new McpProvider(this)));
 
     // Initialize tree view provider
     this._manifestTreeProvider = new ManifestsView(this);
@@ -66,8 +63,6 @@ export class Container {
         showCollapseAll: false,
       }),
     );
-
-    this._disposables.push(new McpStatusBar(this));
 
     queueMicrotask(async () => {
       const definitionProviders = await getDefinitionProviders(this);
@@ -111,11 +106,6 @@ export class Container {
   private _manifestTreeProvider: ManifestsView;
   get manifestTreeProvider() {
     return this._manifestTreeProvider;
-  }
-
-  private _mcp: McpProvider;
-  get mcp() {
-    return this._mcp;
   }
 
   private _prerelease: boolean;
