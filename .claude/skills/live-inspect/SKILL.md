@@ -36,5 +36,17 @@ Prefer text over screenshots: `aria_snapshot`, `inspect_dom` and `evaluate` answ
 ## Limits
 
 - **Starting the MCP server needs chat.** VS Code 1.151 refuses to start any MCP server, this one or another, until a chat message has been sent: "Cannot start an MCP server before the session runtime has been created." So check registration through **MCP: List Servers**, and check the server itself through the CLI tests (`pnpm test`), which drive it with the MCP SDK client.
-- **Copilot needs a signed-in session.** The default session is a throwaway profile, signed out. For a chat test, use a persisted session (`launch { session: "copilot", extensions: ["github.copilot-chat"] }`) and have a person sign in to GitHub in that window once. The session keeps its profile under `.vscode-test/agent-sessions/`.
+- **Copilot needs a signed-in session.** The default session is a throwaway profile, signed out. Copilot Chat is built into VS Code, so there's no extension to copy in. See "Test with Copilot" below.
 - GitLens-only tools (`set_account`, `sign_in`) don't apply to this extension.
+
+## Test with Copilot
+
+A persisted session keeps a GitHub sign-in between launches, under `.vscode-test/agent-sessions/<name>/` (git-ignored).
+
+1. Its profile path must stay under macOS's 103-character socket limit, so launch through a short symlink to the repo: `ln -sfn "$PWD" /tmp/wcai`.
+2. Launch without the bridge, because test mode refuses the dialogs sign-in uses: `launch { extension_path: "/tmp/wcai", workspace_path: "<project>", session: "copilot", with_evaluator: false }`.
+3. The first time, open chat with `execute_command { command: "workbench.action.chat.open" }` and have a person click **Sign In** in the Chat panel. Later launches of the same session are already signed in.
+4. Send a request that doesn't mention the tools: `click { selector: ".auxiliarybar .interactive-input-part .monaco-editor" }`, then `type_text { text: "Add a confirmation dialog …", press_enter: true }`.
+5. Wait, then expand the finished run with `click { selector: ".auxiliarybar .monaco-button:has-text('Completed')" }` and list its steps with `inspect_dom { selector: ".auxiliarybar .chat-tool-invocation-part", max_results: 60 }`. Calls to this extension's tools show as "Web Component AI Tools (MCP Server)". Then read the files Copilot changed.
+
+VS Code starts the MCP server when the first message is sent; `read_logs { pattern: "Web Component AI Tools" }` shows it reach `connected (ready)`. The tools are read-only, so Copilot calls them without asking; other tools (such as Copilot's `memory`) may wait for approval.
