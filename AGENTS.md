@@ -145,9 +145,8 @@ These defaults are load-bearing. Do not change them without explicit approval:
 
 - **VSIX contents** — `.vscodeignore` leaves everything out and lists what ships. A new file the extension needs at runtime must be added there; check with `pnpm exec vsce ls --no-dependencies`.
 - **Terser `drop_debugger`** — `webpack.config.mjs` relies on webpack 5's default `optimization.minimizer` (TerserPlugin) so that `pnpm run bundle` strips `debugger;` statements via Terser's default `compress.drop_debugger: true`. Any change that replaces the default minimizer must preserve this behavior.
-- **MCP network binding** — the HTTP server in `src/mcp/utils/transport.ts` binds `127.0.0.1` by default and applies DNS-rebinding protection with allowlisted hosts and origins. Do not relax this without explicit request.
 - **MCP contribution ID** — `wcai.McpDefinitionProvider` in `package.json`'s `contributes.mcpServerDefinitionProviders` is consumed by external configurations; do not rename it.
-- **Settings namespace** — all user-facing settings live under `wcai.*`. Do not rename existing keys or move them out of this namespace.
+- **Settings namespace** — all user-facing settings live under `wcai.*`. Do not rename existing keys or move them out of this namespace. The `wcai.mcp.*` settings were removed in 1.3.0 along with the HTTP server.
 - **Engine versions** — `engines.node` is `^22.15.1`. `engines.vscode` is `^1.101.0` (required for `mcpServerDefinitionProviders`).
 - **`packageManager`** — `pnpm@11.5.1`. Install via `corepack`; do not change the package manager.
 
