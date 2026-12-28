@@ -11,7 +11,12 @@ const cli = fileURLToPath(new URL('../../dist/cli.js', import.meta.url));
 
 const files: Record<string, object> = {
   'package.json': { name: 'app', dependencies: { '@awesome/ui': '^3.0.0' } },
-  'node_modules/@awesome/ui/package.json': { name: '@awesome/ui', customElements: 'custom-elements.json' },
+  'node_modules/@awesome/ui/package.json': {
+    name: '@awesome/ui',
+    version: '3.0.1',
+    customElements: 'custom-elements.json',
+  },
+  'node_modules/@awesome/ui/dialog.js': {},
   'node_modules/@awesome/ui/custom-elements.json': {
     schemaVersion: '1.0.0',
     modules: [
@@ -66,9 +71,14 @@ for (const era of ['modern', 'legacy'] as const) {
       else assert.match(version ?? '', /^2025-/);
     });
 
-    it('offers the three tools', async () => {
+    it('offers the four tools', async () => {
       const { tools } = await client.listTools();
-      assert.deepEqual(tools.map(t => t.name).sort(), ['find_components', 'get_component', 'list_libraries']);
+      assert.deepEqual(tools.map(t => t.name).sort(), [
+        'find_components',
+        'get_component',
+        'get_setup',
+        'list_libraries',
+      ]);
       assert.ok(tools.every(t => t.outputSchema != null));
     });
 
@@ -116,6 +126,18 @@ for (const era of ['modern', 'legacy'] as const) {
         library: '@awesome/ui',
         modulePath: 'dialog.js',
         slots: [{ name: 'footer' }],
+      });
+    });
+
+    it('says how to import a component', async () => {
+      const result = await client.callTool({ name: 'get_setup', arguments: { tagName: 'wa-dialog' } });
+      assert.deepEqual(result.structuredContent, {
+        tagName: 'wa-dialog',
+        library: '@awesome/ui',
+        warnings: [],
+        version: '3.0.1',
+        module: 'dialog.js',
+        import: "import '@awesome/ui/dialog.js';",
       });
     });
 

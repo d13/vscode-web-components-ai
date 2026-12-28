@@ -19,6 +19,7 @@ Commands:
   list                 List the web component libraries the project can use
   search <words...>    Find components matching a need, best matches first
   get <tag-name>       Show a component's API
+  setup <tag-name>     Show how to import a component, checked against the installed package
   mcp                  Serve the same over MCP on stdio
   init [agents...]     Set up agents to use the MCP server: ${agentIds.join(', ')}
                        (default: the agents the project already uses, or claude)
@@ -110,6 +111,25 @@ async function main(argv: string[]): Promise<number> {
       if (component == null) return fail(`No component with the tag name ${tagName}. Try wcai search.`);
 
       print(component, () => formatComponent(component));
+      return 0;
+    }
+
+    case 'setup': {
+      const [tagName] = args;
+      if (!tagName) return fail('setup needs a tag name, such as wcai setup wa-dialog');
+
+      const { project } = await openProject(root);
+      const setup = await project.getSetup(tagName);
+      if (setup == null) return fail(`No component with the tag name ${tagName}. Try wcai search.`);
+
+      print(setup, () =>
+        [
+          `<${setup.tagName}> from ${setup.library}${setup.version ? ` ${setup.version}` : ''}`,
+          ...(setup.import ? ['', setup.import] : []),
+          ...(setup.module && !setup.import ? ['', `Module: ${setup.module}`] : []),
+          ...setup.warnings.map(w => `\nNote: ${w}`),
+        ].join('\n'),
+      );
       return 0;
     }
 

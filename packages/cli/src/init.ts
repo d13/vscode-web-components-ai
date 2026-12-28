@@ -14,7 +14,7 @@ const blockEnd = '<!-- wcai:end -->';
 const agentsBlock = `${blockStart}
 ## Web components
 
-This project's web components are described by Custom Elements Manifests. Before writing or changing markup that uses them, call the \`wcai\` MCP tools: \`find_components\` to find the right tag, then \`get_component\` for its attributes, properties, events, slots and CSS API. Use only what they return; don't guess attribute, slot or event names.
+This project's web components are described by Custom Elements Manifests. Before writing or changing markup that uses them, call the \`wcai\` MCP tools: \`find_components\` to find the right tag, then \`get_component\` for its attributes, properties, events, slots and CSS API, and \`get_setup\` for the import that loads it. Use only what they return; don't guess tag, attribute, slot or event names or import paths.
 ${blockEnd}`;
 
 interface AgentConfig {
