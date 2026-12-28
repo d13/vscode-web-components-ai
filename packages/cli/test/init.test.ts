@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { agentStatus, init, serverCommand } from '../src/init.js';
 
 describe('init', () => {
@@ -42,6 +44,62 @@ describe('init', () => {
       await read('.codex/config.toml'),
       'model = "o4"\n\n[mcp_servers.wcai]\ncommand = "npx"\nargs = ["-y", "@wc-ai/cli", "mcp"]\n',
     );
+  });
+
+  it('tells a config with comments from an invalid one, and gives the entry to add', async () => {
+    const files = {
+      '.mcp.json': '{\n  // ours\n  "mcpServers": {},\n}\n',
+      '.cursor/mcp.json': '{ "mcpServers": ',
+      '.gemini/settings.json': '[]',
+      '.codex/config.toml': 'mcp_servers = { other = { command = "x" } }\n',
+    };
+    await project(files);
+    const changes = await init(root, ['claude', 'cursor', 'gemini', 'codex']);
+
+    const [claude, cursor, gemini, codex] = changes;
+    assert.match(claude.note, /has comments/);
+    assert.match(cursor.note, /isn't valid JSON/);
+    assert.match(gemini.note, /isn't valid JSON/);
+    for (const { outcome, entry } of [claude, cursor, gemini]) {
+      assert.equal(outcome, 'skipped');
+      assert.deepEqual(JSON.parse(`{${entry}}`), { wcai: serverCommand });
+    }
+    assert.equal(codex.outcome, 'skipped');
+    assert.equal(codex.entry, 'wcai = { command = "npx", args = ["-y", "@wc-ai/cli", "mcp"] }');
+    for (const [file, text] of Object.entries(files)) assert.equal(await read(file), text, file);
+  });
+
+  it('says where to add the entry when there is nowhere to put it yet', async () => {
+    const files = {
+      '.mcp.json': '{ // ours\n  "other": 1 }',
+      '.cursor/mcp.json': '{ "mcpServers": ["a"] }',
+      '.gemini/settings.json': '{ // ours\n  "mcpServers": { "wcai": { "command": "mine" } } }',
+    };
+    await project(files);
+    const [missing, notObject, configured] = await init(root, ['claude', 'cursor', 'gemini']);
+
+    assert.match(missing.note, /has comments.*no "mcpServers" yet/);
+    assert.deepEqual(JSON.parse(`{${missing.entry}}`), { mcpServers: { wcai: serverCommand } });
+    assert.match(notObject.note, /isn't an object.*replace the value of "mcpServers"/);
+    assert.deepEqual(JSON.parse(notObject.entry!), { wcai: serverCommand });
+    assert.equal(configured.outcome, 'kept');
+    assert.equal(configured.entry, undefined);
+    for (const [file, text] of Object.entries(files)) assert.equal(await read(file), text, file);
+  });
+
+  it('says on the command line what comes next', async () => {
+    const cli = fileURLToPath(new URL('../../dist/wcai.mjs', import.meta.url));
+    const run = () => spawnSync(process.execPath, [cli, 'init', 'claude', '--root', root], { encoding: 'utf8' });
+
+    await project();
+    assert.match(run().stdout, /approve the wcai server.*trust this folder/);
+    assert.doesNotMatch(run().stdout, /approve/);
+
+    await writeFile(join(root, '.mcp.json'), '{ // ours\n}');
+    const { stdout, status } = run();
+    assert.equal(status, 1);
+    assert.match(stdout, /"wcai": \{/);
+    assert.doesNotMatch(stdout, /approve/);
   });
 
   it('merges into an existing config and keeps an existing wcai entry', async () => {
