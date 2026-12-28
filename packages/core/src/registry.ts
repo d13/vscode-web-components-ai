@@ -17,45 +17,49 @@ export function registryPackageJson(name: string, version: string): string | und
 }
 
 /**
- * Wraps `host` so `https:` URIs are read from the network. Packages on the registry never change
- * at a version, so every response is cached for the life of the host and reported as unmodified.
+ * Wraps `host` so files on the registry CDN are read from the network. Packages on the registry
+ * never change at a version, so what it answers is cached for the life of the host and reported as
+ * unmodified. A request that fails isn't, so the next read tries again.
  */
 export function withRegistry(host: Host): Host {
   const texts = new Map<string, Promise<string | undefined>>();
-  const heads = new Map<string, Promise<boolean>>();
-  const isRemote = (uri: string) => uri.startsWith('https:');
-
-  const readRemote = (uri: string) => {
-    let text = texts.get(uri);
-    if (text == null) {
-      text = request(uri, 'GET').then(response => (response?.ok ? response.text() : undefined));
-      texts.set(uri, text);
-    }
-    return text;
-  };
+  const heads = new Map<string, Promise<true | undefined>>();
+  const isRemote = (uri: string) => uri.startsWith(registryUrl);
 
   return {
     findFiles: (folder, fileName) => (isRemote(folder) ? Promise.resolve([]) : host.findFiles(folder, fileName)),
     readDirectory: uri => (isRemote(uri) ? Promise.resolve(undefined) : host.readDirectory(uri)),
-    readText: uri => (isRemote(uri) ? readRemote(uri) : host.readText(uri)),
+    readText: uri => (isRemote(uri) ? request(texts, uri, 'GET', response => response.text()) : host.readText(uri)),
     async stat(uri) {
       if (!isRemote(uri)) return host.stat(uri);
 
-      if (texts.has(uri)) return (await texts.get(uri)) != null ? { mtime: 0 } : undefined;
-      let exists = heads.get(uri);
-      if (exists == null) {
-        exists = request(uri, 'HEAD').then(response => response?.ok ?? false);
-        heads.set(uri, exists);
-      }
-      return (await exists) ? { mtime: 0 } : undefined;
+      const found = await (texts.get(uri) ?? request(heads, uri, 'HEAD', () => Promise.resolve(true)));
+      return found != null ? { mtime: 0 } : undefined;
     },
   };
 }
 
-async function request(uri: string, method: 'GET' | 'HEAD'): Promise<Response | undefined> {
-  try {
-    return await fetch(uri, { method, signal: AbortSignal.timeout(requestTimeoutMs) });
-  } catch {
+/** What `read` makes of the response, or `undefined` when the file doesn't exist or the request fails. */
+function request<T>(
+  cache: Map<string, Promise<T | undefined>>,
+  uri: string,
+  method: 'GET' | 'HEAD',
+  read: (response: Response) => Promise<T>,
+): Promise<T | undefined> {
+  const cached = cache.get(uri);
+  if (cached != null) return cached;
+
+  const send = async (): Promise<T | undefined> => {
+    try {
+      const response = await fetch(uri, { method, signal: AbortSignal.timeout(requestTimeoutMs) });
+      if (response.ok) return await read(response);
+      if (response.status !== 404) cache.delete(uri);
+    } catch {
+      cache.delete(uri);
+    }
     return undefined;
-  }
+  };
+  const answer = send();
+  cache.set(uri, answer);
+  return answer;
 }

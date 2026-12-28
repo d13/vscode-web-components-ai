@@ -1,5 +1,6 @@
 import { findExcluded } from './exclude.js';
 import type { CancellationSignal, Host, Logger } from './host.js';
+import { resolveInPackage } from './host.js';
 import { registryPackageJson, registryUrl } from './registry.js';
 
 const packageReadConcurrency = 24;
@@ -75,7 +76,7 @@ export async function discoverManifests(
       const packageData = await readPackage(host, packageJson, logger);
       if (packageData == null) continue;
 
-      const manifest = await findPackageManifest(host, packageJson, packageData);
+      const manifest = await findPackageManifest(host, packageJson, packageData, logger);
       if (manifest != null) {
         add({ uri: manifest, folder, packageJson, packageName: packageData.name, isLocal: true });
       }
@@ -160,7 +161,7 @@ async function findDependencyManifest(
     const packageJson = new URL(`node_modules/${name}/package.json`, dir).href;
     const packageData = await readPackage(host, packageJson, logger);
     if (packageData != null) {
-      const uri = await findPackageManifest(host, packageJson, packageData);
+      const uri = await findPackageManifest(host, packageJson, packageData, logger);
       if (uri == null) return undefined;
 
       const packageName = packageData.name ?? name;
@@ -190,8 +191,8 @@ async function findRegistryManifest(
   if (typeof packageData?.customElements !== 'string' || typeof packageData.version !== 'string') return undefined;
 
   const pinned = `${registryUrl}${name}@${packageData.version}/package.json`;
-  const uri = new URL(packageData.customElements, pinned).href;
-  if ((await host.stat(uri)) == null) return undefined;
+  const uri = resolveInPackage(pinned, packageData.customElements);
+  if (uri == null || (await host.stat(uri)) == null) return undefined;
   const packageName = packageData.name ?? name;
   return { uri, packageJson: pinned, packageName, identity: identify(packageName, packageData.version, pinned, uri) };
 }
@@ -227,13 +228,22 @@ async function findPackageManifest(
   host: Host,
   packageJson: string,
   packageData: PackageFile,
+  logger: Logger | undefined,
 ): Promise<string | undefined> {
   const candidates = typeof packageData.customElements === 'string' ? [packageData.customElements] : [];
   candidates.push(...fallbackManifestPaths);
 
   for (const candidate of new Set(candidates)) {
-    const uri = new URL(candidate, packageJson).href;
-    if ((await host.stat(uri)) != null) return uri;
+    const uri = resolveInPackage(packageJson, candidate);
+    if (uri == null) {
+      logger?.warn(`Ignoring customElements in ${packageJson}: ${candidate} isn't a path in the package`);
+      continue;
+    }
+    try {
+      if ((await host.stat(uri)) != null) return uri;
+    } catch (error) {
+      logger?.warn(`Unable to read ${uri}: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
   return undefined;
 }
