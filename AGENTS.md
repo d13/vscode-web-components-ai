@@ -141,6 +141,8 @@ Do not perform any of these without explicit approval:
 
 ## Preserved Invariants
 
+- **VSIX contents** — `.vscodeignore` leaves everything out and lists what ships. A new file the extension needs at runtime must be added there; check with `pnpm exec vsce ls --no-dependencies`.
+
 These defaults are load-bearing. Do not change them without explicit approval:
 
 - **Terser `drop_debugger`** — `webpack.config.mjs` relies on webpack 5's default `optimization.minimizer` (TerserPlugin) so that `pnpm run bundle` strips `debugger;` statements via Terser's default `compress.drop_debugger: true`. Any change that replaces the default minimizer must preserve this behavior.
