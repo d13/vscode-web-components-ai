@@ -9,6 +9,8 @@ export type {
   ComponentSection,
   ComponentSetup,
   ComponentSummary,
+  ComponentUsage,
   Library,
 } from './project.js';
+export type { Usage } from './usage.js';
 export { componentSections, Project } from './project.js';

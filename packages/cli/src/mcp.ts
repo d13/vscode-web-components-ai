@@ -126,6 +126,57 @@ export function createServer(root: string, version: string): McpServer {
     },
   );
 
+  const usage = z.object({ file: z.string(), line: z.number(), text: z.string() });
+  const usages = z.object({ total: z.number(), usages: z.array(usage) });
+
+  server.registerTool(
+    'get_usage',
+    {
+      title: 'Get how a web component is used',
+      description:
+        "Gets examples of a web component from its library's own reference, the other components it uses, its documentation link and guides, and up to five places this project already uses it. Call it before writing markup with a component for the first time.",
+      inputSchema: z.object({
+        tagName: z.string().describe('The custom element tag name, such as "wa-dialog".'),
+      }),
+      outputSchema: z.object({
+        tagName: z.string(),
+        library: z.string(),
+        documentation: z.string().optional(),
+        uses: z.array(z.string()).optional(),
+        examples: z.array(z.string()),
+        reference: z.string().optional(),
+        guides: z.array(z.string()),
+        projectUsages: usages,
+      }),
+      annotations: readOnly,
+    },
+    async ({ tagName }): Promise<CallToolResult> => {
+      const { project } = await openProject(root);
+      const found = await project.getUsage(tagName);
+      if (found == null) return notFound(tagName);
+      return result(found);
+    },
+  );
+
+  server.registerTool(
+    'find_usages',
+    {
+      title: 'Find where the project uses a web component',
+      description:
+        "Finds where this project's own files use a web component, by file and line, skipping dependencies and build output. Use it to follow the project's existing patterns or to see what a change affects.",
+      inputSchema: z.object({
+        tagName: z.string().describe('The custom element tag name, such as "wa-dialog".'),
+        limit: z.number().int().min(1).max(100).default(20).describe('Most usages to return.'),
+      }),
+      outputSchema: usages,
+      annotations: readOnly,
+    },
+    async ({ tagName, limit }) => {
+      const { project } = await openProject(root);
+      return result(await project.findUsages(tagName, limit));
+    },
+  );
+
   return server;
 }
 
