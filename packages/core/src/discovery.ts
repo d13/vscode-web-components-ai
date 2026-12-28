@@ -54,6 +54,9 @@ export async function discoverManifests(
   const { logger, signal } = options ?? {};
   const sources = new Map<string, ManifestSource[]>();
   const add = (source: ManifestSource) => addSource(sources, source);
+  // pnpm links each package's node_modules/<dep> to one store folder, so the same installed
+  // package turns up at several paths. Its name, version and manifest path identify it.
+  const canonical = new Map<string, Omit<FoundDependency, 'identity'>>();
   const uninstalledFolders: string[] = [];
 
   for (const folder of folders.map(f => (f.endsWith('/') ? f : `${f}/`))) {
@@ -77,7 +80,12 @@ export async function discoverManifests(
         return findRegistryManifest(host, name, locked.get(name) ?? declared[name], logger);
       });
       for (const dependency of found) {
-        if (dependency != null) add({ ...dependency, folder, isLocal: false });
+        if (dependency == null) continue;
+
+        const { identity, ...source } = dependency;
+        const first = identity != null ? canonical.get(identity) : undefined;
+        if (identity != null && first == null) canonical.set(identity, source);
+        add({ ...(first ?? source), folder, isLocal: false });
       }
     }
     if (signal?.aborted) return undefined;
@@ -108,6 +116,14 @@ function addSource(sources: Map<string, ManifestSource[]>, source: ManifestSourc
   if (!duplicate) existing.push(source);
 }
 
+interface FoundDependency {
+  uri: string;
+  packageJson: string;
+  packageName: string;
+  /** The package's name, version and manifest path, which identify one install wherever it's linked. */
+  identity?: string;
+}
+
 /**
  * Resolves a dependency the way Node does, from the package's own `node_modules` up through each
  * parent folder's, so hoisted installs are found. The search stops at the project folder.
@@ -120,14 +136,17 @@ async function findDependencyManifest(
   name: string,
   folder: string,
   logger: Logger | undefined,
-): Promise<{ uri: string; packageJson: string; packageName: string } | undefined | null> {
+): Promise<FoundDependency | undefined | null> {
   let dir = new URL('./', fromPackageJson).href;
   while (dir.startsWith(folder)) {
     const packageJson = new URL(`node_modules/${name}/package.json`, dir).href;
     const packageData = await readPackage(host, packageJson, logger);
     if (packageData != null) {
       const uri = await findPackageManifest(host, packageJson, packageData);
-      return uri != null ? { uri, packageJson, packageName: packageData.name ?? name } : undefined;
+      if (uri == null) return undefined;
+
+      const packageName = packageData.name ?? name;
+      return { uri, packageJson, packageName, identity: identify(packageName, packageData.version, packageJson, uri) };
     }
 
     const parent = new URL('../', dir).href;
@@ -145,7 +164,7 @@ async function findRegistryManifest(
   name: string,
   version: string,
   logger: Logger | undefined,
-): Promise<{ uri: string; packageJson: string; packageName: string } | undefined> {
+): Promise<FoundDependency | undefined> {
   const url = registryPackageJson(name, version);
   if (url == null) return undefined;
 
@@ -155,7 +174,13 @@ async function findRegistryManifest(
   const pinned = `${registryUrl}${name}@${packageData.version}/package.json`;
   const uri = new URL(packageData.customElements, pinned).href;
   if ((await host.stat(uri)) == null) return undefined;
-  return { uri, packageJson: pinned, packageName: packageData.name ?? name };
+  const packageName = packageData.name ?? name;
+  return { uri, packageJson: pinned, packageName, identity: identify(packageName, packageData.version, pinned, uri) };
+}
+
+function identify(name: string, version: unknown, packageJson: string, manifest: string): string | undefined {
+  if (typeof version !== 'string') return undefined;
+  return `${name}@${version}/${manifest.slice(new URL('./', packageJson).href.length)}`;
 }
 
 /** Exact versions from the folder's `package-lock.json`, keyed by package name. */

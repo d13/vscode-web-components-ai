@@ -69,6 +69,27 @@ describe('discoverManifests', () => {
     assert.equal(discovery.sources.get(discovery.manifests[0])?.length, 1);
   });
 
+  it('lists one manifest for the same package version installed at several paths, as pnpm links them', async () => {
+    const lib = (version: string) => ({ name: 'lib', version, customElements: 'custom-elements.json' });
+    const { manifests, discovery } = await discover({
+      'packages/a/package.json': { name: 'a', dependencies: { lib: '^1.0.0' } },
+      'packages/b/package.json': { name: 'b', dependencies: { lib: '^1.0.0' } },
+      'packages/c/package.json': { name: 'c', dependencies: { lib: '^2.0.0' } },
+      'packages/a/node_modules/lib/package.json': lib('1.0.0'),
+      'packages/a/node_modules/lib/custom-elements.json': manifest('lib-button', 'LibButton'),
+      'packages/b/node_modules/lib/package.json': lib('1.0.0'),
+      'packages/b/node_modules/lib/custom-elements.json': manifest('lib-button', 'LibButton'),
+      'packages/c/node_modules/lib/package.json': lib('2.0.0'),
+      'packages/c/node_modules/lib/custom-elements.json': manifest('lib-button', 'LibButton'),
+    });
+
+    assert.deepEqual(manifests, [
+      'packages/a/node_modules/lib/custom-elements.json',
+      'packages/c/node_modules/lib/custom-elements.json',
+    ]);
+    assert.equal(discovery.sources.get(discovery.manifests[0])?.length, 1);
+  });
+
   it('keeps an unreferenced local manifest when a dependency has one', async () => {
     const { manifests } = await discover({
       'package.json': { name: 'app', dependencies: { lib: '^1.0.0' } },
