@@ -44,6 +44,11 @@ There are no secrets to add. The GitHub release uses the built-in `GITHUB_TOKEN`
 
 Do this just before pushing the first `cli-v*` tag. The configuration expires if nothing is published within 2 days of saving it, and npm doesn't check it until then.
 
+## Before you release
+
+- **Do a dry run first**, as in [Trying it without publishing](#trying-it-without-publishing), and try the package it makes.
+- **A published version can't be replaced** on the Marketplace, Open VSX or npm. If 1.3.0 is bad, fix it and release 1.3.1. The same goes for the CLI, where a bad release reaches every agent at once: it publishes to `latest`, which `npx -y @wc-ai/cli` runs.
+
 ## Releasing the extension
 
 1. In `package.json`, set `version`. Use an odd minor for a pre-release and an even one for stable.
