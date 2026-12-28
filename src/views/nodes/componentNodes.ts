@@ -152,6 +152,8 @@ export class UsageNode extends TreeItem {
 
 function firstSentence(text: string | undefined): string | undefined {
   if (text == null) return undefined;
-  const end = text.search(/[.!?](\s|$)/);
-  return end === -1 ? text : text.slice(0, end + 1);
+  // Rows show plain text, so Markdown's backticks and line breaks would appear as they are.
+  const plain = text.replaceAll('`', '').replace(/\s+/g, ' ').trim();
+  const end = plain.search(/[.!?](\s|$)/);
+  return end === -1 ? plain : plain.slice(0, end + 1);
 }

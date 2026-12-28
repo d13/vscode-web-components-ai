@@ -1,8 +1,8 @@
 import type { Disposable, ProviderResult, TreeItem } from 'vscode';
 import { Uri, window, workspace } from 'vscode';
 import type { Usage } from '@wc-ai/core';
-import { componentSections, findExcluded, Project } from '@wc-ai/core';
-import { getExcludes } from '../cem/excludes';
+import { componentSections, Project } from '@wc-ai/core';
+import { findExcludedLibraries } from '../cem/excludes';
 import { coreLogger, vscodeHost } from '../cem/host';
 import type { Container } from '../container';
 import { executeCommand, executeCoreCommand } from '../system/command';
@@ -74,7 +74,7 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
     const project = Project.fromDiscovery(vscodeHost, folders, discovery, coreLogger);
     this._project = project;
 
-    const excluded = findExcluded(discovery, getExcludes());
+    const excluded = findExcludedLibraries(discovery);
     const libraries = await Promise.all(
       (await project.libraries()).map(
         async library =>
@@ -85,7 +85,7 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
             isLocal: library.isLocal,
             componentCount: library.componentCount,
             version: await this.installedVersion(library.manifest),
-            excluded: excluded.has(library.manifest),
+            excludedFor: excluded.get(library.manifest),
           }),
       ),
     );
@@ -127,7 +127,7 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
 
   private async libraryChildren(library: LibraryNode): Promise<ComponentNode[]> {
     const project = this._project;
-    if (project == null || library.library.excluded) return [];
+    if (project == null || library.library.excludedFor != null) return [];
 
     if (library.children == null) {
       const components = await project.componentsOf(library.library.coreUri);
@@ -187,7 +187,7 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
   /** Flags libraries whose manifests name modules the package doesn't have, after the tree is shown. */
   private async checkModules(project: Project, libraries: LibraryNode[], generation: number): Promise<void> {
     for (const library of libraries) {
-      if (library.library.excluded || library.isRemote) continue;
+      if (library.library.excludedFor != null || library.isRemote) continue;
 
       const missing: string[] = [];
       for (const component of await project.componentsOf(library.library.coreUri)) {

@@ -30,7 +30,6 @@ export class McpDefinitionProvider implements McpServerDefinitionProvider, Dispo
    */
   provideMcpServerDefinitions(): McpServerDefinition[] {
     const folders = (workspace.workspaceFolders ?? []).filter(f => f.uri.scheme === 'file');
-    const excludes = getExcludes().map(entry => `--exclude=${entry}`);
     const script = this.container.context.asAbsolutePath('dist/wcai.mjs');
 
     return folders.map(
@@ -38,7 +37,7 @@ export class McpDefinitionProvider implements McpServerDefinitionProvider, Dispo
         new McpStdioServerDefinition(
           folders.length > 1 ? `${serverLabel} (${folder.name})` : serverLabel,
           process.execPath,
-          [script, 'mcp', '--root', folder.uri.fsPath, ...excludes],
+          [script, 'mcp', '--root', folder.uri.fsPath, ...getExcludes(folder).map(entry => `--exclude=${entry}`)],
           { ELECTRON_RUN_AS_NODE: '1' },
           this.container.version,
         ),

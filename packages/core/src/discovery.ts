@@ -102,7 +102,7 @@ export async function discoverManifests(
     if (signal?.aborted) return undefined;
 
     for (const uri of await host.findFiles(folder, 'custom-elements.json')) {
-      if (!sources.has(uri)) add({ uri, folder, isLocal: true });
+      if (!sources.get(uri)?.some(s => s.folder === folder)) add({ uri, folder, isLocal: true });
     }
 
     if (await declaresUninstalledDependencies(host, folder, logger)) {
@@ -125,7 +125,11 @@ function addSource(sources: Map<string, ManifestSource[]>, source: ManifestSourc
   }
 
   const duplicate = existing.some(
-    s => s.isLocal === source.isLocal && s.packageJson === source.packageJson && s.packageName === source.packageName,
+    s =>
+      s.folder === source.folder &&
+      s.isLocal === source.isLocal &&
+      s.packageJson === source.packageJson &&
+      s.packageName === source.packageName,
   );
   if (!duplicate) existing.push(source);
 }

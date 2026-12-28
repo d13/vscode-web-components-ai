@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import { discoverManifests, findExcluded, portableExcludes, Project, withRegistry } from '../src/index.js';
+import {
+  discoverManifests,
+  excludeEntries,
+  findExcluded,
+  portableExcludes,
+  Project,
+  withRegistry,
+} from '../src/index.js';
 import type { Tree } from './fixtures.js';
 import { manifest, nodeHost, writeTree } from './fixtures.js';
 
@@ -101,6 +108,56 @@ describe('exclude', () => {
     const sources = new Map([[uri, [{ uri, folder: 'file:///C:/app/', isLocal: false }]]]);
     const excluded = findExcluded({ sources, links: new Map() }, [uri.replace('C:', 'c%3A')]);
     assert.deepEqual([...excluded], [uri]);
+  });
+
+  it('names what to write to exclude a manifest, which then excludes it on its own', async () => {
+    const folder = await write({ ...tree, 'my docs/custom-elements.json': manifest('doc-page', 'DocPage') });
+    const discovery = await discoverManifests(nodeHost, [folder]);
+    assert.ok(discovery);
+
+    const expected: Record<string, string> = {
+      [libManifest]: '@scope/lib',
+      'docs/custom-elements.json': 'docs/custom-elements.json',
+      'my%20docs/custom-elements.json': 'my docs/custom-elements.json',
+    };
+    assert.equal(discovery.manifests.length, 3);
+    for (const uri of discovery.manifests) {
+      const entries = excludeEntries(discovery, uri, folder.slice(0, -1));
+      assert.deepEqual(entries, { project: expected[uri.slice(folder.length)], user: uri });
+      assert.deepEqual(portableExcludes([entries.project], [folder]), [entries.project]);
+      for (const entry of Object.values(entries)) {
+        assert.deepEqual([...findExcluded(discovery, [entry], folder)], [uri], entry);
+      }
+    }
+    assert.equal(excludeEntries(discovery, discovery.manifests[0], 'file:///other'), undefined);
+  });
+
+  it("matches each project folder's excludes only against what it contains", async () => {
+    const root = await write(
+      Object.fromEntries(
+        ['a', 'b'].flatMap(name => [
+          [`${name}/package.json`, { name, dependencies: { '@scope/lib': '^1.0.0' } }],
+          [`${name}/docs/custom-elements.json`, manifest(`${name}-card`, 'Card')],
+          [`${name}/node_modules/@scope/lib/package.json`, lib()],
+          [`${name}/${libManifest}`, manifest('lib-button', 'LibButton')],
+        ]),
+      ),
+    );
+    const [a, b] = [`${root}a/`, `${root}b/`];
+    const discovery = await discoverManifests(nodeHost, [a, b]);
+    assert.ok(discovery);
+
+    const docs = 'docs/custom-elements.json';
+    assert.deepEqual([...findExcluded(discovery, [docs], a)], [`${a}${docs}`]);
+    assert.deepEqual([...findExcluded(discovery, [docs], b)], [`${b}${docs}`]);
+
+    // Both folders install the same version, so it's one library, at a different path in each.
+    const shared = `${a}${libManifest}`;
+    assert.deepEqual([...discovery.manifests].sort(), [`${a}${docs}`, shared, `${b}${docs}`]);
+    assert.deepEqual(excludeEntries(discovery, shared, a), { project: '@scope/lib', user: shared });
+    assert.deepEqual(excludeEntries(discovery, shared, b), { project: '@scope/lib', user: `${b}${libManifest}` });
+    assert.deepEqual([...findExcluded(discovery, [shared], a)], [shared]);
+    assert.deepEqual([...findExcluded(discovery, [shared], b)], []);
   });
 
   it("turns another machine's dependency URIs into package names", () => {
