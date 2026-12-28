@@ -57,7 +57,11 @@ for (const era of ['modern', 'legacy'] as const) {
         { name: 'wcai-test', version: '0.0.0' },
         era === 'modern' ? { versionNegotiation: { mode: 'auto' } } : undefined,
       );
-      const transport = new StdioClientTransport({ command: process.execPath, args: [cli, 'mcp', '--root', root] });
+      const transport = new StdioClientTransport({
+        command: process.execPath,
+        args: [cli, 'mcp', '--root', root],
+        env: { ...process.env, WCAI_OFFLINE: '1' },
+      });
       await client.connect(transport, era === 'legacy' ? { prior: { kind: 'legacy' } } : undefined);
     });
 

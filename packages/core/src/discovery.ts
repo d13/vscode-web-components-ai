@@ -1,4 +1,5 @@
 import type { CancellationSignal, Host, Logger } from './host.js';
+import { registryPackageJson, registryUrl } from './registry.js';
 
 const packageReadConcurrency = 24;
 const fallbackManifestPaths = ['custom-elements.json', 'dist/custom-elements.json'];
@@ -25,10 +26,17 @@ export interface Discovery {
 export interface DiscoverOptions {
   logger?: Logger;
   signal?: CancellationSignal;
+  /**
+   * Fetch the manifests of dependencies that aren't installed from the registry CDN, at the
+   * version in `package-lock.json` or the declared range. Needs a host that reads `https:` URIs,
+   * such as one wrapped with `withRegistry`.
+   */
+  registry?: boolean;
 }
 
 interface PackageFile {
   name?: string;
+  version?: string;
   customElements?: unknown;
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
@@ -49,6 +57,7 @@ export async function discoverManifests(
   const uninstalledFolders: string[] = [];
 
   for (const folder of folders.map(f => (f.endsWith('/') ? f : `${f}/`))) {
+    const locked = options?.registry ? await lockedVersions(host, folder) : undefined;
     for (const packageJson of await host.findFiles(folder, 'package.json')) {
       if (signal?.aborted) return undefined;
 
@@ -60,10 +69,12 @@ export async function discoverManifests(
         add({ uri: manifest, folder, packageJson, packageName: packageData.name, isLocal: true });
       }
 
-      const dependencies = Object.keys({ ...packageData.dependencies, ...packageData.devDependencies });
-      const found = await mapWithConcurrency(dependencies, packageReadConcurrency, async name => {
+      const declared = { ...packageData.devDependencies, ...packageData.dependencies };
+      const found = await mapWithConcurrency(Object.keys(declared), packageReadConcurrency, async name => {
         if (signal?.aborted) return undefined;
-        return findDependencyManifest(host, packageJson, name, folder, logger);
+        const installed = await findDependencyManifest(host, packageJson, name, folder, logger);
+        if (installed !== null || locked == null) return installed ?? undefined;
+        return findRegistryManifest(host, name, locked.get(name) ?? declared[name], logger);
       });
       for (const dependency of found) {
         if (dependency != null) add({ ...dependency, folder, isLocal: false });
@@ -100,6 +111,8 @@ function addSource(sources: Map<string, ManifestSource[]>, source: ManifestSourc
 /**
  * Resolves a dependency the way Node does, from the package's own `node_modules` up through each
  * parent folder's, so hoisted installs are found. The search stops at the project folder.
+ * Returns `undefined` when the dependency is installed without a manifest, and `null` when it
+ * isn't installed.
  */
 async function findDependencyManifest(
   host: Host,
@@ -107,7 +120,7 @@ async function findDependencyManifest(
   name: string,
   folder: string,
   logger: Logger | undefined,
-): Promise<{ uri: string; packageJson: string; packageName: string } | undefined> {
+): Promise<{ uri: string; packageJson: string; packageName: string } | undefined | null> {
   let dir = new URL('./', fromPackageJson).href;
   while (dir.startsWith(folder)) {
     const packageJson = new URL(`node_modules/${name}/package.json`, dir).href;
@@ -123,7 +136,44 @@ async function findDependencyManifest(
   }
 
   if (logger?.debug) logger.debug(`Dependency ${name} is not installed for ${fromPackageJson}`);
-  return undefined;
+  return null;
+}
+
+/** The manifest of a dependency that isn't installed, from the registry CDN at the exact version found. */
+async function findRegistryManifest(
+  host: Host,
+  name: string,
+  version: string,
+  logger: Logger | undefined,
+): Promise<{ uri: string; packageJson: string; packageName: string } | undefined> {
+  const url = registryPackageJson(name, version);
+  if (url == null) return undefined;
+
+  const packageData = await readPackage(host, url, logger);
+  if (typeof packageData?.customElements !== 'string' || typeof packageData.version !== 'string') return undefined;
+
+  const pinned = `${registryUrl}${name}@${packageData.version}/package.json`;
+  const uri = new URL(packageData.customElements, pinned).href;
+  if ((await host.stat(uri)) == null) return undefined;
+  return { uri, packageJson: pinned, packageName: packageData.name ?? name };
+}
+
+/** Exact versions from the folder's `package-lock.json`, keyed by package name. */
+async function lockedVersions(host: Host, folder: string): Promise<Map<string, string>> {
+  const versions = new Map<string, string>();
+  try {
+    const text = await host.readText(new URL('package-lock.json', folder).href);
+    const lock = text != null ? (JSON.parse(text) as { packages?: Record<string, { version?: string }> }) : undefined;
+    for (const [path, entry] of Object.entries(lock?.packages ?? {})) {
+      const name = path.startsWith('node_modules/') ? path.slice('node_modules/'.length) : undefined;
+      if (name != null && !name.includes('/node_modules/') && typeof entry.version === 'string') {
+        versions.set(name, entry.version);
+      }
+    }
+  } catch {
+    // An unreadable lockfile falls back to the declared ranges.
+  }
+  return versions;
 }
 
 /**
