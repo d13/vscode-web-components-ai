@@ -1,6 +1,6 @@
 {
   "name": "@wc-ai/cli",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Gives AI agents the web components your project actually uses, from its Custom Elements Manifests, over MCP and on the command line",
   "keywords": [
     "web-components",

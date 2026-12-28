@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-28
+
+This pre-release is a preview of 2.0. It makes old 1.2.1 setup easier to find and clean up, and fixes problems found in 1.3.0.
+
 ### Added
 
 - Adds the `wcai.mcp.offline` setting, which stops VS Code's MCP server from reading the manifests of dependencies that aren't installed from jsDelivr.
@@ -134,7 +138,8 @@ This pre-release is a preview of 2.0. It replaces the in-process HTTP and SSE MC
 
 - Initial development of the project, super basic functionality.
 
-[unreleased]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.0...HEAD
+[unreleased]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/d13/vscode-web-components-ai/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/d13/vscode-web-components-ai/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/d13/vscode-web-components-ai/compare/v1.0.0...v1.2.0
