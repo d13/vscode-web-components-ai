@@ -66,20 +66,24 @@ export function homeLabel(): string {
   return env.remoteName != null ? `Home folder on the remote machine (${env.remoteName})` : 'Home folder';
 }
 
-/** Everything 1.2.1's setup left in the open folders, the home folder and settings, or only in `file`. */
-export async function findOldItems(container: Container, file?: string): Promise<OldItem[]> {
-  const old = oldServerAddress();
-  const { context } = container;
+interface Location {
+  group: string;
+  folder?: WorkspaceFolder;
+  config: LegacyConfig & { id?: AgentId };
+}
 
-  type Location = { group: string; folder?: WorkspaceFolder; config: LegacyConfig & { id?: AgentId } };
-  const locations: Location[] = (workspace.workspaceFolders ?? [])
+function projectLocations(): Location[] {
+  return (workspace.workspaceFolders ?? [])
     .filter(f => f.uri.scheme === 'file')
     .flatMap(folder => projectConfigs(folder.uri.fsPath).map(config => ({ group: folder.name, folder, config })));
+}
 
+/** The configs outside any project: in the home folder and the editor's user folder. */
+function userLocations({ context }: Container): Location[] {
   // Tests point this at a scratch folder, so they never touch real configs.
   const home =
     (context.extensionMode !== ExtensionMode.Production ? process.env.WCAI_TEST_HOME : undefined) ?? homedir();
-  locations.push(...legacyHomeConfigs(home).map(config => ({ group: homeLabel(), config })));
+  const locations: Location[] = legacyHomeConfigs(home).map(config => ({ group: homeLabel(), config }));
 
   // Global storage is in the editor's user folder, beside its mcp.json and other extensions' storage.
   const globalStorage = dirname(context.globalStorageUri.fsPath);
@@ -91,7 +95,11 @@ export async function findOldItems(container: Container, file?: string): Promise
     user('VS Code', dirname(globalStorage), 'mcp.json'),
     user('Cline', globalStorage, 'saoudrizwan.claude-dev', 'settings', 'cline_mcp_settings.json'),
   );
+  return locations;
+}
 
+async function findInLocations(locations: Location[], file?: string): Promise<OldItem[]> {
+  const old = oldServerAddress();
   const unique = new Map<string, Location>();
   for (const location of locations) {
     const path = resolve(location.config.file);
@@ -112,8 +120,22 @@ export async function findOldItems(container: Container, file?: string): Promise
       ),
     ),
   );
-  if (file != null) return inFiles.flat();
+  return inFiles.flat();
+}
 
+/** The old servers in configs outside any project, which every project's agents use. */
+export function findOldUserItems(container: Container): Promise<OldItem[]> {
+  // A home folder open as a project has its configs listed there.
+  const open = new Set(projectLocations().map(l => resolve(l.config.file)));
+  return findInLocations(userLocations(container).filter(l => !open.has(resolve(l.config.file))));
+}
+
+/** Everything 1.2.1's setup left in the open folders, the home folder and settings, or only in `file`. */
+export async function findOldItems(container: Container, file?: string): Promise<OldItem[]> {
+  const inFiles = await findInLocations([...projectLocations(), ...userLocations(container)], file);
+  if (file != null) return inFiles;
+
+  const old = oldServerAddress();
   const inSettings = serverSettings.flatMap(({ agent, section, path }) =>
     levelsOf(section).flatMap(setting =>
       findInServers(asObject(path.reduce<unknown>((value, key) => asObject(value)[key], setting.value)), old).map(
@@ -137,7 +159,7 @@ export async function findOldItems(container: Container, file?: string): Promise
       }),
     ),
   );
-  return [...inFiles.flat(), ...inSettings, ...settings];
+  return [...inFiles, ...inSettings, ...settings];
 }
 
 /** Whether anything still points at the old server, in the open folders, the home folder or settings. */

@@ -4,8 +4,13 @@
     "incremental": false,
     "module": "commonjs",
     "outDir": "out",
-    "rootDir": ".",
-    "types": ["node"]
+    "paths": {
+      "@env/*": ["./src/env/node/*"],
+      "@wc-ai/core": ["./packages/core/src/index.ts"],
+      "@wc-ai/cli/init": ["./packages/cli/src/init.ts"],
+      "@wc-ai/cli/legacy": ["./packages/cli/src/legacy.ts"]
+    },
+    "rootDir": "."
   },
   "include": ["tests/unit/**/*"]
 }

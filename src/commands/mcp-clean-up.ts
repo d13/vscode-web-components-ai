@@ -1,5 +1,5 @@
 import type { QuickPickItem } from 'vscode';
-import { env, QuickPickItemKind, Uri, window, workspace } from 'vscode';
+import { env, QuickPickItemKind, Uri, window } from 'vscode';
 import type { AgentId } from '@wc-ai/cli/init';
 import type { Container } from '../container';
 import type { OldItem } from '../mcp/legacy';
@@ -9,7 +9,7 @@ import { command } from '../system/decorators/command';
 import { Logger } from '../system/logger';
 import { LegacyEntryNode } from '../views/agentsView';
 import { CommandBase } from './base';
-import { copyMcpConfig } from './mcp-information';
+import { copyMcpConfig, projectRoot } from './mcp-information';
 import type { InstallCommandArgs } from './mcp-install';
 
 interface OldItemPick extends QuickPickItem {
@@ -26,7 +26,7 @@ export class McpCleanUpCommand extends CommandBase {
   }
 
   async execute(node?: LegacyEntryNode) {
-    const file = node instanceof LegacyEntryNode ? node.agent.configUri.fsPath : undefined;
+    const file = node instanceof LegacyEntryNode ? node.configUri.fsPath : undefined;
     const found = await findOldItems(this.container, file);
     const byHand = found.filter(i => i.manual != null);
     const removable = found.filter(i => i.manual == null);
@@ -104,8 +104,7 @@ async function offerNextSteps(removed: OldItem[], backup: string) {
   const others = [...new Set(byConfig.map(i => i.agent))];
   // An agent starts the servers in its user-level settings outside any project.
   const userLevel = byConfig.some(i => i.folder == null);
-  const open = (workspace.workspaceFolders ?? []).filter(f => f.uri.scheme === 'file');
-  const root = open.length === 1 ? open[0].uri.fsPath : '<project folder>';
+  const root = projectRoot();
 
   const setUp = { title: 'Set Up Agents…' };
   const copy = { title: 'Copy Config' };

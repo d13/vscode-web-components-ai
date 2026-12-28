@@ -22,7 +22,8 @@ export class OpenAgentConfigCommand extends CommandBase {
   }
 
   execute(node: AgentNode | LegacyEntryNode) {
-    const agent = node instanceof LegacyEntryNode ? node.agent : node;
-    if (agent instanceof AgentNode) void executeCoreCommand('vscode.open', agent.configUri);
+    if (node instanceof AgentNode || node instanceof LegacyEntryNode) {
+      void executeCoreCommand('vscode.open', node.configUri);
+    }
   }
 }

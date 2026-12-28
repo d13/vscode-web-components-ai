@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+### Added
+
+- Shows old 1.2.1 entries from configs outside the project, such as Cursor's and Windsurf's in the home folder, in the _Agents_ view.
+- Adds _Clean Up Old Setup…_ to the _Agents_ view's `···` menu.
+- Offers _Copy with --root_ after _Copy Config_, for agents' settings that apply to all projects.
+
+### Changed
+
+- Lists the extension's commands under _Web Component AI Tools_ in the command palette, matching the extension's name.
+
 ### Fixed
 
 - Lists a workspace package once when another package in the workspace depends on it, with the import that loads it.
