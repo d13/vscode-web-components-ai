@@ -1,5 +1,5 @@
 {
-  "name": "@wcai/cli",
+  "name": "@wc-ai/cli",
   "version": "0.0.0",
   "private": true,
   "description": "Gives agents and people the web components a project depends on, from the terminal and over MCP",
@@ -12,13 +12,13 @@
     "dist"
   ],
   "scripts": {
-    "build": "pnpm --filter @wcai/core build && tsc -p tsconfig.json",
+    "build": "pnpm --filter @wc-ai/core build && tsc -p tsconfig.json",
     "clean": "pnpx rimraf dist out tsconfig*.tsbuildinfo",
     "test": "pnpm run build && tsc -p tsconfig.test.json && node --test \"out/test/**/*.test.js\""
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.6.0",
-    "@wcai/core": "workspace:*",
+    "@wc-ai/core": "workspace:*",
     "zod": "^4.4.3"
   },
   "devDependencies": {

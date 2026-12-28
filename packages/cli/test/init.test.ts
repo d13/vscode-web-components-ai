@@ -40,7 +40,7 @@ describe('init', () => {
     });
     assert.equal(
       await read('.codex/config.toml'),
-      'model = "o4"\n\n[mcp_servers.wcai]\ncommand = "npx"\nargs = ["-y", "@wcai/cli", "mcp"]\n',
+      'model = "o4"\n\n[mcp_servers.wcai]\ncommand = "npx"\nargs = ["-y", "@wc-ai/cli", "mcp"]\n',
     );
   });
 

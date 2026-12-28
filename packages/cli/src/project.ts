@@ -1,7 +1,7 @@
 import { relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { Logger } from '@wcai/core';
-import { Project, withRegistry } from '@wcai/core';
+import type { Logger } from '@wc-ai/core';
+import { Project, withRegistry } from '@wc-ai/core';
 import { nodeHost } from './nodeHost.js';
 
 /** Warnings go to stderr: over MCP, stdout carries the protocol. */

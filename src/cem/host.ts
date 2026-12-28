@@ -1,10 +1,10 @@
 import { FileSystemError, FileType, RelativePattern, Uri, workspace } from 'vscode';
-import type { Host, Logger as CoreLogger } from '@wcai/core';
+import type { Host, Logger as CoreLogger } from '@wc-ai/core';
 import { Logger } from '../system/logger';
 
 const decoder = new TextDecoder();
 
-/** File access for `@wcai/core` through `workspace.fs`, so it works on any file system VS Code can open. */
+/** File access for `@wc-ai/core` through `workspace.fs`, so it works on any file system VS Code can open. */
 export const vscodeHost: Host = {
   async findFiles(folder, fileName) {
     const files = await workspace.findFiles(
