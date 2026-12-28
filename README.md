@@ -42,6 +42,8 @@ Install this extension by clicking `Install` on the banner above, or from the Ex
 
 > Be sure to have VS Code 1.99.0 or higher installed.
 
+> The extension runs only in trusted workspaces, because it reads your project's files and starts the MCP server. If VS Code opens a folder in Restricted Mode, trust it from the banner or with **Workspaces: Manage Workspace Trust** in the command palette.
+
 ### AI Assistant Integration
 
 See the **[Integrating with the MCP Server](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md)** guide on how to integrate with your preferred AI assistants including Copilot, Cursor, Windsurf, Claude Code, and many more.
