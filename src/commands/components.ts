@@ -16,7 +16,7 @@ export class CopyImportCommand extends CommandBase {
   async execute(node: ComponentNode) {
     if (!(node instanceof ComponentNode)) return;
 
-    const setup = await this.container.componentsView.project?.getSetup(node.tagName);
+    const setup = await this.container.componentsView.project?.getSetup(node.tagName, node.manifest);
     if (setup?.import == null) {
       void window.showWarningMessage(
         `There's no import to copy for <${node.tagName}>. ${setup?.warnings.join(' ') ?? ''}`.trim(),
