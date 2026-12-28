@@ -1,40 +1,23 @@
-.claude/**
-.devcontainer/**
-.github/**
-.vscode/**
-.vscode-clean/**
-.vscode-test/**
-.vscode-test-web/**
-docs/**
-node_modules/**
-out/**
-scripts/**
-src/**
-tests/**
-**/*.js.LICENSE.txt
-**/*.map
-**/*.pdn
-.eslintcache
-.DS_Store
-.browserslistrc
-.eslintignore
-.fantasticonrc.js
-.git-blame-ignore-revs
-.gitattributes
-.gitignore
-.mailmap
-.nvmrc
-.prettierignore
-.prettierrc
-.vscode-test.mjs
-AGENTS.md
-CODE_OF_CONDUCT.md
-CONTRIBUTING.md
-eslint.config.mjs
-pnpm-lock.yaml
-svgo.config.js
-tsconfig*.json
-tsconfig*.tsbuildinfo
-webpack.config*.mjs
-packages/**
+# Everything is left out of the VSIX except what is listed here.
+**
+
+# Manifest and Marketplace page
+!package.json
+!README.md
+!CHANGELOG.md
+!LICENSE
+!ThirdPartyNotices.txt
+
+# Bundles from `pnpm run bundle`. wcai.mjs carries the notices for what it bundles, which
+# ThirdPartyNotices.txt does not cover.
+!dist/*.js
+!dist/wcai.mjs
+!dist/wcai.mjs.LICENSE.txt
+
+# Marketplace icon, view container icon and the icon font
+!images/wcai-icon.png
+!images/wcai-icon.svg
+!images/wcai-icons.woff
+
+# The skill contributed through chatSkills
 !packages/plugin/skills/**
