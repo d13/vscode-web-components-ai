@@ -4,6 +4,8 @@ import { parseArgs } from 'node:util';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import type { ComponentDescription, ComponentSection } from '@wcai/core';
 import { componentSections } from '@wcai/core';
+import type { AgentId } from './init.js';
+import { agentIds, init } from './init.js';
 import { createServer } from './mcp.js';
 import { openProject, resolveRoot } from './project.js';
 
@@ -18,6 +20,8 @@ Commands:
   search <words...>    Find components matching a need, best matches first
   get <tag-name>       Show a component's API
   mcp                  Serve the same over MCP on stdio
+  init [agents...]     Set up agents to use the MCP server: ${agentIds.join(', ')}
+                       (default: the agents the project already uses, or claude)
 
 Options:
   --root <path>        Project folder (default: $CLAUDE_PROJECT_DIR, then the working directory)
@@ -107,6 +111,22 @@ async function main(argv: string[]): Promise<number> {
 
       print(component, () => formatComponent(component));
       return 0;
+    }
+
+    case 'init': {
+      const unknown = args.filter(a => !(agentIds as string[]).includes(a));
+      if (unknown.length) return fail(`Unknown agents: ${unknown.join(', ')}. Choose from ${agentIds.join(', ')}.`);
+
+      const changes = await init(root, args as AgentId[]);
+      print(changes, () =>
+        changes
+          .map(
+            c =>
+              `${c.outcome === 'skipped' ? '!' : c.outcome === 'added' || c.outcome === 'updated' ? '+' : '·'} ${c.file}  ${c.note}`,
+          )
+          .join('\n'),
+      );
+      return changes.some(c => c.outcome === 'skipped') ? 1 : 0;
     }
 
     case 'mcp':
