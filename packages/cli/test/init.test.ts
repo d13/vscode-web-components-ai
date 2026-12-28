@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { agentStatus, init, serverCommand } from '../src/init.js';
 
@@ -9,7 +9,7 @@ describe('init', () => {
   let root: string;
   afterEach(() => rm(root, { recursive: true, force: true }));
 
-  async function project(files: Record<string, string> = {}) {
+  async function project(files: Record<string, string | Buffer> = {}) {
     root = await mkdtemp(join(tmpdir(), 'wcai-init-'));
     for (const [path, text] of Object.entries(files)) {
       await mkdir(dirname(join(root, path)), { recursive: true });
@@ -69,6 +69,75 @@ describe('init', () => {
 
     assert.equal(outcomes(changes)['.cursor/mcp.json'], 'skipped');
     assert.equal(await read('.cursor/mcp.json'), jsonc);
+  });
+
+  it("sees a wcai server in a config with comments, so it doesn't ask for another", async () => {
+    const text = '{\n  // mine\n  "mcpServers": { "wcai": { "command": "x" }, },\n}\n';
+    await project({ '.cursor/mcp.json': text });
+    const changes = await init(root, ['cursor']);
+
+    assert.equal(outcomes(changes)['.cursor/mcp.json'], 'kept');
+    assert.equal(await read('.cursor/mcp.json'), text);
+
+    await writeFile(join(root, '.cursor/mcp.json'), '{\n  // "wcai": {}\n  "mcpServers": {}\n}\n');
+    assert.equal(outcomes(await init(root, ['cursor']))['.cursor/mcp.json'], 'skipped');
+    assert.equal((await agentStatus(root)).find(s => s.id === 'cursor')?.configured, false);
+  });
+
+  it('leaves a config whose servers are not an object alone', async () => {
+    for (const servers of ['[{ "name": "a" }]', '"text"']) {
+      const text = `{ "mcpServers": ${servers} }`;
+      await project({ '.mcp.json': text });
+      assert.equal(outcomes(await init(root, ['claude']))['.mcp.json'], 'skipped');
+      assert.equal(await read('.mcp.json'), text);
+      await rm(root, { recursive: true });
+    }
+  });
+
+  it("keeps a config's indentation", async () => {
+    const server = '{\n\t\t\t"command": "x"\n\t\t}';
+    await project({ '.mcp.json': `{\n\t"mcpServers": {\n\t\t"a": ${server}\n\t}\n}\n` });
+    await init(root, ['claude']);
+    assert.ok((await read('.mcp.json')).startsWith(`{\n\t"mcpServers": {\n\t\t"a": ${server},\n\t\t"wcai": {\n`));
+  });
+
+  it("leaves files that aren't UTF-8 alone, such as ones PowerShell writes", async () => {
+    const files = {
+      'AGENTS.md': Buffer.from('\ufeff# Rules\r\n', 'utf16le'),
+      'CLAUDE.md': Buffer.from('# Café\n', 'latin1'),
+      '.mcp.json': Buffer.from('{ "mcpServers": { "café": {} } }', 'latin1'),
+      '.cursor/mcp.json': Buffer.from('{ "mcpServers": { "café": {}, "mcp-wcai-http": {} } }', 'latin1'),
+      '.codex/config.toml': Buffer.from('model = "o4"\r\n', 'utf16le'),
+    };
+    await project(files);
+    const changes = await init(root, ['claude', 'cursor', 'codex']);
+
+    for (const [file, original] of Object.entries(files)) {
+      assert.equal(outcomes(changes)[file], 'skipped', file);
+      assert.deepEqual(await readFile(join(root, file)), original, file);
+    }
+    assert.equal((await agentStatus(root)).find(s => s.id === 'codex')?.configured, false);
+  });
+
+  it('names files in full, whether or not the project folder ends in a slash', async () => {
+    await project();
+    const changes = await init(`${root}${sep}`, ['cursor']);
+    assert.deepEqual(outcomes(changes), { '.cursor/mcp.json': 'added', 'AGENTS.md': 'added' });
+  });
+
+  it('keeps what follows a marker that lost its pair in AGENTS.md', async () => {
+    for (const marker of ['<!-- wcai:start -->', '<!-- wcai:end -->']) {
+      await project({ 'AGENTS.md': `${marker}\n\n# My rules\n\nKeep me.\n` });
+      await init(root, ['claude']);
+      const text = await read('AGENTS.md');
+      const again = await init(root, ['claude']);
+
+      assert.equal(outcomes(again)['AGENTS.md'], 'unchanged', marker);
+      assert.equal(await read('AGENTS.md'), text);
+      assert.match(text, /# My rules\n\nKeep me\./);
+      assert.equal(text.split('## Web components').length, 2);
+      await rm(root, { recursive: true });
+    }
   });
 
   it('keeps the rest of AGENTS.md and updates only its own block', async () => {

@@ -1,7 +1,16 @@
 import { access, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
+import { parseJsonc } from './jsonc.js';
 import type { ConfigFormat, LegacyConfig, OldAddress } from './legacy.js';
-import { findLegacyEntries, legacyProjectConfigs, removeEntries, tomlServerNames } from './legacy.js';
+import {
+  decodeText,
+  findLegacyEntries,
+  indentOf,
+  isObject,
+  legacyProjectConfigs,
+  removeEntries,
+  tomlServerNames,
+} from './legacy.js';
 
 /**
  * How agents start the server. Configs are committed, so this must work on any machine: no
@@ -45,7 +54,11 @@ export interface Change {
   note: string;
   /** The old 1.2.1 servers taken out of the file. */
   removed?: string[];
+  /** It was skipped because it isn't saved as UTF-8. */
+  notUtf8?: boolean;
 }
+
+class NotUtf8Error extends Error {}
 
 /**
  * Adds the wcai server to each agent's config and the instructions block to AGENTS.md, without
@@ -60,21 +73,35 @@ export async function init(root: string, requested?: readonly AgentId[]): Promis
   for (const id of targets) {
     const agent: AgentConfig = agents[id];
     const file = join(root, agent.file);
-    const removed = await removeLegacy(file, agent);
-    const change = agent.format === 'json' ? await addToJson(file, agent) : await addToToml(file, agent);
-    if (removed.length > 0) {
-      change.removed = removed;
-      change.note += `; removed ${removed.join(' and ')}, which pointed at the server 1.2.1 ran`;
-      if (change.outcome === 'kept') change.outcome = 'updated';
-    }
+    const change = await skipUnlessUtf8(file, async () => {
+      const removed = await removeLegacy(file, agent);
+      const change = agent.format === 'json' ? await addToJson(file, agent) : await addToToml(file, agent);
+      if (removed.length > 0) {
+        change.removed = removed;
+        change.note += `; removed ${removed.join(' and ')}, which pointed at the server 1.2.1 ran`;
+        if (change.outcome === 'kept') change.outcome = 'updated';
+      }
+      return change;
+    });
     changes.push(change);
   }
 
-  changes.push(await writeAgentsBlock(join(root, 'AGENTS.md')));
-  const claude = await linkFromClaudeMd(join(root, 'CLAUDE.md'), join(root, 'AGENTS.md'));
+  const agentsFile = join(root, 'AGENTS.md');
+  const claudeFile = join(root, 'CLAUDE.md');
+  changes.push(await skipUnlessUtf8(agentsFile, () => writeAgentsBlock(agentsFile)));
+  const claude = await skipUnlessUtf8(claudeFile, () => linkFromClaudeMd(claudeFile, agentsFile));
   if (claude) changes.push(claude);
 
-  return changes.map(c => ({ ...c, file: c.file.slice(root.length + 1) }));
+  return changes.map(c => ({ ...c, file: relative(root, c.file) }));
+}
+
+async function skipUnlessUtf8<T>(file: string, change: () => Promise<T>): Promise<T | Change> {
+  try {
+    return await change();
+  } catch (error) {
+    if (!(error instanceof NotUtf8Error)) throw error;
+    return { file, outcome: 'skipped', note: "isn't saved as UTF-8, left alone", notUtf8: true };
+  }
 }
 
 /** Every project file that can hold servers 1.2.1's guide had people add. */
@@ -116,7 +143,13 @@ export async function agentStatus(root: string, old: OldAddress = { ports: [] })
         legacy: [],
         unparsed: false,
       };
-      const text = await readText(join(root, agent.file));
+      let text: string | undefined;
+      try {
+        text = await readText(join(root, agent.file));
+      } catch (error) {
+        if (!(error instanceof NotUtf8Error)) throw error;
+        status.unparsed = true;
+      }
       if (text == null) return status;
 
       status.legacy = findLegacyEntries(text, agent.format, old).map(e => e.name);
@@ -127,13 +160,9 @@ export async function agentStatus(root: string, old: OldAddress = { ports: [] })
         return status;
       }
 
-      try {
-        const servers = (JSON.parse(text) as { mcpServers?: Record<string, unknown> } | null)?.mcpServers ?? {};
-        status.configured = servers[serverName] != null;
-      } catch {
-        status.unparsed = true;
-        status.configured = text.includes(`"${serverName}"`);
-      }
+      const { config, plain } = parseConfig(text);
+      status.unparsed = !plain;
+      status.configured = config !== undefined ? hasServer(config) : text.includes(`"${serverName}"`);
       return status;
     }),
   );
@@ -169,25 +198,40 @@ async function removeLegacy(file: string, agent: AgentConfig): Promise<string[]>
 
 async function addToJson(file: string, agent: AgentConfig): Promise<Change> {
   const text = await readText(file);
-  let config: Record<string, unknown> = {};
-  if (text != null) {
-    try {
-      const parsed: unknown = JSON.parse(text);
-      if (parsed == null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object');
-      config = parsed as Record<string, unknown>;
-    } catch {
-      return { file, outcome: 'skipped', note: `${agent.name}: not plain JSON, left alone; add ${serverName} by hand` };
-    }
+  const { config, plain } = text != null ? parseConfig(text) : { config: {}, plain: true };
+  if (hasServer(config)) {
+    return { file, outcome: 'kept', note: `${agent.name}: already has a ${serverName} server, left as it is` };
+  }
+  if (!plain || !isObject(config)) {
+    return { file, outcome: 'skipped', note: `${agent.name}: not plain JSON, left alone; add ${serverName} by hand` };
   }
 
-  const servers = (config.mcpServers ?? {}) as Record<string, unknown>;
-  if (servers[serverName] != null) {
-    return { file, outcome: 'kept', note: `${agent.name}: already has a ${serverName} server, left as it is` };
+  const servers = config.mcpServers ?? {};
+  if (!isObject(servers)) {
+    const note = `${agent.name}: its mcpServers isn't an object, left alone; add ${serverName} by hand`;
+    return { file, outcome: 'skipped', note };
   }
 
   config.mcpServers = { ...servers, [serverName]: { ...serverCommand, args: [...serverCommand.args] } };
-  await write(file, `${JSON.stringify(config, null, 2)}\n`, text);
+  await write(file, `${JSON.stringify(config, null, indentOf(text ?? '') ?? 2)}\n`, text);
   return { file, outcome: 'added', note: `${agent.name}: added the ${serverName} server` };
+}
+
+/** The config, which is undefined when it can't be read, and whether it's plain JSON that can be written back. */
+function parseConfig(text: string): { config: unknown; plain: boolean } {
+  try {
+    return { config: JSON.parse(text), plain: true };
+  } catch {
+    try {
+      return { config: parseJsonc(text), plain: false };
+    } catch {
+      return { config: undefined, plain: false };
+    }
+  }
+}
+
+function hasServer(config: unknown): boolean {
+  return isObject(config) && isObject(config.mcpServers) && config.mcpServers[serverName] != null;
 }
 
 async function addToToml(file: string, agent: AgentConfig): Promise<Change> {
@@ -214,9 +258,10 @@ async function writeAgentsBlock(file: string): Promise<Change> {
     return { file, outcome: 'added', note: 'created with instructions for using the wcai tools' };
   }
 
-  const start = text.indexOf(blockStart);
-  const end = text.indexOf(blockEnd);
-  if (start !== -1 && end > start) {
+  // A marker can lose its pair, so take the closest two: anything else between them is the user's.
+  const end = text.indexOf(blockEnd, Math.max(text.indexOf(blockStart), 0));
+  const start = end !== -1 ? text.lastIndexOf(blockStart, end) : -1;
+  if (start !== -1) {
     const current = text.slice(start, end + blockEnd.length);
     if (current.replaceAll('\r\n', '\n') === agentsBlock)
       return { file, outcome: 'unchanged', note: 'wcai instructions are up to date' };
@@ -246,12 +291,17 @@ async function linkFromClaudeMd(file: string, agentsFile: string): Promise<Chang
 }
 
 async function readText(file: string): Promise<string | undefined> {
+  let data: Buffer;
   try {
-    return await readFile(file, 'utf8');
+    data = await readFile(file);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw error;
   }
+
+  const text = decodeText(data);
+  if (text == null) throw new NotUtf8Error(file);
+  return text;
 }
 
 /** Writes the file, with CRLF line endings when `original`, what it held before, uses them. */

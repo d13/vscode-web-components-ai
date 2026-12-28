@@ -4,6 +4,12 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- `wcai init` no longer deletes text from an `AGENTS.md` where one of the `wcai` block's markers is missing.
+- `wcai init` leaves files that aren't saved as UTF-8 alone, such as ones Windows PowerShell writes, instead of corrupting them.
+- `wcai init` recognises a `wcai` server in a config with comments, leaves a config whose `mcpServers` isn't an object alone, and keeps a config's indentation.
+
 ## [0.2.1] - 2026-12-28
 
 ### Fixed
