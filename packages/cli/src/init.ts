@@ -1,15 +1,17 @@
 import { access, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
-import { parseJsonc } from './jsonc.js';
+import { isLossless, parseJsonc } from './jsonc.js';
 import type { ConfigFormat, LegacyConfig, OldAddress } from './legacy.js';
 import {
   decodeText,
   findLegacyEntries,
+  guessText,
   indentOf,
   isObject,
   legacyProjectConfigs,
   removeEntries,
   tomlServerNames,
+  usesCrlf,
 } from './legacy.js';
 
 /**
@@ -59,13 +61,19 @@ export interface Change {
   removed?: string[];
   /** It was skipped because it isn't saved as UTF-8. */
   notUtf8?: boolean;
+  /** Why it couldn't be read or written, when that's why it was skipped. */
+  failed?: string;
   /** The wcai server was added to an agent's config. */
   addedServer?: true;
   /** For a config left alone, what to add to it by hand. */
   entry?: string;
 }
 
-class NotUtf8Error extends Error {}
+class NotUtf8Error extends Error {
+  constructor(readonly data: Buffer) {
+    super("The file isn't saved as UTF-8");
+  }
+}
 
 /**
  * Adds the wcai server to each agent's config and the instructions block to AGENTS.md, without
@@ -80,7 +88,7 @@ export async function init(root: string, requested?: readonly AgentId[]): Promis
   for (const id of targets) {
     const agent: AgentConfig = agents[id];
     const file = join(root, agent.file);
-    const change = await skipUnlessUtf8(file, async () => {
+    const change = await skipOnError(file, async () => {
       const removed = await removeLegacy(file, agent);
       const change = agent.format === 'json' ? await addToJson(file, agent) : await addToToml(file, agent);
       if (removed.length > 0) {
@@ -95,19 +103,23 @@ export async function init(root: string, requested?: readonly AgentId[]): Promis
 
   const agentsFile = join(root, 'AGENTS.md');
   const claudeFile = join(root, 'CLAUDE.md');
-  changes.push(await skipUnlessUtf8(agentsFile, () => writeAgentsBlock(agentsFile)));
-  const claude = await skipUnlessUtf8(claudeFile, () => linkFromClaudeMd(claudeFile, agentsFile));
+  changes.push(await skipOnError(agentsFile, () => writeAgentsBlock(agentsFile)));
+  const claude = await skipOnError(claudeFile, () => linkFromClaudeMd(claudeFile, agentsFile));
   if (claude) changes.push(claude);
 
   return changes.map(c => ({ ...c, file: relative(root, c.file) }));
 }
 
-async function skipUnlessUtf8<T>(file: string, change: () => Promise<T>): Promise<T | Change> {
+async function skipOnError<T>(file: string, change: () => Promise<T>): Promise<T | Change> {
   try {
     return await change();
   } catch (error) {
-    if (!(error instanceof NotUtf8Error)) throw error;
-    return { file, outcome: 'skipped', note: "isn't saved as UTF-8, left alone", notUtf8: true };
+    if (error instanceof NotUtf8Error) {
+      return { file, outcome: 'skipped', note: "isn't saved as UTF-8, left alone", notUtf8: true };
+    }
+    // Other files may already be written, so say what happened to each instead of stopping.
+    if (!(error instanceof Error) || !('code' in error)) throw error;
+    return { file, outcome: 'skipped', note: `couldn't be changed: ${error.message}`, failed: error.message };
   }
 }
 
@@ -151,24 +163,26 @@ export async function agentStatus(root: string, old: OldAddress = { ports: [] })
         unparsed: false,
       };
       let text: string | undefined;
+      let isUtf8 = true;
       try {
         text = await readText(join(root, agent.file));
       } catch (error) {
         if (!(error instanceof NotUtf8Error)) throw error;
-        status.unparsed = true;
+        text = guessText(error.data);
+        isUtf8 = false;
       }
       if (text == null) return status;
 
       status.legacy = findLegacyEntries(text, agent.format, old).map(e => e.name);
       if (agent.format === 'toml') {
         const names = tomlServerNames(text);
-        status.unparsed = names == null;
+        status.unparsed = names == null || !isUtf8;
         status.configured = names?.includes(serverName) ?? text.includes(serverName);
         return status;
       }
 
       const { config, plain } = parseConfig(text);
-      status.unparsed = !plain;
+      status.unparsed = !plain || !isUtf8;
       status.configured = config !== undefined ? hasServer(config) : text.includes(`"${serverName}"`);
       return status;
     }),
@@ -214,6 +228,10 @@ async function addToJson(file: string, agent: AgentConfig): Promise<Change> {
     const hasMark = text?.startsWith('\uFEFF') && parseConfig(text.slice(1)).plain;
     const reason = hasMark ? 'starts with a byte order mark' : 'has comments or trailing commas';
     return skipJson(file, agent, `${reason}, which editing would lose`, config);
+  }
+
+  if (text != null && !isLossless(text)) {
+    return skipJson(file, agent, 'has repeated keys or numbers that editing would change', config);
   }
 
   const servers = config.mcpServers ?? {};
@@ -285,21 +303,46 @@ async function writeAgentsBlock(file: string): Promise<Change> {
     return { file, outcome: 'added', note: 'created with instructions for using the wcai tools' };
   }
 
-  // A marker can lose its pair, so take the closest two: anything else between them is the user's.
-  const end = text.indexOf(blockEnd, Math.max(text.indexOf(blockStart), 0));
-  const start = end !== -1 ? text.lastIndexOf(blockStart, end) : -1;
-  if (start !== -1) {
-    const current = text.slice(start, end + blockEnd.length);
+  const block = findBlock(text);
+  if (block != null) {
+    const { start, end } = block;
+    const current = text.slice(start, end);
     if (current.replaceAll('\r\n', '\n') === agentsBlock)
       return { file, outcome: 'unchanged', note: 'wcai instructions are up to date' };
 
-    await write(file, text.slice(0, start) + agentsBlock + text.slice(end + blockEnd.length), text);
+    await write(file, text.slice(0, start) + agentsBlock + text.slice(end), text);
     return { file, outcome: 'updated', note: 'updated the wcai instructions' };
   }
 
   const separator = text.endsWith('\n') ? '\n' : '\n\n';
   await write(file, `${text}${separator}${agentsBlock}\n`, text);
   return { file, outcome: 'added', note: 'added instructions for using the wcai tools' };
+}
+
+/**
+ * Where the block is: between markers alone on their lines, outside code fences. A marker can lose its
+ * pair, so it takes the closest two: anything else between them is the user's.
+ */
+function findBlock(text: string, fences = true): { start: number; end: number } | undefined {
+  let fence: string | undefined;
+  let start: number | undefined;
+  let offset = 0;
+  for (const line of text.split('\n')) {
+    const content = line.trim();
+    const mark = fences ? /^(`{3,}(?!.*`)|~{3,})/.exec(content)?.[1] : undefined;
+    if (fence != null) {
+      if (mark === content && mark.startsWith(fence)) fence = undefined;
+    } else if (mark != null) {
+      fence = mark;
+    } else if (content === blockStart) {
+      start = offset + line.indexOf(blockStart);
+    } else if (content === blockEnd && start != null) {
+      return { start, end: offset + line.indexOf(blockEnd) + blockEnd.length };
+    }
+    offset += line.length + 1;
+  }
+  // A fence that's never closed would hide the block, and add another each time.
+  return fence != null ? findBlock(text, false) : undefined;
 }
 
 /** Claude Code reads AGENTS.md only when there is no CLAUDE.md, so point CLAUDE.md at it. */
@@ -327,14 +370,14 @@ async function readText(file: string): Promise<string | undefined> {
   }
 
   const text = decodeText(data);
-  if (text == null) throw new NotUtf8Error(file);
+  if (text == null) throw new NotUtf8Error(data);
   return text;
 }
 
-/** Writes the file, with CRLF line endings when `original`, what it held before, uses them. */
+/** Writes the file, with CRLF line endings when `original`, what it held before, uses only those. */
 async function write(file: string, text: string, original?: string): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, original?.includes('\r\n') ? text.replace(/\r?\n/g, '\r\n') : text);
+  await writeFile(file, original != null && usesCrlf(original) ? text.replace(/\r?\n/g, '\r\n') : text);
 }
 
 async function exists(path: string): Promise<boolean> {
