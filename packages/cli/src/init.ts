@@ -210,7 +210,11 @@ async function addToJson(file: string, agent: AgentConfig): Promise<Change> {
     return { file, outcome: 'kept', note: `${agent.name}: already has a ${serverName} server, left as it is` };
   }
   if (!isObject(config)) return skipJson(file, agent, "isn't valid JSON for a config", config);
-  if (!plain) return skipJson(file, agent, 'has comments or trailing commas, which editing would lose', config);
+  if (!plain) {
+    const hasMark = text?.startsWith('\uFEFF') && parseConfig(text.slice(1)).plain;
+    const reason = hasMark ? 'starts with a byte order mark' : 'has comments or trailing commas';
+    return skipJson(file, agent, `${reason}, which editing would lose`, config);
+  }
 
   const servers = config.mcpServers ?? {};
   if (!isObject(servers)) return skipJson(file, agent, `has "mcpServers" that isn't an object`, config);
