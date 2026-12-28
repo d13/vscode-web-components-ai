@@ -66,6 +66,59 @@ export async function init(root: string, requested?: readonly AgentId[]): Promis
   return changes.map(c => ({ ...c, file: c.file.slice(root.length + 1) }));
 }
 
+/** The names 1.2.1's Copy Config gave its HTTP and SSE servers, which no longer exist. */
+export const legacyServerNames = ['mcp-wcai-http', 'mcp-wcai-sse'] as const;
+
+export interface AgentStatus {
+  id: AgentId;
+  name: string;
+  /** The config file, relative to the project folder. */
+  file: string;
+  /** The config has a wcai server. */
+  configured: boolean;
+  /** Old 1.2.1 servers still in the config. */
+  legacy: string[];
+  /** The config exists but isn't plain JSON, so it was searched as text. */
+  unparsed: boolean;
+}
+
+/** Whether each agent's project config has the wcai server, and any old 1.2.1 servers left in it. */
+export async function agentStatus(root: string): Promise<AgentStatus[]> {
+  return Promise.all(
+    agentIds.map(async id => {
+      const agent: AgentConfig = agents[id];
+      const status: AgentStatus = {
+        id,
+        name: agent.name,
+        file: agent.file,
+        configured: false,
+        legacy: [],
+        unparsed: false,
+      };
+      const text = await readText(join(root, agent.file));
+      if (text == null) return status;
+
+      if (agent.format === 'toml') {
+        const has = (name: string) => new RegExp(`^\\s*\\[mcp_servers\\.${name}\\]`, 'm').test(text);
+        status.configured = has(serverName);
+        status.legacy = legacyServerNames.filter(has);
+        return status;
+      }
+
+      try {
+        const servers = (JSON.parse(text) as { mcpServers?: Record<string, unknown> } | null)?.mcpServers ?? {};
+        status.configured = servers[serverName] != null;
+        status.legacy = legacyServerNames.filter(name => servers[name] != null);
+      } catch {
+        status.unparsed = true;
+        status.configured = text.includes(`"${serverName}"`);
+        status.legacy = legacyServerNames.filter(name => text.includes(`"${name}"`));
+      }
+      return status;
+    }),
+  );
+}
+
 /** The agents the project already shows signs of using, or Claude Code when there are none. */
 export async function detectAgents(root: string): Promise<AgentId[]> {
   const found: AgentId[] = [];

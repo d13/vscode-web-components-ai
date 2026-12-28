@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { init, serverCommand } from '../src/init.js';
+import { agentStatus, init, serverCommand } from '../src/init.js';
 
 describe('init', () => {
   let root: string;
@@ -91,6 +91,26 @@ describe('init', () => {
 
     assert.equal(await read('CLAUDE.md'), '# Project\n\n@AGENTS.md\n');
     assert.deepEqual(outcomes(second), { '.mcp.json': 'kept', 'AGENTS.md': 'unchanged', 'CLAUDE.md': 'unchanged' });
+  });
+
+  it("reports each agent's setup and old 1.2.1 servers", async () => {
+    await project({
+      '.mcp.json': JSON.stringify({ mcpServers: { wcai: serverCommand } }),
+      '.cursor/mcp.json': JSON.stringify({ mcpServers: { 'mcp-wcai-http': { url: 'http://127.0.0.1:51234/mcp' } } }),
+      '.codex/config.toml': '[mcp_servers.wcai]\ncommand = "npx"\n\n[mcp_servers.mcp-wcai-sse]\nurl = "x"\n',
+      '.kiro/settings/mcp.json': '{ // a comment\n "mcpServers": { "wcai": {} } }',
+    });
+    const status = Object.fromEntries(
+      (await agentStatus(root)).map(s => [s.id, { configured: s.configured, legacy: s.legacy, unparsed: s.unparsed }]),
+    );
+
+    assert.deepEqual(status, {
+      claude: { configured: true, legacy: [], unparsed: false },
+      cursor: { configured: false, legacy: ['mcp-wcai-http'], unparsed: false },
+      codex: { configured: true, legacy: ['mcp-wcai-sse'], unparsed: false },
+      gemini: { configured: false, legacy: [], unparsed: false },
+      kiro: { configured: true, legacy: [], unparsed: true },
+    });
   });
 });
 
