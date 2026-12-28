@@ -44,13 +44,14 @@ export async function openProject(root: string, exclude: readonly string[] = [])
   };
 }
 
-/** Why a component might be missing when the project's dependencies aren't installed. */
-export function uninstalledHint(project: Project): string | undefined {
-  if (project.discovery.uninstalledFolders.length === 0) return undefined;
+/** `advice`, and why a component might be missing when the project has no `node_modules`. */
+export function withMissingNote(advice: string, project: Project): string {
+  if (project.discovery.uninstalledFolders.length === 0) return advice;
 
+  const note = `${advice} This project has no \`node_modules\` folder, so some libraries may be missing.`;
   return registry.enabled
-    ? "The project's dependencies aren't installed, and not all of them can be looked up on jsDelivr. Install them and try again."
-    : "The project's dependencies aren't installed, and offline mode (--offline, WCAI_OFFLINE=1 or the wcai.mcp.offline setting) stops them being looked up on jsDelivr. Install them and try again.";
+    ? note
+    : `${note} Offline mode (--offline, WCAI_OFFLINE=1 or the wcai.mcp.offline setting) stops them being looked up on jsDelivr.`;
 }
 
 /** `wcai.manifests.exclude` from the project's `.vscode/settings.json`, where excludes made in VS Code are shared. */

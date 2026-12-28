@@ -12,10 +12,10 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 
 ### Changed
 
-- A component that matches every word of a search ranks above one that matches only some.
-- When a component isn't found and the project's dependencies aren't installed, the tools and commands say so, and say when offline mode is why.
-- `get_setup` warns when a library must be installed before its import works, and `get_usage` says when that's why there are no examples.
-- When `wcai init` leaves a config alone, it prints the entry to add, and says whether the config has comments or isn't valid.
+- A component that matches every word of a search, with at least one in its tag name, ranks first.
+- When a component isn't found and the project has no `node_modules` folder, the tools and commands say that libraries may be missing, and say when offline mode stops them being looked up.
+- `get_setup` and `get_usage` say when a library wasn't found in `node_modules`, so its import may not work yet and its examples are missing.
+- When `wcai init` leaves a config alone, it prints the entry to add, and says whether the config has comments, starts with a byte order mark or isn't valid.
 
 ### Fixed
 

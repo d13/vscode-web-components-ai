@@ -14,6 +14,7 @@ const cdn = 'https://cdn.jsdelivr.net/npm/ui@1.0.0/';
 const published = {
   [`${cdn}package.json`]: { name: 'ui', version: '1.0.0', customElements: 'custom-elements.json' },
   [`${cdn}ui-card.js`]: {},
+  [`${cdn}llms.txt`]: {},
   [`${cdn}custom-elements.json`]: {
     schemaVersion: '1.0.0',
     modules: [
@@ -66,31 +67,36 @@ describe("dependencies that aren't installed", () => {
     for (const name of ['get_component', 'get_setup', 'get_usage']) {
       const result = await call(name, { tagName: 'ui-card' }, '--offline');
       assert.equal(result.isError, true, name);
-      assert.match(JSON.stringify(result.content), /aren't installed.*offline mode/, name);
+      assert.match(
+        JSON.stringify(result.content),
+        /find_components to search.*no `node_modules` folder.*offline mode/i,
+        name,
+      );
     }
-    assert.match(run('get', 'ui-card', '--offline').stderr, /aren't installed.*offline mode/);
+    assert.match(run('get', 'ui-card', '--offline').stderr, /wcai search.*no `node_modules` folder.*offline mode/i);
 
     const online = JSON.stringify((await call('get_component', { tagName: 'ui-other' })).content);
-    assert.match(online, /aren't installed/);
-    assert.doesNotMatch(online, /offline mode/);
+    assert.match(online, /find_components to search.*no `node_modules` folder/);
+    assert.doesNotMatch(online, /offline mode/i);
   });
 
   it('are given as the reason a search finds nothing', async () => {
     const found = (await call('find_components', { query: 'card' }, '--offline')).structuredContent;
-    assert.match((found as { hint: string }).hint, /aren't installed.*offline mode/);
-    assert.match(run('search', 'card', '--offline').stdout, /aren't installed.*offline mode/);
+    assert.match((found as { hint: string }).hint, /other words.*no `node_modules` folder.*offline mode/i);
+    assert.match(run('search', 'card', '--offline').stdout, /other words.*no `node_modules` folder.*offline mode/i);
   });
 
   it('are said to need installing before their import works', async () => {
     const setup = (await call('get_setup', { tagName: 'ui-card' })).structuredContent as Record<string, unknown>;
     assert.equal(setup.import, "import 'ui/ui-card.js';");
-    assert.match(String(setup.warnings), /ui isn't installed.*install/i);
+    assert.match(String(setup.warnings), /ui wasn't found in this project's `node_modules`/);
   });
 
   it('are given as the reason for having no examples', async () => {
     const usage = (await call('get_usage', { tagName: 'ui-card' })).structuredContent as Record<string, unknown>;
     assert.deepEqual(usage.examples, []);
-    assert.match(String(usage.note), /ui isn't installed/);
-    assert.match(run('usage', 'ui-card').stdout, /ui isn't installed/);
+    assert.deepEqual(usage.guides, [`${cdn}llms.txt`]);
+    assert.match(String(usage.note), /examples and some of its guides are missing/);
+    assert.match(run('usage', 'ui-card').stdout, /examples and some of its guides are missing/);
   });
 });
