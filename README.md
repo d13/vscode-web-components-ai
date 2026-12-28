@@ -40,7 +40,7 @@ Supercharge your AI coding assistants with web component information from your w
 
 Install this extension by clicking `Install` on the banner above, or from the Extensions side bar in VS Code by searching for `d13.vscode-web-components-ai`.
 
-> Be sure to have VS Code 1.99.0 or higher installed.
+> Be sure to have VS Code 1.101.0 or higher installed.
 
 > The extension runs only in trusted workspaces, because it reads your project's files and starts the MCP server. If VS Code opens a folder in Restricted Mode, trust it from the banner or with **Workspaces: Manage Workspace Trust** in the command palette.
 
