@@ -7,11 +7,11 @@ This is the single source of truth for agent guidance in this repo. There is no 
 
 ## Project Overview
 
-This is a VS Code extension that provides web component information to AI assistants via Model Context Protocol (MCP). The extension discovers Custom Elements Manifests in workspaces and their dependencies and exposes them over MCP. VS Code 1.101+ gets a stdio server per local workspace folder through the `mcpServerDefinitionProviders` contribution: the bundled `wcai` CLI (`dist/wcai.mjs`) run on the editor's own Node.js. The in-process Streamable HTTP and SSE server still runs for editors that copy its config (Cursor, Kiro and others).
+This is a VS Code extension that provides web component information to AI assistants via Model Context Protocol (MCP). The extension discovers Custom Elements Manifests in workspaces and their dependencies and exposes them over MCP. VS Code 1.101+ gets a stdio server per local workspace folder through the `mcpServerDefinitionProviders` contribution: the bundled `wcai` CLI (`dist/wcai.mjs`) run on the editor's own Node.js. Other agents run the published `@wc-ai/cli` over stdio; _Set Up Agents…_ writes their project configs.
 
-The extension is moving onto `packages/core` (`@wc-ai/core`, private), a pnpm workspace package that finds and reads manifests in Node and in the browser. It reaches files only through the `Host` interface in `packages/core/src/host.ts` and must not import Node or VS Code modules. With `registry: true` and a host wrapped by `withRegistry`, dependencies that aren't installed are read from cdn.jsdelivr.net at their `package-lock.json` version or declared range; the CLI turns this on (`--offline` or `WCAI_OFFLINE=1` turns it off) and keeps one wrapped host per process, and tests stub `fetch`. The extension uses it through `src/cem/host.ts`, and webpack compiles it from source (`@wc-ai/core` is aliased to `packages/core/src/index.ts`).
+The extension is built on `packages/core` (`@wc-ai/core`, private), a pnpm workspace package that finds and reads manifests in Node and in the browser. It reaches files only through the `Host` interface in `packages/core/src/host.ts` and must not import Node or VS Code modules. With `registry: true` and a host wrapped by `withRegistry`, dependencies that aren't installed are read from cdn.jsdelivr.net at their `package-lock.json` version or declared range; the CLI turns this on (`--offline` or `WCAI_OFFLINE=1` turns it off) and keeps one wrapped host per process, and tests stub `fetch`. The extension uses it through `src/cem/host.ts`, and webpack compiles it from source (`@wc-ai/core` is aliased to `packages/core/src/index.ts`).
 
-`packages/cli` (`@wc-ai/cli`, private) is the `wcai` command: `list`, `search` and `get` print what the core finds, and `wcai mcp` serves the same as MCP tools over stdio (`list_libraries`, `find_components`, `get_component`, `get_setup`, `get_usage`, `find_usages`; `setup` and `usage` are their CLI commands) on `@modelcontextprotocol/server` 2.x, answering both 2026-07-28 and 2025-era clients. `wcai init` adds the server to each agent's project config and a marked block to AGENTS.md, merging and never overwriting; the agent table and launch command live in `packages/cli/src/init.ts`.
+`packages/cli` (`@wc-ai/cli`, published on npm) is the `wcai` command: `list`, `search` and `get` print what the core finds, and `wcai mcp` serves the same as MCP tools over stdio (`list_libraries`, `find_components`, `get_component`, `get_setup`, `get_usage`, `find_usages`; `setup` and `usage` are their CLI commands) on `@modelcontextprotocol/server` 2.x, answering both 2026-07-28 and 2025-era clients. `wcai init` adds the server to each agent's project config and a marked block to AGENTS.md, merging and never overwriting; the agent table and launch command live in `packages/cli/src/init.ts`.
 
 `packages/plugin` is the agent plugin, with two manifests side by side: Agent Plugins 1.0.0 (`plugin.json`, `mcp.json`) and Claude Code (`.claude-plugin/plugin.json`, `.mcp.json`). Its `skills/web-components` skill is also contributed to VS Code through `chatSkills`, so that folder is the one part of `packages/` the VSIX includes. Its MCP files must launch the server exactly as `serverCommand` in `init.ts` does; a test checks this. Validate Claude Code's side with `claude plugin validate packages/plugin`. Build it with `pnpm --filter @wc-ai/cli build`; its tests drive the built server through the SDK client.
 
@@ -221,22 +221,11 @@ pnpm --filter @wc-ai/cli publish             # restricted
 
 - **`src/extension.ts`** — Activation entry point. Initializes logging, configuration, and the container, and registers commands and views.
 - **`src/container.ts`** — Service-locator container managing all services and providers.
-- **`src/mcp/definition-provider.ts`** — Implements VS Code 1.101+'s `McpServerDefinitionProvider`. This is how VS Code discovers and launches the MCP server; changes to how the server is surfaced to VS Code go here.
-- **`src/mcp/provider.ts`** — Registers MCP tools on the server. Current tools:
-  - `search-web-components`
-  - `get-web-component-details-by-tag-name`
-  - `get-web-component-details-by-class-name`
-  - `list-all-web-components`
-- **`src/mcp/utils/server.ts`** — MCP server factory (`createMcpServer`).
-- **`src/mcp/utils/transport.ts`** — HTTP server hosting two transports:
-  - Streamable HTTP at `POST /mcp` (with per-session `mcp-session-id` reuse).
-  - Legacy SSE at `GET /sse` (connection) and `POST /sse/messages` (message).
-
-  Includes DNS-rebinding protection (see "Preserved Invariants").
-
-- **`src/cem/locator.ts`, `src/cem/reader.ts`** — Discover and parse `custom-elements.json` from workspaces and installed dependencies, with caching and include/exclude filtering.
-- **`src/commands/`** — VS Code command implementations (MCP controls, manifest actions, tree refresh, install helper).
-- **`src/views/`, `src/views/nodes/`** — Tree view for discovered manifests and the MCP server node.
+- **`src/mcp/definition-provider.ts`** — Implements VS Code 1.101+'s `McpServerDefinitionProvider`, returning a stdio server per local workspace folder that runs the bundled CLI (`dist/wcai.mjs`) on the editor's Node.js. Changes to how the server is surfaced to VS Code go here.
+- **`packages/cli/src/mcp.ts`** — The MCP server and its tools: `list_libraries`, `find_components`, `get_component`, `get_setup`, `get_usage`, `find_usages`. Tool changes go here, built on the project model in `packages/core`.
+- **`src/cem/locator.ts`, `src/cem/reader.ts`, `src/cem/host.ts`** — The Manifests view's discovery and reading, through `@wc-ai/core` with a `workspace.fs` host, plus watchers that rerun discovery after installs and manifest changes.
+- **`src/commands/`** — VS Code command implementations: manifest actions, tree refresh, _MCP Server Information_ and _Set Up Agents…_ (`mcp-install.ts`, which runs the CLI's `init` from `packages/cli/src/init.ts`).
+- **`src/views/`, `src/views/nodes/`** — Tree view for discovered manifests and uninstalled dependencies.
 - **`src/quickpicks/`** — Quick pick / input implementations (e.g., manifest picker).
 - **`src/system/`** — Logging, configuration, decorators, Disposable/EventEmitter utilities, helpers.
 - **`src/env/node/`** — Node-only platform implementations (`crypto`, `hrtime`, `platform`) imported via the `@env/` path alias. Prepares for a future browser/webworker target; today only `node` exists.
@@ -245,9 +234,9 @@ pnpm --filter @wc-ai/cli publish             # restricted
 
 1. Extension activates (triggered by a workspace containing `custom-elements.json` or `package.json`).
 2. CEM files are discovered, parsed, and cached.
-3. VS Code's MCP definition provider surfaces the server to consumers (Copilot Chat, etc.).
-4. On connection, the HTTP transport spins up a session-bound `McpServer` and registers the tools listed above.
-5. The tree view shows discovered manifests with include/exclude controls; `wcai.manifests.exclude` persists excludes.
+3. VS Code's MCP definition provider surfaces a stdio server per folder to consumers (Copilot Chat, etc.); VS Code starts it when a chat needs it.
+4. The server, the bundled `wcai` CLI, discovers the folder's manifests itself and reads them fresh on each tool call.
+5. The tree view shows discovered manifests with include/exclude controls; `wcai.manifests.exclude` persists excludes. Excludes apply to the view only, not to the MCP server.
 
 ### Configuration
 
@@ -255,8 +244,6 @@ User-facing settings under the `wcai.*` namespace (declared in `package.json` `c
 
 - `wcai.outputLevel` — Logging verbosity (`off`, `error`, `warn`, `info`, `debug`).
 - `wcai.manifests.exclude` — Array of manifest URIs to exclude.
-- `wcai.mcp.host` / `wcai.mcp.port` — MCP server network configuration.
-- `wcai.mcp.storeHostAndPortOnStart` — Whether to persist the assigned host/port after startup.
 
 ### Build System
 
@@ -288,7 +275,7 @@ ESLint enforces `import/order` with groups — built-in → external → interna
 - **Methods / variables**: camelCase.
 - **Module-level constants**: camelCase (not SCREAMING_SNAKE_CASE).
 - **Private members**: leading underscore permitted.
-- **Files**: `camelCase.ts`; `kebab-case.ts` is acceptable where it matches existing siblings (e.g. `mcp-controls.ts`); `camelCase.utils.ts` for closely-related utility pairs.
+- **Files**: `camelCase.ts`; `kebab-case.ts` is acceptable where it matches existing siblings (e.g. `mcp-install.ts`); `camelCase.utils.ts` for closely-related utility pairs.
 - **Folders**:
   - Models under a `models/` sub-folder.
   - Utilities under a `utils/` sub-folder.
@@ -316,24 +303,24 @@ Method and class decorators live in `src/system/decorators/`. TypeScript's `expe
 
 - Log with context via `Logger.error(err, 'Short message')`.
 - Degrade gracefully for missing or malformed CEM files and for network/transport failures.
-- Validate external input (including incoming MCP tool arguments) with `zod` schemas.
+- Validate external input with schemas; MCP tool arguments and results are `zod` schemas in `packages/cli/src/mcp.ts`.
 
 ## Canonical Examples
 
 When implementing something new, look at these files first:
 
-| Task                     | Example File(s)                                                           |
-| ------------------------ | ------------------------------------------------------------------------- |
-| Register a new MCP tool  | `src/mcp/provider.ts` — existing `server.registerTool(...)` calls         |
-| Add a VS Code command    | `src/commands/mcp-controls.ts`                                            |
-| Manifest-related command | `src/commands/manifests-list.ts`                                          |
-| Tree view node           | `src/views/nodes/manifestItemNode.ts`, `src/views/nodes/mcpServerNode.ts` |
-| Tree view provider       | `src/views/manifestsView.ts`                                              |
-| Quick pick / input       | `src/quickpicks/manifestPicker.ts`                                        |
-| Configuration read/write | `src/system/configuration.ts` + `wcai.*` schema in `package.json`         |
-| Platform abstraction     | `src/env/node/` + `@env/` usage in `src/mcp/utils/transport.ts`           |
-| CEM discovery / parsing  | `src/cem/locator.ts`, `src/cem/reader.ts`                                 |
-| Decorator application    | `src/system/decorators/log.ts` + usages across `src/mcp/`                 |
+| Task                     | Example File(s)                                                       |
+| ------------------------ | --------------------------------------------------------------------- |
+| Register a new MCP tool  | `packages/cli/src/mcp.ts` — existing `server.registerTool(...)` calls |
+| Add a VS Code command    | `src/commands/mcp-information.ts`                                     |
+| Manifest-related command | `src/commands/manifests-list.ts`                                      |
+| Tree view node           | `src/views/nodes/manifestItemNode.ts`                                 |
+| Tree view provider       | `src/views/manifestsView.ts`                                          |
+| Quick pick / input       | `src/quickpicks/manifestPicker.ts`                                    |
+| Configuration read/write | `src/system/configuration.ts` + `wcai.*` schema in `package.json`     |
+| Platform abstraction     | `src/env/node/` + `@env/` usage in `src/system/timing.ts`             |
+| CEM discovery / parsing  | `src/cem/locator.ts`, `src/cem/reader.ts`                             |
+| Decorator application    | `src/system/decorators/log.ts` + `@memoize()` in `src/container.ts`   |
 
 ## Critical Rules
 
@@ -341,9 +328,9 @@ Project-specific gotchas that don't fit "Working Style" or "Architecture":
 
 ### MCP
 
-- MCP tool names are stable identifiers exposed to AI clients. Do not rename `search-web-components`, `get-web-component-details-by-tag-name`, `get-web-component-details-by-class-name`, or `list-all-web-components` without treating it as a breaking change.
-- The definition provider (`wcai.McpDefinitionProvider`) and the transports are independent; tool changes typically only require edits in `src/mcp/provider.ts`.
-- When modifying transports, preserve session lifecycle in `src/mcp/utils/transport.ts` — per-session `McpServer`, proper teardown on `res.on('close')`, and the DNS-rebinding protection.
+- MCP tool names are stable identifiers exposed to AI clients. Do not rename `list_libraries`, `find_components`, `get_component`, `get_setup`, `get_usage` or `find_usages` without treating it as a breaking change.
+- The definition provider (`wcai.McpDefinitionProvider`) only says how to start the server; tool changes go in `packages/cli/src/mcp.ts` and reach VS Code through the bundle.
+- Keep tool output bounded and structured: return `structuredContent` matching an `outputSchema`, plus the same JSON as text.
 
 ### CEM
 
