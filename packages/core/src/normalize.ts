@@ -29,7 +29,9 @@ function normalizeDeclaration(declaration: JsonObject): JsonObject[] {
   for (const list of namedLists) {
     if (list in result) result[list] = objects(result[list]).filter(e => typeof e.name === 'string' && e.name !== '');
   }
-  if ('slots' in result) result.slots = objects(result.slots);
+  if ('slots' in result) {
+    result.slots = objects(result.slots).map(s => (typeof s.name === 'number' ? { ...s, name: String(s.name) } : s));
+  }
   if (Array.isArray(result.members)) {
     result.members = (result.members as JsonObject[]).map(m =>
       'parameters' in m ? { ...m, parameters: objects(m.parameters) } : m,
