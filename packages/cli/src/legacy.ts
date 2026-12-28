@@ -178,7 +178,7 @@ export function legacyHomeConfigs(home: string, platform: NodeJS.Platform = proc
       manual: 'Claude Code keeps its own state there; use `claude mcp remove`',
     },
     json('Claude Desktop', appData, 'Claude', 'claude_desktop_config.json'),
-    json('Cursor', home, '.cursor', 'mcp.json'),
+    json('Grok Build (formerly Cursor)', home, '.cursor', 'mcp.json'),
     { agent: 'Codex', file: join(home, '.codex', 'config.toml'), format: 'toml' },
     json('Gemini CLI', home, '.gemini', 'settings.json'),
     json('Kiro', home, '.kiro', 'settings', 'mcp.json'),

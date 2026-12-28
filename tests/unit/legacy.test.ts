@@ -44,7 +44,7 @@ describe('the clean-up', () => {
       'User settings | Amp | mcp-wcai-http',
       'User settings | Augment | mcp-wcai-sse',
       'User settings | Old setting | wcai.mcp.port',
-      'one | Cursor | mcp-wcai-http',
+      'one | Grok Build (formerly Cursor) | mcp-wcai-http',
       'two | VS Code | mcp-wcai-sse',
     ]);
     assert.deepEqual(
@@ -53,7 +53,9 @@ describe('the clean-up', () => {
     );
 
     const file = project.path('one/.cursor/mcp.json');
-    assert.deepEqual(summary(await findOldItems(project.container, file)), ['one | Cursor | mcp-wcai-http']);
+    assert.deepEqual(summary(await findOldItems(project.container, file)), [
+      'one | Grok Build (formerly Cursor) | mcp-wcai-http',
+    ]);
   });
 
   it('finds only the servers outside the open folders for the Agents view', async () => {
@@ -65,7 +67,7 @@ describe('the clean-up', () => {
     openFolders(project.path('app'));
     assert.deepEqual(summary(await findOldUserItems(project.container)), [
       'Code user data | Cline | mcp-wcai-http',
-      'Home folder | Cursor | mcp-wcai-http',
+      'Home folder | Grok Build (formerly Cursor) | mcp-wcai-http',
     ]);
 
     state.remoteName = 'wsl';
@@ -129,9 +131,9 @@ describe('the clean-up', () => {
     assert.deepEqual(summary(items), [
       'Workspace settings | Old setting | wcai.mcp.host',
       'one settings | Old setting | wcai.mcp.port',
-      'one | Cursor | mcp-wcai-http',
+      'one | Grok Build (formerly Cursor) | mcp-wcai-http',
       'two settings | Old setting | wcai.mcp.port',
-      'two | Cursor | mcp-wcai-http',
+      'two | Grok Build (formerly Cursor) | mcp-wcai-http',
     ]);
 
     const inTwo = items.filter(i => i.group.startsWith('two'));
@@ -149,7 +151,7 @@ describe('the clean-up', () => {
     state.undeclared = ['amp.mcpServers'];
 
     const { removed, failed } = await removeOldItems(project.container, await findOldItems(project.container));
-    assert.deepEqual(summary(removed), ['app | Cursor | mcp-wcai-http']);
+    assert.deepEqual(summary(removed), ['app | Grok Build (formerly Cursor) | mcp-wcai-http']);
     assert.deepEqual(summary(failed), ['User settings | Amp | mcp-wcai-http']);
   });
 });

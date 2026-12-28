@@ -14,7 +14,7 @@ export class McpInformationCommand extends CommandBase {
 
   async execute() {
     const message = (await supportsMcpDefinitionProvider())
-      ? 'Your editor runs the Web Component AI Tools MCP server for each project folder, so its chat can use it now. To use it with other agents, such as Claude Code, Cursor or Codex, set them up for this project.'
+      ? 'Your editor runs the Web Component AI Tools MCP server for each project folder, so its chat can use it now. To use it with other agents, such as Claude Code, Grok Build or Codex, set them up for this project.'
       : "Set up your agents to use the Web Component AI Tools MCP server for this project, or copy its config into your agent's MCP settings.";
 
     const setUp = { title: 'Set Up Agents…' };

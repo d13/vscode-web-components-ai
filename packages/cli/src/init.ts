@@ -40,10 +40,10 @@ interface AgentConfig {
   signs: string[];
 }
 
-/** Each agent's project-level MCP config. `.mcp.json` also reaches Copilot CLI, Grok and Qwen. */
+/** Each agent's project-level MCP config. `.mcp.json` also reaches Copilot CLI, Grok Build's terminal UI and Qwen. */
 export const agents = {
   claude: { name: 'Claude Code', file: '.mcp.json', format: 'json', signs: ['.mcp.json', '.claude', 'CLAUDE.md'] },
-  cursor: { name: 'Cursor', file: '.cursor/mcp.json', format: 'json', signs: ['.cursor'] },
+  cursor: { name: 'Grok Build (formerly Cursor)', file: '.cursor/mcp.json', format: 'json', signs: ['.cursor'] },
   codex: { name: 'Codex', file: '.codex/config.toml', format: 'toml', signs: ['.codex'] },
   gemini: { name: 'Gemini CLI', file: '.gemini/settings.json', format: 'json', signs: ['.gemini', 'GEMINI.md'] },
   kiro: { name: 'Kiro', file: '.kiro/settings/mcp.json', format: 'json', signs: ['.kiro'] },

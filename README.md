@@ -28,12 +28,12 @@ Supercharge your AI coding assistants with web component information from your w
 ### 📡 **Model Context Protocol Server**
 
 - Registers an MCP server for each project folder with your editor's AI chat, where the editor supports it, with nothing to start or configure
-- Sets up other agents, such as Claude Code, Cursor, Codex, Gemini CLI and Kiro, with **Set Up Agents…**
+- Sets up other agents, such as Claude Code, Grok Build (formerly Cursor), Codex, Gemini CLI and Kiro, with **Set Up Agents…**
 - Reads manifests at the versions you have installed. For dependencies that aren't installed yet, the MCP server reads them from the [jsDelivr](https://www.jsdelivr.com/) CDN, which sees those dependencies' names. Turn on `wcai.mcp.offline` to stop that
 
 ### 🤖 **AI Assistant Integration**
 
-- Compatible with Copilot, Cursor, Devin Desktop (formerly Windsurf), Claude Code, and other MCP-enabled AI tools
+- Compatible with Copilot, Grok Build (formerly Cursor), Devin Desktop (formerly Windsurf), Claude Code, and other MCP-enabled AI tools
 - Provides rich component context for accurate code generation
 - Enables AI assistants to understand your specific component APIs
 
@@ -56,11 +56,11 @@ Install this extension by clicking `Install` on the banner above, or from the Ex
 
 ### AI Assistant Integration
 
-In VS Code, the extension registers the MCP server with AI chat automatically. Run `MCP: List Servers` in the command palette to see it. In editors that don't take servers from extensions, such as Devin Desktop, set up the editor's own agent as below.
+In VS Code, the extension registers the MCP server with AI chat automatically. Run `MCP: List Servers` in the command palette to see it. In editors that don't take servers from extensions, such as Grok Build and Devin Desktop, set up the editor's own agent as below.
 
-To use it with other agents, run **Set Up Agents…** from the Agents view or the command palette, or run `npx -y @wc-ai/cli init` in your project. Other agents run the server from [`@wc-ai/cli`](https://www.npmjs.com/package/@wc-ai/cli), which needs Node.js 22 or later. See the **[Integrating with the MCP Server](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md)** guide for Claude Code, Cursor, Codex, Gemini CLI, Kiro, Devin Desktop, Cline and more.
+To use it with other agents, run **Set Up Agents…** from the Agents view or the command palette, or run `npx -y @wc-ai/cli init` in your project. Other agents run the server from [`@wc-ai/cli`](https://www.npmjs.com/package/@wc-ai/cli), which needs Node.js 22 or later. See the **[Integrating with the MCP Server](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md)** guide for Claude Code, Grok Build, Codex, Gemini CLI, Kiro, Devin Desktop, Cline and more.
 
-<img src="docs/images/set-up-agents.png" width="500" alt="The Set Up Agents list of Claude Code, Cursor, Codex, Gemini CLI and Kiro, each with its config file. Claude Code and Cursor are ticked because the project already uses them.">
+<img src="docs/images/set-up-agents.png" width="500" alt="The Set Up Agents list of Claude Code, Grok Build (formerly Cursor), Codex, Gemini CLI and Kiro, each with its config file. Claude Code and Grok Build are ticked because the project already uses them.">
 
 Agents can ask before each tool call, although the tools only read. See [how to allow them all](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#allow-the-tools-without-asking).
 
