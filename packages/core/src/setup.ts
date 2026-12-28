@@ -12,6 +12,12 @@ export function modulePathCandidates(modulePath: string): string[] {
   return [...new Set(candidates)];
 }
 
+/** The same paths with TypeScript sources last, since a package that ships both means the built file to be loaded. */
+export function builtFirst(paths: readonly string[]): string[] {
+  const isSource = (path: string) => path.endsWith('.ts');
+  return [...paths.filter(p => !isSource(p)), ...paths.filter(isSource)];
+}
+
 /**
  * The subpath a package exports `file` as (`.` or `./…`), following the package's `exports`
  * field. Returns `null` when `exports` hides the file, and the file itself when the package has

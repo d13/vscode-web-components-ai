@@ -9,6 +9,7 @@ const skippedFolders = new Set([
   'coverage',
   '.next',
   '.nuxt',
+  '.output',
   '.svelte-kit',
   '.astro',
   '.cache',
@@ -57,7 +58,7 @@ export async function findUsages(
   let total = 0;
 
   for (const file of await walk(host, folder, name => markupExtensions.has(name.split('.').pop() ?? ''))) {
-    const text = await host.readText(file);
+    const text = await unlessUnreadable(host.readText(file));
     if (text == null || text.length > maxFileLength || !text.includes(`<${tagName}`)) continue;
 
     const lines = text.split('\n');
@@ -132,7 +133,7 @@ function htmlExamples(markdown: string, count: number): string[] {
 async function walk(host: Host, folder: string, include: (name: string) => boolean): Promise<string[]> {
   const files: string[] = [];
   const visit = async (dir: string): Promise<void> => {
-    for (const entry of (await host.readDirectory(dir)) ?? []) {
+    for (const entry of (await unlessUnreadable(host.readDirectory(dir))) ?? []) {
       if (entry.endsWith('/')) {
         const name = entry.slice(0, -1);
         if (!skippedFolders.has(name)) await visit(new URL(`${encodeURIComponent(name)}/`, dir).href);
@@ -143,6 +144,15 @@ async function walk(host: Host, folder: string, include: (name: string) => boole
   };
   await visit(folder);
   return files.sort();
+}
+
+/** What was read, or `undefined` when it can't be, such as a folder that belongs to another user. */
+async function unlessUnreadable<T>(read: Promise<T>): Promise<T | undefined> {
+  try {
+    return await read;
+  } catch {
+    return undefined;
+  }
 }
 
 function escapeRegExp(text: string): string {

@@ -16,6 +16,12 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 ### Fixed
 
 - npm shows this package's README, which 0.1.0 and 0.1.1 were published without.
+- `get_component` works for components whose manifest has unnamed events, or defaults that aren't text. A malformed manifest no longer stops the tools from answering for the other libraries.
+- `customElements` and module paths are used only when they stay inside their package, so a package can't make `wcai` read or request anything else, and `--offline` always holds.
+- `get_setup` gives the built file when a package ships its source too, and finds the file that matches the package's `exports`.
+- A failed request to jsDelivr is tried again on the next call, instead of making every later call fail.
+- `find_usages` and `get_usage` skip folders they can't read, and Nuxt's `.output`.
+- `get_usage` gives the full address of guides read from jsDelivr.
 
 ## [0.1.1] - 2026-12-27
 

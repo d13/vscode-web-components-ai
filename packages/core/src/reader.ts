@@ -8,6 +8,7 @@ import {
 } from '@wc-toolkit/cem-utilities';
 import type { Package } from 'custom-elements-manifest';
 import type { Host, Logger } from './host.js';
+import { normalizeManifest } from './normalize.js';
 
 export type SearchMatching = 'strict' | 'all' | 'any';
 
@@ -41,7 +42,7 @@ export class ManifestReader {
       const text = await this._host.readText(this.uri);
       if (text == null) return false;
 
-      this.manifest = JSON.parse(text) as Package;
+      this.manifest = normalizeManifest(JSON.parse(text));
       this._lastModified = stat.mtime;
       this.clearCaches();
       return true;

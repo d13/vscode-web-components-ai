@@ -21,6 +21,20 @@ export interface Logger {
   debug?(message: string): void;
 }
 
+/** The URI of the file at `path` in the package whose `package.json` this is, or `undefined` when `path` leads outside it. */
+export function resolveInPackage(packageJson: string, path: string): string | undefined {
+  const folder = new URL('./', packageJson).href;
+  try {
+    const uri = new URL(path, folder).href;
+    // An encoded slash, or a % that encodes nothing, can't be part of a file's name.
+    if (/%2f|%5c/i.test(uri)) return undefined;
+    decodeURIComponent(uri);
+    return uri.startsWith(folder) ? uri : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Matches `AbortSignal` without depending on DOM or Node types. */
 export interface CancellationSignal {
   readonly aborted: boolean;

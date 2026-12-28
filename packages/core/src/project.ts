@@ -3,8 +3,9 @@ import { getComponentPublicMethods, getComponentPublicProperties } from '@wc-too
 import type { DiscoverOptions, Discovery } from './discovery.js';
 import { discoverManifests } from './discovery.js';
 import type { Host, Logger } from './host.js';
+import { resolveInPackage } from './host.js';
 import { ManifestReader } from './reader.js';
-import { exportedSubpath, modulePathCandidates } from './setup.js';
+import { builtFirst, exportedSubpath, modulePathCandidates } from './setup.js';
 import type { Usage } from './usage.js';
 import { findLibraryGuidance, findUsages } from './usage.js';
 
@@ -159,21 +160,22 @@ export class Project {
       .sort((a, b) => a.tagName.localeCompare(b.tagName));
   }
 
-  /** The component's documentation page, when its manifest links one. */
-  async documentation(tagName: string): Promise<string | undefined> {
-    for (const reader of this._readers) {
+  /** The component's documentation page, when its manifest links one. With `manifest`, looks only there. */
+  async documentation(tagName: string, manifest?: string): Promise<string | undefined> {
+    for (const reader of this.readersFor(manifest)) {
       const component = await reader.getComponentByTagName(tagName);
       if (component != null) return typeof component.documentation === 'string' ? component.documentation : undefined;
     }
     return undefined;
   }
 
-  /** The component with this tag name, with only the requested sections (all by default). */
+  /** The component with this tag name, with only the requested sections (all by default). With `manifest`, looks only there. */
   async getComponent(
     tagName: string,
     sections: readonly ComponentSection[] = componentSections,
+    manifest?: string,
   ): Promise<ComponentDescription | undefined> {
-    for (const reader of this._readers) {
+    for (const reader of this.readersFor(manifest)) {
       const component = await reader.getComponentByTagName(tagName);
       if (component == null) continue;
 
@@ -193,9 +195,9 @@ export class Project {
     return undefined;
   }
 
-  /** How to load the component with this tag name, checked against the installed package. */
-  async getSetup(tagName: string): Promise<ComponentSetup | undefined> {
-    for (const reader of this._readers) {
+  /** How to load the component with this tag name, checked against the installed package. With `manifest`, looks only there. */
+  async getSetup(tagName: string, manifest?: string): Promise<ComponentSetup | undefined> {
+    for (const reader of this.readersFor(manifest)) {
       const component = await reader.getComponentByTagName(tagName);
       if (component == null) continue;
 
@@ -213,8 +215,8 @@ export class Project {
       const packageJson = dependencyJson ?? local?.packageJson;
       const base = packageJson != null ? new URL('./', packageJson).href : new URL('./', reader.uri).href;
 
-      const file = await this.findModule(base, declared);
       if (dependencyJson == null) {
+        const file = await this.findModule(base, modulePathCandidates(declared));
         if (file != null && local != null)
           setup.module = decodeURIComponent(new URL(file, base).href.slice(local.folder.length));
         else setup.warnings.push(`The module ${declared} named in the manifest doesn't exist.`);
@@ -228,6 +230,11 @@ export class Project {
       const name = packageData?.name ?? dependency?.packageName ?? setup.library;
       if (typeof packageData?.version === 'string') setup.version = packageData.version;
 
+      const exportsField = packageData?.exports;
+      const candidates = builtFirst(modulePathCandidates(declared));
+      const isExported = (path: string) => exportedSubpath(exportsField, path) != null;
+      const file =
+        (await this.findModule(base, candidates.filter(isExported))) ?? (await this.findModule(base, candidates));
       if (file == null) {
         setup.warnings.push(
           `The manifest names ${declared}, which isn't in the installed ${name}, so the import can't be worked out. Check the library's documentation.`,
@@ -236,7 +243,7 @@ export class Project {
       }
 
       setup.module = file;
-      const subpath = exportedSubpath(packageData?.exports, file);
+      const subpath = exportedSubpath(exportsField, file);
       if (subpath == null) {
         setup.warnings.push(`${name} doesn't export ${file}. Check the library's documentation for the import path.`);
         return setup;
@@ -281,8 +288,11 @@ export class Project {
       const dependency = this.discovery.sources.get(reader.uri)?.find(s => !s.isLocal && s.packageJson != null);
       if (dependency?.packageJson != null) {
         const packageDir = new URL('./', dependency.packageJson).href;
-        const inProject = (path: string) =>
-          decodeURIComponent(new URL(path, packageDir).href.slice(dependency.folder.length));
+        // A library read from the registry isn't in the project, so its files keep their full address.
+        const inProject = (path: string) => {
+          const { href } = new URL(path, packageDir);
+          return href.startsWith(dependency.folder) ? decodeURIComponent(href.slice(dependency.folder.length)) : href;
+        };
         const guidance = await findLibraryGuidance(this._host, packageDir, tagName);
         usage.examples = guidance.examples;
         usage.guides = guidance.guides.map(inProject);
@@ -293,9 +303,14 @@ export class Project {
     return undefined;
   }
 
-  private async findModule(base: string, declared: string): Promise<string | undefined> {
-    for (const candidate of modulePathCandidates(declared)) {
-      if ((await this._host.stat(new URL(candidate, base).href)) != null) return candidate;
+  private readersFor(manifest: string | undefined): ManifestReader[] {
+    return manifest == null ? this._readers : this._readers.filter(r => r.uri === manifest);
+  }
+
+  private async findModule(base: string, candidates: string[]): Promise<string | undefined> {
+    for (const candidate of candidates) {
+      const uri = resolveInPackage(base, candidate);
+      if (uri != null && (await this._host.stat(uri)) != null) return candidate;
     }
     return undefined;
   }
@@ -371,12 +386,17 @@ function describeSection(component: Component, section: ComponentSection): ApiEn
   }
 }
 
-function entry(name: string, type?: string, description?: string, defaultValue?: string): ApiEntry {
+/** Manifests give defaults, and sometimes types and descriptions, as values rather than text. */
+function entry(name: string, type?: unknown, description?: unknown, defaultValue?: unknown): ApiEntry {
   const result: ApiEntry = { name };
-  if (type) result.type = type;
-  if (description) result.description = description;
-  if (defaultValue) result.default = defaultValue;
+  if (type) result.type = toText(type);
+  if (description) result.description = toText(description);
+  if (defaultValue != null && defaultValue !== '') result.default = toText(defaultValue);
   return result;
+}
+
+function toText(value: unknown): string {
+  return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
 function signature(method: ReturnType<typeof getComponentPublicMethods>[number]): string {
