@@ -1,0 +1,9 @@
+{
+  "extensionId": "d13.vscode-web-components-ai",
+  "buildCommand": "pnpm run build",
+  "activationWait": 6000,
+  "settings": {
+    "security.workspace.trust.enabled": false,
+    "chat.mcp.autostart": "never"
+  }
+}

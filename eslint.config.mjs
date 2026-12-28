@@ -109,6 +109,7 @@ export default tseslint.config(
       'dist/',
       'packages/*/dist/',
       'packages/*/out/',
+      'tests/e2e/runner/dist/',
       'node_modules/',
       '*.js',
       'webpack.config.mjs',

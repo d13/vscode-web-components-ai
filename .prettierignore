@@ -6,3 +6,5 @@ pnpm-lock.yaml
 LICENSE
 ThirdPartyNotices.txt
 CLAUDE.md
+scripts/mcp-vscode-server.mjs
+tests/e2e/runner/src

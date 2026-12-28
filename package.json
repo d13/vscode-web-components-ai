@@ -245,6 +245,7 @@
     "bundle": "webpack --mode production",
     "bundle:extension": "webpack --mode production --config-name extension:node",
     "bundle:cli": "webpack --mode production --config-name cli:package",
+    "build:e2e-runner": "tsc -p tests/e2e/runner/tsconfig.json",
     "clean": "pnpx rimraf dist out .vscode-test .vscode-test-web .eslintcache* tsconfig*.tsbuildinfo",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -266,6 +267,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.35.0",
+    "@modelcontextprotocol/sdk": "1.32.1",
+    "@playwright/test": "1.63.0",
     "@types/node": "^22.18.1",
     "@types/vscode": "1.101.0",
     "@typescript-eslint/eslint-plugin": "^8.60.1",
@@ -280,11 +283,13 @@
     "fantasticon": "^4.1.0",
     "license-checker-rseidelsohn": "^4.4.2",
     "prettier": "^3.8.3",
+    "sharp": "0.35.5",
     "ts-loader": "^9.6.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.60.1",
     "webpack": "^5.107.2",
-    "webpack-cli": "^7.0.3"
+    "webpack-cli": "^7.0.3",
+    "zod": "4.6.7"
   },
   "packageManager": "pnpm@11.5.1+sha512.93f7b57422ea7068257235b4c16eb60762eb68e1dc23723199cc739043ea9be2c4143274a399d8c6defa2b1176226d9ca1c4b63482d6200c1a8fbaa78c1d1485"
 }
