@@ -1,11 +1,8 @@
 <!--
-  fantasticon (svgicons2svgfont) input glyph.
-  svgicons2svgfont ignores stroke, drops fill="none", and has no fill-rule
-  support, so the brand icon is expressed as a single fill-only path: the two
-  panels wind positive (solid) and the inner </> mark and content lines wind
-  negative, carving themselves out as holes under the nonzero rule.
-  Generated from images/wcai-icon.svg.
+  fantasticon (svgicons2svgfont) input glyph: one fill-only path, nonzero rule.
+  Sparkle as the slash: the bracket strokes are outlined so the font keeps them.
+  Used for both wcai-logo and wcai-logo-outline: the mark has no container to outline, and a ring sparkle blurs at 16 px.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#231f20">
-  <path d="M4 0.5L13.75 0.5L13.75 23.5L4 23.5C2.067 23.5 0.5 21.933 0.5 20L0.5 4C0.5 2.067 2.067 0.5 4 0.5ZM20 0.5C21.933 0.5 23.5 2.067 23.5 4L23.5 20C23.5 21.933 21.933 23.5 20 23.5L16.25 23.5L16.25 0.5L20 0.5ZM9.6788 9.5588L9.1752 10.0543L11.0579 11.9062L9.1752 13.7581L9.6788 14.2537L11.8125 12.154L11.8125 11.6585L9.6788 9.5588ZM4.8422 15.2489L5.478 15.5625L9.0343 8.5635L8.3985 8.25L4.8422 15.2489ZM2.8171 11.9062L4.6999 10.0543L4.1963 9.5588L2.0625 11.6585L2.0625 12.154L4.1963 14.2537L4.6999 13.7581L2.8171 11.9062ZM18 19L18 22L20 22C21.1046 22 22 21.1046 22 20L22 19L18 19ZM18 4L18 5L22 5L22 4L18 4ZM18 6L18 7L22 7L22 6L18 6ZM18 8L18 9L20 9L20 8L18 8ZM18 10L18 11L22 11L22 10L18 10ZM18 12L18 13L19 13L19 12L18 12Z"/>
+  <path d="M6.222 6.722L0.944 12L6.222 17.278A1.1 1.1 0 0 0 7.778 15.722L4.056 12L7.778 8.278A1.1 1.1 0 0 0 6.222 6.722ZM17.778 6.722L23.056 12L17.778 17.278A1.1 1.1 0 0 1 16.222 15.722L19.944 12L16.222 8.278A1.1 1.1 0 0 1 17.778 6.722ZM12 6.6Q12.9 11.1 17.4 12Q12.9 12.9 12 17.4Q11.1 12.9 6.6 12Q11.1 11.1 12 6.6Z"/>
 </svg>
