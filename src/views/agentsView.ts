@@ -31,6 +31,7 @@ export class BuiltInAgentNode extends TreeItem {
     this.iconPath = new ThemeIcon('pass', new ThemeColor('testing.iconPassed'));
     this.tooltip = 'The extension registers the wcai server with VS Code, so chat can use it in this folder.';
     this.contextValue = 'agent-builtin';
+    this.accessibilityInformation = { label: 'GitHub Copilot, built in' };
   }
 }
 
@@ -60,6 +61,7 @@ export class AgentNode extends TreeItem {
       this.tooltip = `Set up ${status.name} to add the wcai server to ${status.file}.`;
     }
 
+    this.accessibilityInformation = { label: `${status.name}, ${String(this.description)}` };
     this.contextValue = status.configured || status.legacy.length > 0 ? 'agent-configured' : 'agent-unconfigured';
     if (this.contextValue === 'agent-configured') {
       this.command = { command: 'vscode.open', title: 'Open Config', arguments: [this.configUri] };
@@ -86,6 +88,7 @@ export class LegacyEntryNode extends TreeItem {
     this.description = name;
     this.tooltip = `${name} points at the HTTP server 1.2.1 ran, which is gone. Remove it from ${agent.status.file}.`;
     this.contextValue = 'agent-legacy';
+    this.accessibilityInformation = { label: `Old 1.2.1 entry, ${name}` };
     this.command = { command: 'vscode.open', title: 'Open Config', arguments: [agent.configUri] };
   }
 }
