@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 - Chat is told when libraries may be missing because the project has no `node_modules` folder, and when a library must be installed before its import works.
 - Clearer messages, tooltips and settings, and the view menu's commands are named in full in the command palette.
 - `get_setup` says that the import needs a bundler or an import map, and where to look for a library's stylesheet.
+- Cursor is now called Grok Build (formerly Cursor). Its config files are the same.
 
 ### Fixed
 

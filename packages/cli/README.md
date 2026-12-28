@@ -20,10 +20,12 @@ This adds the `wcai` MCP server to the configs of the agents your project alread
 npx -y @wc-ai/cli init claude cursor codex gemini kiro
 ```
 
+`cursor` is Grok Build, formerly Cursor.
+
 | Agent                                   | Config written            |
 | --------------------------------------- | ------------------------- |
 | Claude Code (also Copilot CLI and Qwen) | `.mcp.json`               |
-| Cursor                                  | `.cursor/mcp.json`        |
+| Grok Build (formerly Cursor)            | `.cursor/mcp.json`        |
 | Codex                                   | `.codex/config.toml`      |
 | Gemini CLI                              | `.gemini/settings.json`   |
 | Kiro                                    | `.kiro/settings/mcp.json` |

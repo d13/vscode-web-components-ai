@@ -23,7 +23,8 @@ Commands:
   usage <tag-name>     Show examples of a component and where the project uses it
   mcp                  Serve the same over MCP on stdio
   init [agents...]     Set up agents to use the MCP server: ${agentIds.join(', ')}
-                       (default: the agents the project already uses, or claude)
+                       (default: the agents the project already uses, or claude;
+                       cursor is now called Grok Build)
 
 Options:
   --root <path>        Project folder (default: $CLAUDE_PROJECT_DIR, then the working directory)

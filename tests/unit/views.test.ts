@@ -88,7 +88,7 @@ describe('the Agents view', () => {
     await view.refresh();
 
     const rows = show(view);
-    assert.ok(rows.includes('Cursor: .cursor/mcp.json'));
+    assert.ok(rows.includes('Grok Build (formerly Cursor): .cursor/mcp.json'));
     assert.deepEqual(rows.slice(-3), [
       'Home folder: old 1.2.1 entries',
       '  Claude Code: mcp-wcai-http in .claude.json',
@@ -123,7 +123,10 @@ describe('the Agents view', () => {
     assert.deepEqual(await project.read('home/.cursor/mcp.json'), servers);
 
     await view.refresh();
-    assert.deepEqual(show(view).slice(-2), ['Home folder: old 1.2.1 entries', '  Cursor: mcp-wcai-http in mcp.json']);
+    assert.deepEqual(show(view).slice(-2), [
+      'Home folder: old 1.2.1 entries',
+      '  Grok Build (formerly Cursor): mcp-wcai-http in mcp.json',
+    ]);
     view.dispose();
   });
 
@@ -162,7 +165,7 @@ describe('the Agents view', () => {
       'GitHub Copilot: built in',
       'Claude Code: not set up',
       'Other supported agents: undefined',
-      '  Cursor: not set up',
+      '  Grok Build (formerly Cursor): not set up',
       '  Codex: not set up',
       '  Gemini CLI: not set up',
       '  Kiro: not set up',
@@ -183,7 +186,7 @@ describe('the Agents view', () => {
     assert.deepEqual(second, [
       'GitHub Copilot: built in',
       'Claude Code: not set up',
-      'Cursor: .cursor/mcp.json',
+      'Grok Build (formerly Cursor): .cursor/mcp.json',
       '  Old 1.2.1 entry: mcp-wcai-http',
       'Kiro: .kiro/settings/mcp.json',
       'Other supported agents: undefined',
