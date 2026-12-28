@@ -83,7 +83,7 @@ If it reaches only one registry, choose **Re-run failed jobs** on the run. A reg
 1. In `packages/cli/package.json`, set `version`.
 2. In `packages/cli/CHANGELOG.md`, rename `## [Unreleased]` to `## [<version>] - <date>`.
 3. Commit, and merge to `main`.
-4. Tag that commit `cli-v<version>`, such as `cli-v0.1.2`, and push the tag.
+4. Tag that commit `cli-v<version>`, such as `cli-v0.2.0`, and push the tag.
 
 The workflow runs the same checks, checks the tag, packs the package with pnpm, checks that npm will get its README, and publishes it.
 

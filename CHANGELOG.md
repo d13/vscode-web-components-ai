@@ -6,7 +6,9 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
-This release replaces the in-process HTTP and SSE MCP server with a stdio server, and renames the MCP tools. Configurations that point at the old `http://127.0.0.1:<port>/mcp` or `/sse` URLs stop working: run **Clean Up Old Setup…** to remove them, then **Set Up Agents…** or `npx -y @wc-ai/cli init` to set agents up again.
+## [1.3.0] - 2026-12-28
+
+This pre-release is a preview of 2.0. It replaces the in-process HTTP and SSE MCP server with a stdio server, and renames the MCP tools. Configurations that point at the old `http://127.0.0.1:<port>/mcp` or `/sse` URLs stop working: run **Clean Up Old Setup…** to remove them, then **Set Up Agents…** or `npx -y @wc-ai/cli init` to set agents up again.
 
 ### Added
 
@@ -115,7 +117,8 @@ This release replaces the in-process HTTP and SSE MCP server with a stdio server
 
 - Initial development of the project, super basic functionality.
 
-[unreleased]: https://github.com/d13/vscode-web-components-ai/compare/v1.2.1...HEAD
+[unreleased]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/d13/vscode-web-components-ai/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/d13/vscode-web-components-ai/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/d13/vscode-web-components-ai/compare/v1.0.0...v1.2.0
 [1.0.0]: https://github.com/d13/vscode-web-components-ai/compare/v0.0.3...v1.0.0

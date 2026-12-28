@@ -4,6 +4,8 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
 ### Added
 
 - `--exclude <manifest>` leaves a library out of every command and MCP tool, by package name or by its manifest's path or URI. Repeat it for more.
