@@ -1,8 +1,11 @@
 import './support/setup';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { Uri } from 'vscode';
+import type { ExtensionContext, McpStdioServerDefinition } from 'vscode';
+import { ConfigurationTarget, Uri, workspace } from 'vscode';
 import { copyMcpConfig } from '../../src/commands/mcp-information';
+import { McpDefinitionProvider } from '../../src/mcp/definition-provider';
+import { Configuration } from '../../src/system/configuration';
 import type { Scratch } from './support/project';
 import { scratch } from './support/project';
 import { openFolders, state } from './support/vscode';
@@ -12,6 +15,30 @@ beforeEach(async () => {
   project = await scratch();
 });
 afterEach(() => project.remove());
+
+describe("VS Code's MCP server", () => {
+  it('stays off jsDelivr in the folders whose settings say so', async () => {
+    Configuration.configure({ subscriptions: [] } as unknown as ExtensionContext);
+    openFolders(project.path('one'), project.path('two'));
+    const provider = new McpDefinitionProvider(project.container);
+    const args = () => (provider.provideMcpServerDefinitions() as McpStdioServerDefinition[]).map(d => d.args);
+    let changes = 0;
+    provider.onDidChangeMcpServerDefinitions(() => changes++);
+    assert.ok(args().every(a => !a.includes('--offline')));
+
+    const { uri } = workspace.workspaceFolders![1];
+    await workspace.getConfiguration('wcai', uri).update('mcp.offline', true, ConfigurationTarget.WorkspaceFolder);
+    assert.deepEqual(
+      args().map(a => a.includes('--offline')),
+      [false, true],
+    );
+    assert.equal(changes, 1);
+
+    await workspace.getConfiguration('wcai').update('outputLevel', 'debug', ConfigurationTarget.Global);
+    assert.equal(changes, 1);
+    provider.dispose();
+  });
+});
 
 describe('Copy Config', () => {
   const copied = () =>

@@ -3,10 +3,66 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, it } from 'node:test';
 import type { TreeItem } from 'vscode';
+import type { Container } from '../../src/container';
 import { AgentsView } from '../../src/views/agentsView';
+import { ViewBase } from '../../src/views/base';
 import type { Scratch } from './support/project';
 import { oldServer, other, scratch } from './support/project';
-import { openFolders } from './support/vscode';
+import { openFolders, reset, state } from './support/vscode';
+
+describe('refreshing a view', () => {
+  /** Loads the value it has when a load starts, once `finish` is called. */
+  class View extends ViewBase<TreeItem> {
+    value = 'first';
+    loads = 0;
+    finish: ((error?: Error) => void) | undefined;
+    protected loadData(): Promise<TreeItem[]> {
+      this.loads++;
+      const { value } = this;
+      return new Promise((resolve, reject) => {
+        this.finish = error => (error != null ? reject(error) : resolve([{ label: value }]));
+      });
+    }
+    getTreeItem = (element: TreeItem) => element;
+    getChildren = () => this.data;
+  }
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+
+  it('loads again when asked while it is loading', async () => {
+    const view = new View({} as Container);
+    let done = 0;
+    void view.refresh().then(() => done++);
+    view.value = 'second';
+    void view.refresh().then(() => done++);
+    void view.refresh().then(() => done++);
+
+    view.finish?.();
+    await settle();
+    assert.equal(view.isRefreshing, true);
+    assert.equal(done, 0);
+
+    view.finish?.();
+    await settle();
+    assert.equal(view.isRefreshing, false);
+    assert.equal(done, 3);
+    assert.deepEqual(view.data, [{ label: 'second' }]);
+    assert.equal(view.loads, 2);
+  });
+
+  it('can refresh again after a load fails', async () => {
+    reset();
+    const view = new View({} as Container);
+    const failed = view.refresh();
+    view.finish?.(new Error('no'));
+    await failed;
+    assert.match(state.messages[0], /Failed to refresh/);
+
+    const refreshed = view.refresh();
+    view.finish?.();
+    await refreshed;
+    assert.deepEqual(view.data, [{ label: 'first' }]);
+  });
+});
 
 describe('the Agents view', () => {
   let project: Scratch;

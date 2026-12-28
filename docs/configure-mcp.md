@@ -165,4 +165,4 @@ For a server started by hand, `--exclude <manifest>` does the same. Repeat it fo
 
 ## Dependencies that aren't installed
 
-When a dependency isn't in `node_modules`, as in a fresh clone, the server reads its manifest from [jsDelivr](https://www.jsdelivr.com/) at the version in `package-lock.json`, or the range in `package.json`. jsDelivr sees the names of those dependencies. To turn this off for an agent you set up, add `--offline` to the server's arguments, or set `WCAI_OFFLINE=1` in its environment. The server the extension runs in VS Code doesn't have a setting for this yet.
+When a dependency isn't in `node_modules`, as in a fresh clone, the server reads its manifest from [jsDelivr](https://www.jsdelivr.com/) at the version in `package-lock.json`, or the range in `package.json`. jsDelivr sees the names of those dependencies. To turn this off for an agent you set up, add `--offline` to the server's arguments, or set `WCAI_OFFLINE=1` in its environment. For the server the extension runs in VS Code, turn on the `wcai.mcp.offline` setting.

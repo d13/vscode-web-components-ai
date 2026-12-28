@@ -12,7 +12,9 @@ export abstract class ViewBase<T extends TreeItem> implements TreeDataProvider<T
   >();
   readonly onDidChangeTreeData: Event<T | undefined | null | void> = this._onDidChangeTreeData.event;
 
-  protected _isRefreshing = false;
+  private _refreshing: Promise<void> | undefined;
+  /** A refresh was asked for while one was running. */
+  protected _refreshAgain = false;
   protected _data: T[] | undefined = undefined;
 
   constructor(protected readonly container: Container) {
@@ -23,7 +25,7 @@ export abstract class ViewBase<T extends TreeItem> implements TreeDataProvider<T
    * Gets whether the view is currently refreshing
    */
   get isRefreshing(): boolean {
-    return this._isRefreshing;
+    return this._refreshing != null;
   }
 
   /**
@@ -49,33 +51,40 @@ export abstract class ViewBase<T extends TreeItem> implements TreeDataProvider<T
   abstract getChildren(element?: T): ProviderResult<T[]>;
 
   /**
-   * Refreshes the tree view data
+   * Refreshes the tree view data. Asked again while it runs, it loads once more when it finishes,
+   * since what changed may already have been read.
    */
-  async refresh(element?: T): Promise<void> {
-    if (this._isRefreshing) {
-      return;
+  refresh(element?: T): Promise<void> {
+    if (this._refreshing != null) {
+      this._refreshAgain = true;
+      return this._refreshing;
     }
 
-    this._isRefreshing = true;
-    // Fire change event to show loading state
-    this._onDidChangeTreeData.fire(element);
-
-    try {
-      this._data = await this.loadData();
-      this._onDidChangeTreeData.fire(element);
-    } catch (error) {
-      const retry = { title: 'Retry' };
-      const cancel = { title: 'Cancel', isCloseAffordance: true };
-      // Fire-and-forget: the `then` callback runs after `finally` resets
-      // `_isRefreshing`, so a retry can actually proceed.
-      void window.showErrorMessage(`Failed to refresh tree view: ${error}`, retry, cancel).then(choice => {
-        if (choice === retry) void this.refresh(element);
-      });
-    } finally {
-      this._isRefreshing = false;
+    this._refreshing = this.load(element).finally(() => {
+      this._refreshing = undefined;
       // Fire change event again when refreshing is complete
       this._onDidChangeTreeData.fire(element);
-    }
+    });
+    // Fire change event to show loading state
+    this._onDidChangeTreeData.fire(element);
+    return this._refreshing;
+  }
+
+  private async load(element?: T): Promise<void> {
+    do {
+      this._refreshAgain = false;
+      try {
+        this._data = await this.loadData();
+      } catch (error) {
+        if (this._refreshAgain) continue;
+
+        const retry = { title: 'Retry' };
+        const cancel = { title: 'Cancel', isCloseAffordance: true };
+        void window.showErrorMessage(`Failed to refresh tree view: ${error}`, retry, cancel).then(choice => {
+          if (choice === retry) void this.refresh(element);
+        });
+      }
+    } while (this._refreshAgain);
   }
 
   /**

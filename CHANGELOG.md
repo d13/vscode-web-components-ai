@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Added
 
+- Adds the `wcai.mcp.offline` setting, which stops VS Code's MCP server from reading the manifests of dependencies that aren't installed from jsDelivr.
 - Shows old 1.2.1 entries from configs outside the project, such as Cursor's and Windsurf's in the home folder, in the _Agents_ view.
 - Adds _Clean Up Old Setup…_ to the _Agents_ view's `···` menu.
 - Offers _Copy with --root_ after _Copy Config_, for agents' settings that apply to all projects.
@@ -19,6 +20,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 ### Fixed
 
 - Lists a workspace package once when another package in the workspace depends on it, with the import that loads it.
+- Refreshes the views again when something changes while they're loading, so excluding a library no longer sometimes goes unnoticed.
 
 ## [1.3.0] - 2026-12-28
 
