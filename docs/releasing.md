@@ -46,8 +46,16 @@ Do this just before pushing the first `cli-v*` tag. The configuration expires if
 
 ## Before you release
 
-- **Do a dry run first**, as in [Trying it without publishing](#trying-it-without-publishing), and try the package it makes.
+- **Do a dry run first**, as in [Trying it without publishing](#trying-it-without-publishing), and try the package it makes. Both workflows' dry runs come after the merge to `main`, and before the tag.
 - **A published version can't be replaced** on the Marketplace, Open VSX or npm. If 1.3.0 is bad, fix it and release 1.3.1. The same goes for the CLI, where a bad release reaches every agent at once: it publishes to `latest`, which `npx -y @wc-ai/cli` runs.
+
+### Release order
+
+When both have changes to release, publish the CLI first. _Set Up Agents…_ points agents at whatever `@wc-ai/cli` is on npm, not at the copy in the extension.
+
+1. [Release the CLI](#releasing-the-cli).
+2. Check that npm serves the new version: `npx -y @wc-ai/cli@latest --version`.
+3. [Tag the extension](#releasing-the-extension).
 
 ## Releasing the extension
 
