@@ -19,7 +19,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Fixed
 
-- Lists a workspace package once when another package in the workspace depends on it, with the import that loads it.
+- Lists a workspace package once when another package in the workspace links to it, with the import that loads it. One linked from its build folder can still be listed twice. An exclude that named only the linked copy's path now excludes the whole library.
+- The MCP server no longer asks jsDelivr for the project's own packages when they have a manifest or are private.
 - Refreshes the views again when something changes while they're loading, so excluding a library no longer sometimes goes unnoticed.
 
 ## [1.3.0] - 2026-12-28

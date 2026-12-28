@@ -138,11 +138,59 @@ describe('discoverManifests', () => {
       'packages/app/package.json': { name: 'app', dependencies: { ui: '^1.0.0', other: '^1.0.0' } },
       'packages/ui/package.json': { name: 'ui', version: '1.0.0' },
       'packages/ui/custom-elements.json': manifest('ui-button', 'UiButton'),
+      // Not built yet: published packages may be on the registry, private ones never are.
+      'packages/docs/package.json': { name: 'docs', dependencies: { secret: '^1.0.0', unbuilt: '^1.0.0' } },
+      'packages/secret/package.json': { name: 'secret', version: '1.0.0', private: true },
+      'packages/unbuilt/package.json': { name: 'unbuilt', version: '1.0.0' },
     });
     remove = fixture.remove;
     const discovery = await discoverManifests(host, [fixture.folder], { registry: true });
     assert.equal(discovery?.manifests.length, 1);
-    assert.deepEqual(asked, ['https://cdn.jsdelivr.net/npm/other@%5E1.0.0/package.json']);
+    assert.deepEqual(asked.sort(), [
+      'https://cdn.jsdelivr.net/npm/other@%5E1.0.0/package.json',
+      'https://cdn.jsdelivr.net/npm/unbuilt@%5E1.0.0/package.json',
+    ]);
+  });
+
+  it('keeps an installed copy apart from a workspace package with unreleased changes', async () => {
+    const at = (dir: string, tagName: string) => ({
+      [`${dir}/package.json`]: { name: 'ui', version: '1.0.0', customElements: 'custom-elements.json' },
+      [`${dir}/custom-elements.json`]: manifest(tagName, 'Ui'),
+      [`${dir}/${tagName}.js`]: '',
+    });
+    const { manifests, discovery, folder } = await discover({
+      // The published 1.0.0 is installed for the docs, and the app links the workspace's.
+      'docs/package.json': { name: 'docs', dependencies: { ui: '1.0.0' } },
+      ...at('docs/node_modules/ui', 'ui-old'),
+      'packages/app/package.json': { name: 'app', dependencies: { ui: 'workspace:*' } },
+      ...at('packages/app/node_modules/ui', 'ui-new'),
+      ...at('packages/ui', 'ui-new'),
+    });
+    assert.deepEqual(manifests, ['docs/node_modules/ui/custom-elements.json', 'packages/ui/custom-elements.json']);
+
+    const project = Project.fromDiscovery(nodeHost, [folder], discovery);
+    assert.equal((await project.getSetup('ui-old'))?.import, "import 'ui/ui-old.js';");
+    assert.equal((await project.getSetup('ui-new'))?.import, "import 'ui/ui-new.js';");
+  });
+
+  it('prefers the version a package installed over a newer one in the workspace', async () => {
+    const at = (dir: string, version: string) => ({
+      [`${dir}/package.json`]: { name: '@me/ui', version, customElements: 'custom-elements.json' },
+      [`${dir}/custom-elements.json`]: manifest('me-button', 'Button'),
+      [`${dir}/me-button.js`]: '',
+    });
+    const { manifests, discovery, folder } = await discover({
+      'apps/web/package.json': { name: 'web', dependencies: { '@me/ui': '^1.4.0' } },
+      ...at('apps/web/node_modules/@me/ui', '1.4.0'),
+      ...at('packages/ui', '2.0.0'),
+    });
+    assert.deepEqual(manifests, [
+      'apps/web/node_modules/@me/ui/custom-elements.json',
+      'packages/ui/custom-elements.json',
+    ]);
+    const setup = await Project.fromDiscovery(nodeHost, [folder], discovery).getSetup('me-button');
+    assert.equal(setup?.import, "import '@me/ui/me-button.js';");
+    assert.equal(setup.version, '1.4.0');
   });
 
   it('keeps an unreferenced local manifest when a dependency has one', async () => {
