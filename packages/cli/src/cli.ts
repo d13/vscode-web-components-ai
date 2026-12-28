@@ -7,7 +7,7 @@ import { componentSections } from '@wc-ai/core';
 import type { AgentId } from './init.js';
 import { agentIds, init } from './init.js';
 import { createServer } from './mcp.js';
-import { openProject, registry, resolveRoot, uninstalledHint } from './project.js';
+import { openProject, registry, resolveRoot, withMissingNote } from './project.js';
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
   version: string;
@@ -95,7 +95,7 @@ async function main(argv: string[]): Promise<number> {
       const found = await project.findComponents(args.join(' '), limit);
       print(found, () => {
         if (found.total === 0) {
-          const next = uninstalledHint(project) ?? 'Try other words, or run wcai search on its own to list components.';
+          const next = withMissingNote('Try other words, or run wcai search on its own to list components.', project);
           return `No matching components. ${next}`;
         }
         const lines = found.components.map(
@@ -219,7 +219,7 @@ function formatComponent(component: ComponentDescription): string {
 }
 
 function failNotFound(tagName: string, project: Project): number {
-  return fail(`No component with the tag name ${tagName}. ${uninstalledHint(project) ?? 'Try wcai search.'}`);
+  return fail(`No component with the tag name ${tagName}. ${withMissingNote('Try wcai search.', project)}`);
 }
 
 function fail(message: string): number {

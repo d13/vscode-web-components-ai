@@ -72,7 +72,7 @@ export interface ComponentUsage {
   /** That reference and the library's other guides for agents, as paths in the project. */
   reference?: string;
   guides: string[];
-  /** Why there are no examples or guides, when the library isn't installed. */
+  /** Why examples and guides are missing, when the library was read from the registry. */
   note?: string;
   /** Where the project already uses the component. */
   projectUsages: { total: number; usages: Usage[] };
@@ -245,7 +245,9 @@ export class Project {
       const name = packageData?.name ?? dependency?.packageName ?? setup.library;
       if (typeof packageData?.version === 'string') setup.version = packageData.version;
       if (dependencyJson.startsWith(registryUrl)) {
-        setup.warnings.push(`${name} isn't installed in this project. Install it first, or this import won't resolve.`);
+        setup.warnings.push(
+          `${name} wasn't found in this project's \`node_modules\`. If it isn't installed, install it first, or this import won't resolve.`,
+        );
       }
 
       const exportsField = packageData?.exports;
@@ -316,7 +318,7 @@ export class Project {
         usage.guides = guidance.guides.map(inProject);
         if (guidance.reference != null) usage.reference = inProject(guidance.reference);
         if (dependency.packageJson.startsWith(registryUrl)) {
-          usage.note = `${usage.library} isn't installed in this project, so its examples and guides can't be read. Install it to see them.`;
+          usage.note = `${usage.library} wasn't found in this project's \`node_modules\`, so its examples and some of its guides are missing. If it isn't installed, install it to see them.`;
         }
       }
       return usage;

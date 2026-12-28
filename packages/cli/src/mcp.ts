@@ -3,7 +3,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import type { Project } from '@wc-ai/core';
 import { componentSections } from '@wc-ai/core';
 import { z } from 'zod';
-import { openProject, uninstalledHint } from './project.js';
+import { openProject, withMissingNote } from './project.js';
 
 const apiEntry = z.object({
   name: z.string(),
@@ -83,10 +83,8 @@ export function createServer(root: string, version: string, exclude: readonly st
       const found = await project.findComponents(query, limit);
       if (found.total > 0) return result(found);
 
-      const hint =
-        uninstalledHint(project) ??
-        (query.trim() ? 'Try other words for it, or an empty query to list every component.' : undefined);
-      return result({ ...found, hint });
+      const advice = query.trim() ? 'Try other words for it, or an empty query to list every component.' : '';
+      return result({ ...found, hint: withMissingNote(advice, project).trim() || undefined });
     },
   );
 
@@ -198,7 +196,7 @@ export function createServer(root: string, version: string, exclude: readonly st
 }
 
 function notFound(tagName: string, project: Project): CallToolResult {
-  const next = uninstalledHint(project) ?? 'Use find_components to search.';
+  const next = withMissingNote('Use find_components to search.', project);
   return { isError: true, content: [{ type: 'text', text: `No component with the tag name ${tagName}. ${next}` }] };
 }
 
