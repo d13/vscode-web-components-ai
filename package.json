@@ -13,6 +13,24 @@
     "AI",
     "Other"
   ],
+  "keywords": [
+    "web components",
+    "custom elements",
+    "custom elements manifest",
+    "cem",
+    "mcp",
+    "mcp server",
+    "model context protocol",
+    "ai",
+    "agents",
+    "copilot",
+    "claude code",
+    "cursor",
+    "codex",
+    "lit",
+    "design system",
+    "component library"
+  ],
   "homepage": "https://github.com/d13/vscode-web-components-ai",
   "bugs": {
     "url": "https://github.com/d13/vscode-web-components-ai/issues"
