@@ -45,6 +45,7 @@ export interface DiscoverOptions {
 interface PackageFile {
   name?: string;
   version?: string;
+  private?: unknown;
   customElements?: unknown;
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
@@ -62,58 +63,69 @@ export async function discoverManifests(
   const { logger, signal } = options ?? {};
   const sources = new Map<string, ManifestSource[]>();
   const add = (source: ManifestSource) => addSource(sources, source);
-  // pnpm links each package's node_modules/<dep> to one store folder, and a workspace links its own
-  // packages there, so the same package turns up at several paths. Its name, version and manifest
-  // path identify it.
-  const canonical = new Map<string, Omit<FoundDependency, 'identity'>>();
+  // pnpm links each package's node_modules/<dep> to one store folder, so the same installed
+  // package turns up at several paths. Its name, version and manifest path identify it.
+  const canonical = new Map<string, DependencySource>();
   const links = new Map<string, string[]>();
   const uninstalledFolders: string[] = [];
 
+  // A workspace links its own packages into node_modules too, and those are found by comparing them.
   const roots = folders.map(f => (f.endsWith('/') ? f : `${f}/`));
-  const packages = new Map<string, { packageJson: string; packageData: PackageFile }[]>();
-  const localNames = new Set<string>();
-  // The project's own packages come first, so one that's also a dependency is listed where its source is.
+  const packages = new Map<string, ProjectPackage[]>();
+  const locals = new Map<string, DependencySource[]>();
+  const notOnRegistry = new Set<string>();
   for (const folder of roots) {
-    const inFolder: { packageJson: string; packageData: PackageFile }[] = [];
+    const inFolder: ProjectPackage[] = [];
     packages.set(folder, inFolder);
     for (const packageJson of await host.findFiles(folder, 'package.json')) {
       if (signal?.aborted) return undefined;
 
       const packageData = await readPackage(host, packageJson, logger);
       if (packageData == null) continue;
-      inFolder.push({ packageJson, packageData });
 
-      const uri = await findPackageManifest(host, packageJson, packageData, logger);
-      if (uri == null) continue;
+      const manifest = await findPackageManifest(host, packageJson, packageData, logger);
+      inFolder.push({ packageJson, packageData, manifest });
 
-      const { name: packageName, version } = packageData;
-      add({ uri, folder, packageJson, packageName, isLocal: true });
-      if (packageName == null) continue;
+      const { name, version } = packageData;
+      if (name == null) continue;
+      if (manifest != null || packageData.private === true) notOnRegistry.add(name);
+      if (manifest == null) continue;
 
-      localNames.add(packageName);
-      const identity = identify(packageName, version, packageJson, uri);
-      if (!canonical.has(identity)) canonical.set(identity, { uri, packageJson, packageName });
+      const identity = identify(name, version, packageJson, manifest);
+      locals.set(identity, [...(locals.get(identity) ?? []), { uri: manifest, packageJson, packageName: name }]);
     }
   }
 
+  /** The project's own package that a dependency is a link to, rather than a published copy of. */
+  const findLinked = async (identity: string, uri: string) => {
+    for (const local of locals.get(identity) ?? []) {
+      if (local.uri === uri || (await haveSameText(host, local.uri, uri))) return local;
+    }
+    return undefined;
+  };
+
   for (const folder of roots) {
     const locked = options?.registry ? await lockedVersions(host, folder) : undefined;
-    for (const { packageJson, packageData } of packages.get(folder) ?? []) {
+    for (const { packageJson, packageData, manifest } of packages.get(folder) ?? []) {
       if (signal?.aborted) return undefined;
+
+      if (manifest != null) {
+        add({ uri: manifest, folder, packageJson, packageName: packageData.name, isLocal: true });
+      }
 
       const declared = { ...packageData.devDependencies, ...packageData.dependencies };
       const found = await mapWithConcurrency(Object.keys(declared), packageReadConcurrency, async name => {
         if (signal?.aborted) return undefined;
         const installed = await findDependencyManifest(host, packageJson, name, folder, logger);
-        if (installed !== null || locked == null || localNames.has(name)) return installed ?? undefined;
+        if (installed !== null || locked == null || notOnRegistry.has(name)) return installed ?? undefined;
         return findRegistryManifest(host, name, locked.get(name) ?? declared[name], logger);
       });
       for (const dependency of found) {
         if (dependency == null) continue;
 
-        const { identity, ...source } = dependency;
-        const first = canonical.get(identity);
-        if (first == null) canonical.set(identity, source);
+        const { identity, hasVersion, ...source } = dependency;
+        const first = (await findLinked(identity, source.uri)) ?? (hasVersion ? canonical.get(identity) : undefined);
+        if (first == null && hasVersion) canonical.set(identity, source);
         if (first != null && first.uri !== source.uri) {
           links.set(first.uri, [...new Set([...(links.get(first.uri) ?? []), source.uri])]);
         }
@@ -155,12 +167,23 @@ function addSource(sources: Map<string, ManifestSource[]>, source: ManifestSourc
   if (!duplicate) existing.push(source);
 }
 
-interface FoundDependency {
+interface ProjectPackage {
+  packageJson: string;
+  packageData: PackageFile;
+  manifest: string | undefined;
+}
+
+interface DependencySource {
   uri: string;
   packageJson: string;
   packageName: string;
+}
+
+interface FoundDependency extends DependencySource {
   /** The package's name, version and manifest path, which identify one install wherever it's linked. */
   identity: string;
+  /** Without a version, the identity can't tell two installs apart. */
+  hasVersion: boolean;
 }
 
 /**
@@ -185,7 +208,7 @@ async function findDependencyManifest(
       if (uri == null) return undefined;
 
       const packageName = packageData.name ?? name;
-      return { uri, packageJson, packageName, identity: identify(packageName, packageData.version, packageJson, uri) };
+      return describeDependency(packageName, packageData, packageJson, uri);
     }
 
     const parent = new URL('../', dir).href;
@@ -214,11 +237,29 @@ async function findRegistryManifest(
   const uri = resolveInPackage(pinned, packageData.customElements);
   if (uri == null || (await host.stat(uri)) == null) return undefined;
   const packageName = packageData.name ?? name;
-  return { uri, packageJson: pinned, packageName, identity: identify(packageName, packageData.version, pinned, uri) };
+  return describeDependency(packageName, packageData, pinned, uri);
+}
+
+function describeDependency(
+  packageName: string,
+  { version }: PackageFile,
+  packageJson: string,
+  uri: string,
+): FoundDependency {
+  const identity = identify(packageName, version, packageJson, uri);
+  return { uri, packageJson, packageName, identity, hasVersion: typeof version === 'string' };
+}
+
+async function haveSameText(host: Host, a: string, b: string): Promise<boolean> {
+  try {
+    const [first, second] = await Promise.all([host.readText(a), host.readText(b)]);
+    return first != null && first === second;
+  } catch {
+    return false;
+  }
 }
 
 function identify(name: string, version: unknown, packageJson: string, manifest: string): string {
-  // Published packages always have a version, so one without is a link to a workspace package.
   return `${name}@${typeof version === 'string' ? version : ''}/${manifest.slice(new URL('./', packageJson).href.length)}`;
 }
 
