@@ -19,7 +19,7 @@ Supercharge your AI coding assistants with web component information from your w
 
 - Browse every library and component in the **Components** view: each component's import, attributes, properties, events, slots and CSS API, and where your project already uses it
 - Copy a component's import, open its documentation, insert it at the cursor, or ask chat about it
-- See which agents are set up to use the MCP server in the **Agents** view, including old 1.2.1 entries left in their configs
+- See which agents are set up to use the MCP server in the **Agents** view, and remove old 1.2.1 entries left in their configs with **Clean Up Old Setup…**
 
 ### 📡 **Model Context Protocol Server**
 

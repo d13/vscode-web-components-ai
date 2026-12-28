@@ -9,6 +9,10 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 - `--exclude <manifest>` leaves a library out of every command and MCP tool, by package name or by its manifest's path or URI. Repeat it for more.
 - Reads `wcai.manifests.exclude` from the project's `.vscode/settings.json`, so libraries excluded there are left out too.
 
+### Changed
+
+- `wcai init` removes the entries that version 1.2.1 of the VS Code extension had people add (`mcp-wcai-http`, `mcp-wcai-sse`, or any at the address in the project's `wcai.mcp.port` and `wcai.mcp.host` settings) from the configs it writes, and says so. The server they point at is gone.
+
 ## [0.1.1] - 2026-12-27
 
 ### Fixed

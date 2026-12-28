@@ -120,6 +120,16 @@
         "icon": "$(add)"
       },
       {
+        "command": "wcai.mcp.cleanUp",
+        "title": "Clean Up Old Setup…",
+        "category": "Web Components AI"
+      },
+      {
+        "command": "wcai.views.agents.cleanUp",
+        "title": "Clean Up Old Setup…",
+        "icon": "$(trash)"
+      },
+      {
         "command": "wcai.views.cemList.refresh",
         "title": "Refresh",
         "icon": "$(refresh)"
@@ -368,7 +378,12 @@
         {
           "command": "wcai.views.agents.openConfig",
           "when": "view == wcai.views.agents && viewItem =~ /^agent-(configured|legacy)$/",
-          "group": "inline"
+          "group": "inline@2"
+        },
+        {
+          "command": "wcai.views.agents.cleanUp",
+          "when": "view == wcai.views.agents && viewItem == agent-legacy",
+          "group": "inline@1"
         }
       ],
       "commandPalette": [
@@ -409,6 +424,10 @@
           "when": "false"
         },
         {
+          "command": "wcai.views.agents.cleanUp",
+          "when": "false"
+        },
+        {
           "command": "wcai.views.cemList.include",
           "when": "false"
         },
@@ -438,7 +457,8 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "package": "vsce package --no-dependencies",
-    "test": "pnpm -r run test",
+    "test": "pnpm run test:extension && pnpm -r run test",
+    "test:extension": "tsc -p tsconfig.test.json && node --test \"out/tests/unit/**/*.test.js\"",
     "package-pre": "pnpm run package --pre-release",
     "pub": "vsce publish --no-dependencies",
     "pub-pre": "vsce publish --no-dependencies --pre-release",

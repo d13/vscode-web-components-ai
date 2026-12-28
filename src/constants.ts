@@ -3,9 +3,22 @@ export const extensionPrefix = 'wcai';
 
 export type SecretKeys = string;
 
-export type DeprecatedGlobalStorage = {};
+export type DeprecatedGlobalStorage = {
+  /** Set by 1.2.1 once its MCP server had started. */
+  firstMcpStartRan: boolean;
+};
 
-export type GlobalStorage = {};
+export type GlobalStorage = {
+  /** The versions last run on this machine. */
+  version: string;
+  preVersion: string;
+  /** The newest versions run on any machine, through Settings Sync. */
+  'synced:version': string;
+  'synced:preVersion': string;
+  /** Messages waiting for a window to have focus. */
+  'pending:cleanUp': boolean;
+  'pending:whatsNew': boolean;
+};
 
 export type DeprecatedWorkspaceStorage = {};
 
@@ -18,4 +31,6 @@ export type CoreCommands =
   | 'setContext'
   | 'workbench.action.openSettings'
   | 'workbench.action.findInFiles'
-  | 'workbench.action.chat.open';
+  | 'workbench.action.chat.open'
+  | 'markdown.showPreview'
+  | 'revealFileInOS';

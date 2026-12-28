@@ -2,6 +2,7 @@ import { join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Logger } from '@wc-ai/core';
 import { portableExcludes, Project, withRegistry } from '@wc-ai/core';
+import { parseJsonc } from './jsonc.js';
 import { nodeHost } from './nodeHost.js';
 
 /** Warnings go to stderr: over MCP, stdout carries the protocol. */
@@ -58,13 +59,4 @@ async function vscodeExcludes(root: string): Promise<string[]> {
     );
     return [];
   }
-}
-
-/** Parses JSON with comments and trailing commas, as VS Code allows in its settings. */
-function parseJsonc(text: string): unknown {
-  const json = text
-    .replace(/^\uFEFF/, '')
-    .replace(/("(?:\\.|[^"\\])*")|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, (_, string?: string) => string ?? ' ')
-    .replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_, string?: string) => string ?? '');
-  return json.trim() === '' ? undefined : JSON.parse(json);
 }

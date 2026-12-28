@@ -7,6 +7,7 @@ import { registerDeferredCommands } from './system/command';
 import { configuration, Configuration } from './system/configuration';
 import { Logger } from './system/logger';
 import { fromString } from './system/version';
+import { trackVersion } from './upgrade';
 import './commands';
 
 export function activate(context: ExtensionContext) {
@@ -40,6 +41,8 @@ export function activate(context: ExtensionContext) {
   const container = Container.create(context, prerelease, extensionVersion);
 
   context.subscriptions.push(...registerDeferredCommands(container));
+
+  void trackVersion(container);
 }
 
 export function deactivate() {

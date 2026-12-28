@@ -3,6 +3,7 @@ import { RelativePattern, ThemeColor, ThemeIcon, TreeItem, TreeItemCollapsibleSt
 import type { AgentId, AgentStatus } from '@wc-ai/cli/init';
 import { agents, agentStatus } from '@wc-ai/cli/init';
 import type { Container } from '../container';
+import { oldServerAddress } from '../mcp/legacy';
 import { supportsMcpDefinitionProvider } from '../system/mcp';
 import { ViewBase } from './base';
 
@@ -86,7 +87,7 @@ export class LegacyEntryNode extends TreeItem {
     super('Old 1.2.1 entry', TreeItemCollapsibleState.None);
     this.id = `${agent.id}:${name}`;
     this.description = name;
-    this.tooltip = `${name} points at the HTTP server 1.2.1 ran, which is gone. Remove it from ${agent.status.file}.`;
+    this.tooltip = `${name} points at the HTTP server 1.2.1 ran, which is gone. Clean it up to remove it from ${agent.status.file}.`;
     this.contextValue = 'agent-legacy';
     this.accessibilityInformation = { label: `Old 1.2.1 entry, ${name}` };
     this.command = { command: 'vscode.open', title: 'Open Config', arguments: [agent.configUri] };
@@ -120,7 +121,8 @@ export class AgentsView extends ViewBase<AgentTreeElement> {
     const perFolder = await Promise.all(
       folders.map(async folder => {
         const rows: AgentTreeElement[] = builtIn ? [new BuiltInAgentNode(folder)] : [];
-        for (const status of await agentStatus(folder.uri.fsPath)) rows.push(new AgentNode(folder, status));
+        for (const status of await agentStatus(folder.uri.fsPath, oldServerAddress()))
+          rows.push(new AgentNode(folder, status));
         return { folder, rows };
       }),
     );

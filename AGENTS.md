@@ -11,7 +11,7 @@ This is a VS Code extension that provides web component information to AI assist
 
 The extension is built on `packages/core` (`@wc-ai/core`, private), a pnpm workspace package that finds and reads manifests in Node and in the browser. It reaches files only through the `Host` interface in `packages/core/src/host.ts` and must not import Node or VS Code modules. With `registry: true` and a host wrapped by `withRegistry`, dependencies that aren't installed are read from cdn.jsdelivr.net at their `package-lock.json` version or declared range; the CLI turns this on (`--offline` or `WCAI_OFFLINE=1` turns it off) and keeps one wrapped host per process, and tests stub `fetch`. The extension uses it through `src/cem/host.ts`, and webpack compiles it from source (`@wc-ai/core` is aliased to `packages/core/src/index.ts`).
 
-`packages/cli` (`@wc-ai/cli`, published on npm) is the `wcai` command: `list`, `search` and `get` print what the core finds, and `wcai mcp` serves the same as MCP tools over stdio (`list_libraries`, `find_components`, `get_component`, `get_setup`, `get_usage`, `find_usages`; `setup` and `usage` are their CLI commands) on `@modelcontextprotocol/server` 2.x, answering both 2026-07-28 and 2025-era clients. `wcai init` adds the server to each agent's project config and a marked block to AGENTS.md, merging and never overwriting; the agent table and launch command live in `packages/cli/src/init.ts`.
+`packages/cli` (`@wc-ai/cli`, published on npm) is the `wcai` command: `list`, `search` and `get` print what the core finds, and `wcai mcp` serves the same as MCP tools over stdio (`list_libraries`, `find_components`, `get_component`, `get_setup`, `get_usage`, `find_usages`; `setup` and `usage` are their CLI commands) on `@modelcontextprotocol/server` 2.x, answering both 2026-07-28 and 2025-era clients. `wcai init` adds the server to each agent's project config and a marked block to AGENTS.md, merging and never overwriting, except that it removes 1.2.1's HTTP servers (`packages/cli/src/legacy.ts`); the agent table and launch command live in `packages/cli/src/init.ts`.
 
 `packages/plugin` is the agent plugin, with two manifests side by side: Agent Plugins 1.0.0 (`plugin.json`, `mcp.json`) and Claude Code (`.claude-plugin/plugin.json`, `.mcp.json`). Its `skills/web-components` skill is also contributed to VS Code through `chatSkills`, so that folder is the one part of `packages/` the VSIX includes. Its MCP files must launch the server exactly as `serverCommand` in `init.ts` does; a test checks this. Validate Claude Code's side with `claude plugin validate packages/plugin`. Build it with `pnpm --filter @wc-ai/cli build`; its tests drive the built server through the SDK client.
 
@@ -125,7 +125,7 @@ The one-liner to verify before handing off:
 pnpm run lint && pnpm run format:check && pnpm run bundle && pnpm test
 ```
 
-`packages/core` and `packages/cli` have tests on Node's built-in test runner (`pnpm test`); the CLI's drive the bundled MCP server with the SDK client. The extension itself has none. To check the extension in a running VS Code, use the `vscode-inspector` MCP server registered in `.mcp.json` (see the `live-inspect` skill in `.claude/skills/`). Otherwise verify extension behavior manually via the Extension Development Host (F5) and, for MCP changes, `@modelcontextprotocol/inspector` against the local server.
+`packages/core` and `packages/cli` have tests on Node's built-in test runner (`pnpm test`); the CLI's drive the bundled MCP server with the SDK client. The extension's pure logic (`src/*.utils.ts` files that don't import VS Code) is tested from `tests/unit`; the rest of it has no tests. To check the extension in a running VS Code, use the `vscode-inspector` MCP server registered in `.mcp.json` (see the `live-inspect` skill in `.claude/skills/`). Otherwise verify extension behavior manually via the Extension Development Host (F5) and, for MCP changes, `@modelcontextprotocol/inspector` against the local server.
 
 ## Hands-Off Actions
 
@@ -186,7 +186,7 @@ pnpm run bundle:extension    # Bundle only the extension entry
 pnpm run bundle:cli          # Bundle only the published CLI (packages/cli/dist/wcai.mjs)
 pnpm run build:e2e-runner    # Build the vscode-inspector's extension-host bridge
 pnpm run watch               # Watch mode for development
-pnpm test                    # Tests for packages/core and packages/cli
+pnpm test                    # Tests for the extension's pure logic, packages/core and packages/cli
 pnpm run clean               # Remove dist/, out/, caches, tsbuildinfo
 ```
 
@@ -227,7 +227,8 @@ pnpm --filter @wc-ai/cli publish             # restricted
 - **`src/mcp/definition-provider.ts`** — Implements VS Code 1.101+'s `McpServerDefinitionProvider`, returning a stdio server per local workspace folder that runs the bundled CLI (`dist/wcai.mjs`) on the editor's Node.js. Changes to how the server is surfaced to VS Code go here.
 - **`packages/cli/src/mcp.ts`** — The MCP server and its tools: `list_libraries`, `find_components`, `get_component`, `get_setup`, `get_usage`, `find_usages`. Tool changes go here, built on the project model in `packages/core`.
 - **`src/cem/locator.ts`, `src/cem/reader.ts`, `src/cem/host.ts`** — The views' discovery and reading, through `@wc-ai/core` with a `workspace.fs` host, plus watchers that rerun discovery after installs and manifest changes.
-- **`src/commands/`** — VS Code command implementations: manifest actions, tree refresh, _MCP Server Information_ and _Set Up Agents…_ (`mcp-install.ts`, which runs the CLI's `init` from `packages/cli/src/init.ts`).
+- **`src/commands/`** — VS Code command implementations: manifest actions, tree refresh, _MCP Server Information_ and _Set Up Agents…_ (`mcp-install.ts`, which runs the CLI's `init` from `packages/cli/src/init.ts`), and _Clean Up Old Setup…_ (`mcp-clean-up.ts`, on `src/mcp/legacy.ts`).
+- **`src/upgrade.ts`** — Records the version that ran, in local and synced global storage with separate keys for pre-releases, and shows a message once after an upgrade. `src/upgrade.utils.ts` decides which.
 - **`src/views/`, `src/views/nodes/`** — The Components view (`componentsView.ts`: libraries, their components and each component's API, import and usages, read through `@wc-ai/core`'s `Project`) and the Agents view (`agentsView.ts`: each agent's setup, from `agentStatus` in `packages/cli/src/init.ts`).
 - **`src/quickpicks/`** — Quick pick / input implementations (e.g., manifest picker).
 - **`src/system/`** — Logging, configuration, decorators, Disposable/EventEmitter utilities, helpers.

@@ -9,7 +9,7 @@ export default tseslint.config(
 
   // TypeScript configuration for .ts files only
   {
-    files: ['src/**/*.ts', 'packages/*/src/**/*.ts', 'packages/*/test/**/*.ts'],
+    files: ['src/**/*.ts', 'packages/*/src/**/*.ts', 'packages/*/test/**/*.ts', 'tests/unit/**/*.ts'],
     extends: [...tseslint.configs.recommended, ...tseslint.configs.recommendedTypeChecked],
     plugins: {
       import: importPlugin,
@@ -18,7 +18,12 @@ export default tseslint.config(
       parserOptions: {
         ecmaVersion: 2022,
         sourceType: 'module',
-        project: ['./tsconfig.node.json', './packages/core/tsconfig.test.json', './packages/cli/tsconfig.test.json'],
+        project: [
+          './tsconfig.node.json',
+          './tsconfig.test.json',
+          './packages/core/tsconfig.test.json',
+          './packages/cli/tsconfig.test.json',
+        ],
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -26,7 +31,12 @@ export default tseslint.config(
       'import/resolver': {
         typescript: {
           alwaysTryTypes: true,
-          project: ['./tsconfig.node.json', './packages/core/tsconfig.test.json', './packages/cli/tsconfig.test.json'],
+          project: [
+            './tsconfig.node.json',
+            './tsconfig.test.json',
+            './packages/core/tsconfig.test.json',
+            './packages/cli/tsconfig.test.json',
+          ],
           noWarnOnMultipleProjects: true,
         },
       },
@@ -107,6 +117,7 @@ export default tseslint.config(
   {
     ignores: [
       'dist/',
+      'out/',
       'packages/*/dist/',
       'packages/*/out/',
       'tests/e2e/runner/dist/',
