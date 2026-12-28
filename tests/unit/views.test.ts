@@ -198,6 +198,23 @@ describe('the Agents view', () => {
     view.dispose();
   });
 
+  it("shows a config that can't be read, and the other agents", async () => {
+    project = await scratch({
+      'app/.cursor/mcp.json/folder.txt': '',
+      'app/.mcp.json': { mcpServers: { wcai: other } },
+    });
+    openFolders(project.path('app'));
+    const view = new AgentsView(project.container);
+    await view.refresh();
+    assert.deepEqual(show(view).slice(0, 3), [
+      'GitHub Copilot: built in',
+      'Claude Code: .mcp.json',
+      "Grok Build (formerly Cursor): can't be read",
+    ]);
+    assert.deepEqual(state.messages, []);
+    view.dispose();
+  });
+
   it('shows no group when nothing old is left', async () => {
     project = await scratch({ 'app/package.json': {}, 'home/.cursor/mcp.json': { mcpServers: { other } } });
     openFolders(project.path('app'));

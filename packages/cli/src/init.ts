@@ -148,6 +148,8 @@ export interface AgentStatus {
   legacy: string[];
   /** The config exists but isn't plain JSON, so it was searched as text. */
   unparsed: boolean;
+  /** Why the config couldn't be read. */
+  error?: string;
 }
 
 /** Whether each agent's project config has the wcai server, and any old 1.2.1 servers left in it. */
@@ -168,7 +170,9 @@ export async function agentStatus(root: string, old: OldAddress = { ports: [] })
       try {
         text = await readText(join(root, agent.file));
       } catch (error) {
-        if (!(error instanceof NotUtf8Error)) throw error;
+        if (!(error instanceof NotUtf8Error)) {
+          return { ...status, error: error instanceof Error ? error.message : String(error) };
+        }
         text = guessText(error.data);
         isUtf8 = false;
       }

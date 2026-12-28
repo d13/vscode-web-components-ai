@@ -263,6 +263,15 @@ describe('init', () => {
     assert.doesNotMatch(claude.note, /left alone/);
   });
 
+  it("reports a config that can't be read, and the other agents", async () => {
+    await project({ '.mcp.json': JSON.stringify({ mcpServers: { wcai: serverCommand } }) });
+    await mkdir(join(root, '.cursor/mcp.json'), { recursive: true });
+    const [claude, cursor] = await agentStatus(root);
+    assert.equal(claude.configured, true);
+    assert.equal(cursor.configured, false);
+    assert.ok(cursor.error);
+  });
+
   it('leaves a config alone when writing it back would lose something', async () => {
     const texts = [
       '{ "mcpServers": { "a": {} }, "mcpServers": { "b": {} } }',

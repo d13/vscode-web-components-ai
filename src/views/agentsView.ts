@@ -66,6 +66,10 @@ export class AgentNode extends TreeItem {
       this.iconPath = new ThemeIcon('pass', new ThemeColor('testing.iconPassed'));
       this.description = status.file;
       this.tooltip = `${status.file} starts the wcai server.`;
+    } else if (status.error != null) {
+      this.iconPath = new ThemeIcon('warning', new ThemeColor('problemsWarningIcon.foreground'));
+      this.description = "can't be read";
+      this.tooltip = `${status.file} can't be read: ${status.error}`;
     } else {
       this.iconPath = new ThemeIcon('circle-large-outline');
       this.description = 'not set up';
@@ -74,6 +78,7 @@ export class AgentNode extends TreeItem {
 
     this.accessibilityInformation = { label: `${status.name}, ${String(this.description)}` };
     this.contextValue = status.configured || status.legacy.length > 0 ? 'agent-configured' : 'agent-unconfigured';
+    if (status.error != null) this.contextValue = 'agent-unreadable';
     if (this.contextValue === 'agent-configured') {
       this.command = { command: 'vscode.open', title: 'Open Config', arguments: [this.configUri] };
     }
