@@ -18,8 +18,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Fixed
 
-- _Set Up Agents…_ no longer deletes text from an `AGENTS.md` where one of the `wcai` block's markers is missing.
-- _Set Up Agents…_ and _Clean Up Old Setup…_ leave files that aren't saved as UTF-8 alone, such as ones Windows PowerShell writes, instead of corrupting them.
+- _Set Up Agents…_ no longer deletes text from an `AGENTS.md` where the `wcai` block's end marker is missing, or that quotes the markers in its text or a code block.
+- _Set Up Agents…_ and _Clean Up Old Setup…_ leave files that aren't saved as UTF-8 alone, such as ones Windows PowerShell writes, instead of corrupting them. The Agents view shows the old entries in them.
+- _Set Up Agents…_ and _Clean Up Old Setup…_ leave JSON configs with repeated keys, or numbers that editing would change, for you to edit, and keep mixed line endings in `AGENTS.md` and Codex's config.
+- _Set Up Agents…_ carries on when it can't write one of the files, and says which.
 - _Set Up Agents…_ recognises a `wcai` server in a config with comments, keeps a config's indentation, and says what it set up when it couldn't update everything.
 - Devin Desktop, formerly Windsurf, is no longer said to run the MCP server itself, because it ignores servers from extensions. _Clean Up Old Setup…_ now checks its new config file too.
 

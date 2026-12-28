@@ -105,6 +105,12 @@ describe('removeEntries', () => {
     assert.equal(removeAll(JSON.stringify(config), 'json'), JSON.stringify(expected));
   });
 
+  it('leaves JSON that writing back would change to a person', () => {
+    const text = '{ "id": 12345678901234567890, "mcpServers": { "mcp-wcai-http": {} } }';
+    assert.match(findLegacyEntries(text, 'json', none)[0].manual ?? '', /repeated keys or numbers/);
+    assert.equal(removeAll(text, 'json'), undefined);
+  });
+
   it('changes nothing when there is nothing to remove', () => {
     assert.equal(removeAll('{"mcpServers":{"other":{}}}', 'json'), undefined);
     assert.equal(removeAll('[mcp_servers.other]\nurl = "x"\n', 'toml'), undefined);
@@ -175,11 +181,14 @@ describe('config files', () => {
   it("lists what's in a file that isn't UTF-8, to remove by hand", async () => {
     const folder = await mkdtemp(join(tmpdir(), 'wcai-legacy-'));
     try {
-      for (const encoding of ['latin1', 'utf16le'] as const) {
-        const original = Buffer.from(
-          '\ufeff{ "mcpServers": { "café": {}, "mcp-wcai-http": {} } }'.slice(encoding === 'latin1' ? 1 : 0),
-          encoding,
-        );
+      const text = '{ "mcpServers": { "café": {}, "mcp-wcai-http": {} } }';
+      const encodings = {
+        latin1: Buffer.from(text, 'latin1'),
+        utf16le: Buffer.from(`\ufeff${text}`, 'utf16le'),
+        utf16be: Buffer.from(`\ufeff${text}`, 'utf16le').swap16(),
+        utf16beWithoutMark: Buffer.from(text, 'utf16le').swap16(),
+      };
+      for (const [encoding, original] of Object.entries(encodings)) {
         const config = { agent: 'Cursor', file: join(folder, encoding), format: 'json' } as const;
         await writeFile(config.file, original);
 

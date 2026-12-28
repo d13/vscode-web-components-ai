@@ -207,6 +207,78 @@ describe('init', () => {
     }
   });
 
+  it('takes only markers alone on their line, outside code, for its block', async () => {
+    const quoted = [
+      'The part between `<!-- wcai:start -->` and `<!-- wcai:end -->` is written by wcai.\n',
+      '```md\n<!-- wcai:start -->\nexample\n<!-- wcai:end -->\n```\n',
+    ];
+    for (const text of quoted) {
+      await project({ 'AGENTS.md': `${text}\n<!-- wcai:start -->\nold text\n<!-- wcai:end -->\n` });
+      assert.equal(outcomes(await init(root, ['claude']))['AGENTS.md'], 'updated');
+      const updated = await read('AGENTS.md');
+      assert.ok(updated.startsWith(`${text}\n<!-- wcai:start -->\n## Web components`), text);
+      assert.doesNotMatch(updated, /old text/);
+      await rm(root, { recursive: true });
+    }
+
+    await project({ 'AGENTS.md': '```sh\nnever closed\n' });
+    await init(root, ['claude']);
+    assert.equal(outcomes(await init(root, ['claude']))['AGENTS.md'], 'unchanged');
+  });
+
+  it('leaves a config alone when writing it back would lose something', async () => {
+    const texts = [
+      '{ "mcpServers": { "a": {} }, "mcpServers": { "b": {} } }',
+      '{ "mcpServers": { "a": { "x": 1 }, "a": { "y": 1 } } }',
+      '{ "id": 12345678901234567890 }',
+    ];
+    for (const text of texts) {
+      await project({ '.mcp.json': text });
+      const [claude] = await init(root, ['claude']);
+      assert.equal(claude.outcome, 'skipped', text);
+      assert.match(claude.note, /repeated keys or numbers/);
+      assert.ok(claude.entry);
+      assert.equal(await read('.mcp.json'), text);
+      await rm(root, { recursive: true });
+    }
+
+    await project({ '.mcp.json': '{ "path": "a\\/b", "name": "caf\\u00e9", "n": [1, -2.5, true, null] }' });
+    assert.equal(outcomes(await init(root, ['claude']))['.mcp.json'], 'added');
+  });
+
+  it('keeps mixed line endings as they are', async () => {
+    const text = '# Rules\r\n\nUse tabs.\n';
+    await project({ 'AGENTS.md': text });
+    await init(root, ['claude']);
+    assert.ok((await read('AGENTS.md')).startsWith(text));
+  });
+
+  it("goes on when one file can't be written, and says why", async () => {
+    await project();
+    await mkdir(join(root, 'AGENTS.md'));
+    const changes = await init(root, ['claude', 'cursor']);
+    assert.deepEqual(outcomes(changes), {
+      '.mcp.json': 'added',
+      '.cursor/mcp.json': 'added',
+      'AGENTS.md': 'skipped',
+    });
+    assert.match(changes[2].failed ?? '', /EISDIR/);
+  });
+
+  it("reports what's in a config that isn't UTF-8", async () => {
+    const text = '{ "mcpServers": { "café": {}, "wcai": {}, "mcp-wcai-http": {} } }';
+    await project({
+      '.mcp.json': Buffer.from(text, 'latin1'),
+      '.cursor/mcp.json': Buffer.from(`\ufeff${text}`, 'utf16le'),
+    });
+    for (const { configured, legacy, unparsed } of (await agentStatus(root)).slice(0, 2)) {
+      assert.deepEqual(
+        { configured, legacy, unparsed },
+        { configured: true, legacy: ['mcp-wcai-http'], unparsed: true },
+      );
+    }
+  });
+
   it('keeps the rest of AGENTS.md and updates only its own block', async () => {
     await project({
       'AGENTS.md': '# Rules\n\nUse tabs.\n\n<!-- wcai:start -->\nold text\n<!-- wcai:end -->\n\n## Tests\n',

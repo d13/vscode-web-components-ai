@@ -15,13 +15,15 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 - A component that matches every word of a search, with at least one in its tag name, ranks first.
 - When a component isn't found and the project has no `node_modules` folder, the tools and commands say that libraries may be missing, and say when offline mode stops them being looked up.
 - `get_setup` and `get_usage` say when a library wasn't found in `node_modules`, so its import may not work yet and its examples are missing.
-- When `wcai init` leaves a config alone, it prints the entry to add, and says whether the config has comments, starts with a byte order mark or isn't valid.
+- When `wcai init` leaves a config alone, it prints the entry to add, and says why it was left alone and where the entry goes.
 
 ### Fixed
 
-- `wcai init` no longer deletes text from an `AGENTS.md` where one of the `wcai` block's markers is missing.
+- `wcai init` no longer deletes text from an `AGENTS.md` where the `wcai` block's end marker is missing, or that quotes the markers in its text or a code block.
 - `wcai init` leaves files that aren't saved as UTF-8 alone, such as ones Windows PowerShell writes, instead of corrupting them.
 - `wcai init` recognises a `wcai` server in a config with comments, leaves a config whose `mcpServers` isn't an object alone, and keeps a config's indentation.
+- `wcai init` leaves JSON configs with repeated keys, or numbers that editing would change, alone, and keeps mixed line endings in `AGENTS.md` and Codex's config.
+- `wcai init` carries on when it can't write one of the files, and says why.
 
 ## [0.2.1] - 2026-12-28
 
