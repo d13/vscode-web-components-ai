@@ -165,6 +165,7 @@ export function legacyHomeConfigs(home: string, platform: NodeJS.Platform = proc
     json('Gemini CLI', home, '.gemini', 'settings.json'),
     json('Kiro', home, '.kiro', 'settings', 'mcp.json'),
     json('Windsurf', home, '.codeium', 'windsurf', 'mcp_config.json'),
+    json('Devin Desktop', platform === 'win32' ? appData : join(home, '.config'), 'devin', 'mcp_config.json'),
     json('Trae', appData, 'Trae', 'User', 'mcp.json'),
     json('Void', home, '.void-editor', 'mcp.json'),
     json('Amp', home, '.config', 'amp', 'settings.json'),

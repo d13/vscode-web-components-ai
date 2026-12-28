@@ -7,5 +7,8 @@ export async function supportsMcpDefinitionProvider(hostAppName?: string): Promi
   // TODO: Kiro supports MCP definition provider, but doesn't appear in its MCP list, so ignore it for now
   if (hostAppName === 'kiro') return false;
 
+  // Devin Desktop has the API, but it does nothing
+  if (hostAppName === 'devin-desktop') return false;
+
   return lm.registerMcpServerDefinitionProvider != null;
 }

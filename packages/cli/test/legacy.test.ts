@@ -194,6 +194,15 @@ describe('config files', () => {
     }
   });
 
+  it("looks in both of Devin Desktop's configs, old and new", () => {
+    const files = (platform: NodeJS.Platform) => legacyHomeConfigs('/fake-home', platform).map(c => c.file);
+    for (const platform of ['darwin', 'linux'] as const) {
+      assert.ok(files(platform).includes(join('/fake-home', '.config', 'devin', 'mcp_config.json')), platform);
+    }
+    assert.ok(files('win32').includes(join('/fake-home', 'AppData', 'Roaming', 'devin', 'mcp_config.json')));
+    assert.ok(files('darwin').includes(join('/fake-home', '.codeium', 'windsurf', 'mcp_config.json')));
+  });
+
   it('keeps every home config inside the given home folder', () => {
     for (const platform of ['darwin', 'win32', 'linux'] as const) {
       for (const { file } of legacyHomeConfigs('/fake-home', platform))

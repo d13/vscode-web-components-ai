@@ -96,9 +96,9 @@ codex mcp add wcai -- npx -y @wc-ai/cli mcp
 
 `init` writes `.gemini/settings.json`.
 
-### Windsurf and Devin Desktop
+### Devin Desktop (formerly Windsurf)
 
-Add the configuration above, with `--root`, to `~/.codeium/windsurf/mcp_config.json`.
+Add the configuration above, with `--root`, to `~/.config/devin/mcp_config.json`, or `%APPDATA%\devin\mcp_config.json` on Windows. In versions still named Windsurf, use `~/.codeium/windsurf/mcp_config.json`.
 
 ### Cline
 
