@@ -18,10 +18,10 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 ### Fixed
 
 - npm shows this package's README, which 0.1.0 and 0.1.1 were published without.
-- `get_component` works for components whose manifest has unnamed events, or defaults that aren't text. A malformed manifest no longer stops the tools from answering for the other libraries.
+- `get_component` works for components whose manifest has unnamed events, or defaults or slot names that aren't text. A malformed manifest no longer stops the tools from answering for the other libraries.
 - `customElements` and module paths are used only when they stay inside their package, so a package can't make `wcai` read or request anything else, and `--offline` always holds.
 - `get_setup` gives the built file when a package ships its source too, and finds the file that matches the package's `exports`.
-- A failed request to jsDelivr is tried again on the next call, instead of making every later call fail.
+- A failed request to jsDelivr no longer makes every later call fail. HTTP errors are tried again on the next call. After a timeout or a network error, `wcai` leaves jsDelivr alone for a minute, so calls don't each wait for it.
 - `wcai init` recognises a Codex server however its TOML is written, instead of adding a second one that makes the file invalid. It leaves `CLAUDE.md` alone when it's a link to `AGENTS.md`, or imports it in the middle of a line.
 - `wcai init` keeps a file's CRLF line endings, and no longer rewrites its block in `AGENTS.md` each time on Windows.
 - `find_usages` and `get_usage` skip folders they can't read, and Nuxt's `.output`.

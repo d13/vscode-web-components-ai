@@ -8,13 +8,13 @@ export function modulePathCandidates(modulePath: string): string[] {
   const path = modulePath.replace(/^(\.\/|\/)+/, '');
   const withoutSrc = path.replace(/^src\//, '');
   const paths = [path, `dist/${path}`, `cdn/${path}`, `dist/${withoutSrc}`, withoutSrc];
-  const candidates = paths.flatMap(p => [p, p.replace(/\.ts$/, '.js')]);
+  const candidates = paths.flatMap(p => [p, p.replace(/\.tsx?$/, '.js')]);
   return [...new Set(candidates)];
 }
 
 /** The same paths with TypeScript sources last, since a package that ships both means the built file to be loaded. */
 export function builtFirst(paths: readonly string[]): string[] {
-  const isSource = (path: string) => path.endsWith('.ts');
+  const isSource = (path: string) => /\.tsx?$/.test(path);
   return [...paths.filter(p => !isSource(p)), ...paths.filter(isSource)];
 }
 
