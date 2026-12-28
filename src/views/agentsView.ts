@@ -49,9 +49,10 @@ export class AgentNode extends TreeItem {
 
     this.id = `agents:${folder.uri.toString()}:${status.id}`;
     this.children = status.legacy.map(
-      name =>
+      (name, index) =>
         new LegacyEntryNode(this.configUri, {
-          id: `${this.id}:${name}`,
+          // A file can have the same name in two groups of servers.
+          id: `${this.id}:${name}:${index}`,
           label: 'Old 1.2.1 entry',
           description: name,
           tooltip: `${name} points at the HTTP server 1.2.1 ran, which is gone. Clean it up to remove it from ${status.file}.`,

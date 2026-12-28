@@ -58,7 +58,8 @@ class Uri {
     return decodeURIComponent(this.url.pathname);
   }
   get fsPath(): string {
-    return fileURLToPath(this.url);
+    // VS Code gives Windows drives in lower case, unlike Node.
+    return fileURLToPath(this.url).replace(/^[A-Z]:/, drive => drive.toLowerCase());
   }
   toString(): string {
     return this.url.href;
@@ -162,6 +163,7 @@ export const vscode = {
   EventEmitter,
   ExtensionMode: { Production: 1, Development: 2, Test: 3 },
   McpStdioServerDefinition,
+  QuickPickItemKind: { Separator: -1, Default: 0 },
   RelativePattern: class {},
   ThemeColor: class {},
   ThemeIcon,
@@ -186,6 +188,8 @@ export const vscode = {
     createOutputChannel: () => ({ appendLine: () => {}, dispose: () => {} }),
     showErrorMessage: showMessage,
     showInformationMessage: showMessage,
+    /** Accepts what's ticked to start with. */
+    showQuickPick: (items: { picked?: boolean }[]) => Promise.resolve(items.filter(i => i.picked)),
     showWarningMessage: showMessage,
   },
   workspace: {

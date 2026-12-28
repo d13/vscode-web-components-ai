@@ -1,8 +1,8 @@
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { WorkspaceFolder } from 'vscode';
-import { ConfigurationTarget, env, ExtensionMode, workspace } from 'vscode';
+import { ConfigurationTarget, env, ExtensionMode, Uri, workspace } from 'vscode';
 import type { AgentId } from '@wc-ai/cli/init';
 import { agentIds, agents, projectConfigs } from '@wc-ai/cli/init';
 import type { LegacyConfig, LegacyEntry, OldAddress } from '@wc-ai/cli/legacy';
@@ -98,12 +98,17 @@ function userLocations({ context }: Container): Location[] {
   return locations;
 }
 
+/** The path as VS Code gives it. It writes Windows drives in lower case, and Node doesn't. */
+function comparablePath(file: string): string {
+  return Uri.file(file).fsPath;
+}
+
 async function findInLocations(locations: Location[], file?: string): Promise<OldItem[]> {
   const old = oldServerAddress();
   const unique = new Map<string, Location>();
   for (const location of locations) {
-    const path = resolve(location.config.file);
-    if (!unique.has(path) && (file == null || path === resolve(file))) unique.set(path, location);
+    const path = comparablePath(location.config.file);
+    if (!unique.has(path) && (file == null || path === comparablePath(file))) unique.set(path, location);
   }
 
   const inFiles = await Promise.all(
@@ -126,8 +131,8 @@ async function findInLocations(locations: Location[], file?: string): Promise<Ol
 /** The old servers in configs outside any project, which every project's agents use. */
 export function findOldUserItems(container: Container): Promise<OldItem[]> {
   // A home folder open as a project has its configs listed there.
-  const open = new Set(projectLocations().map(l => resolve(l.config.file)));
-  return findInLocations(userLocations(container).filter(l => !open.has(resolve(l.config.file))));
+  const open = new Set(projectLocations().map(l => comparablePath(l.config.file)));
+  return findInLocations(userLocations(container).filter(l => !open.has(comparablePath(l.config.file))));
 }
 
 /** Everything 1.2.1's setup left in the open folders, the home folder and settings, or only in `file`. */
