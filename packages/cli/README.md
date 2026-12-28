@@ -36,6 +36,18 @@ Any other MCP client can run the server directly:
 
 In VS Code, the [Web Component AI Tools](https://marketplace.visualstudio.com/items?itemName=d13.vscode-web-components-ai) extension runs this server for you.
 
+## Approving the server and its tools
+
+After `init`, your agent asks you to approve the `wcai` server, or to trust the project folder, before it loads.
+
+Agents can also ask before each tool call. The tools are marked read-only, but that doesn't stop Claude Code, Copilot CLI or VS Code's newer Copilot chat from asking. To allow them all:
+
+| Agent       | How                                                                                                      |
+| ----------- | -------------------------------------------------------------------------------------------------------- |
+| Claude Code | Start it with `--allowedTools "mcp__wcai__*"`                                                            |
+| Copilot CLI | Start it with `--allow-tool=wcai`                                                                        |
+| VS Code     | Run _Chat: Manage Tool Approval_ and choose _Run any tool without approval_ for _Web Component AI Tools_ |
+
 ## MCP tools
 
 | Tool              | Returns                                                                                               |
