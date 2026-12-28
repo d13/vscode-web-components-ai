@@ -83,4 +83,25 @@ describe('Set Up Agents…', () => {
       'wcai',
     ]);
   });
+
+  it('says the agent will ask for approval, only when it added the server', async () => {
+    project = await scratch({ 'app/.mcp.json': { mcpServers: { other } } });
+    openFolders(project.path('app'));
+    await new McpInstallCommand(project.container).execute();
+    assert.match(state.messages[0], /^Set up Claude Code .*Claude Code will ask you to approve the wcai server/);
+
+    await new McpInstallCommand(project.container).execute();
+    assert.equal(state.messages[1], 'Claude Code already uses the Web Component AI Tools MCP server.');
+  });
+
+  it("opens the files that aren't UTF-8", async () => {
+    const text = Buffer.from('\ufeff# Rules\r\n', 'utf16le');
+    project = await scratch({ 'app/.mcp.json': '{}', 'app/AGENTS.md': text, 'app/CLAUDE.md': text });
+    openFolders(project.path('app'));
+    state.press = ['Open Files'];
+    await new McpInstallCommand(project.container).execute();
+
+    assert.match(state.messages[0], /Couldn't update AGENTS\.md, CLAUDE\.md, which aren't saved as UTF-8/);
+    assert.deepEqual(state.press, []);
+  });
 });

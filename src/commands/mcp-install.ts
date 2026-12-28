@@ -1,8 +1,9 @@
 import type { QuickPickItem, WorkspaceFolder } from 'vscode';
-import { window, workspace } from 'vscode';
+import { Uri, window, workspace } from 'vscode';
 import type { AgentId, Change } from '@wc-ai/cli/init';
 import { agentIds, agents, detectAgents, init } from '@wc-ai/cli/init';
 import type { Container } from '../container';
+import { executeCoreCommand } from '../system/command';
 import { command } from '../system/decorators/command';
 import { AgentNode } from '../views/agentsView';
 import { CommandBase } from './base';
@@ -58,32 +59,49 @@ export class McpInstallCommand extends CommandBase {
     const removed = [...new Set(changes.flatMap(c => c.removed ?? []))];
     const removedNote = removed.length > 0 ? ` Removed the old ${removed.join(' and ')}.` : '';
 
+    const names = picked.map(p => p.label).join(', ');
+    const approvalNote = changes.some(c => c.addedServer)
+      ? ` ${picked.length === 1 ? names : 'Each agent'} will ask you to approve the wcai server, or to trust the folder, before it loads.`
+      : '';
+
     if (skipped.length > 0) {
       const list = (changes: Change[]) => changes.map(c => c.file).join(', ');
-      const byHand = skipped.filter(c => !c.notUtf8);
+      const byHand = skipped.filter(c => !c.notUtf8 && c.failed == null);
       const notUtf8 = skipped.filter(c => c.notUtf8);
+      const failed = skipped.filter(c => c.failed != null);
       const message = [
         written.length > 0 ? `Updated ${written.join(', ')}.` : '',
         byHand.length > 0
           ? `Couldn't update ${list(byHand)}, which can't be edited safely. Copy the config and add the wcai server by hand.`
           : '',
         notUtf8.length > 0
-          ? `Couldn't update ${list(notUtf8)}, which isn't saved as UTF-8. Save it as UTF-8 and run Set Up Agents… again.`
+          ? `Couldn't update ${list(notUtf8)}, which ${notUtf8.length === 1 ? "isn't saved as UTF-8. Save it" : "aren't saved as UTF-8. Save them"} as UTF-8 and run Set Up Agents… again.`
           : '',
+        ...failed.map(c => `Couldn't update ${c.file}: ${c.failed}.`),
       ]
         .filter(Boolean)
         .join(' ');
       const copy = { title: 'Copy Config' };
-      const choice = await window.showWarningMessage(message + removedNote, ...(byHand.length > 0 ? [copy] : []));
-      if (choice === copy) void copyMcpConfig();
+      const open = { title: notUtf8.length === 1 ? 'Open File' : 'Open Files' };
+      const choice = await window.showWarningMessage(
+        message + removedNote + approvalNote,
+        ...(byHand.length > 0 ? [copy] : []),
+        ...(notUtf8.length > 0 ? [open] : []),
+      );
+      if (choice === copy) {
+        void copyMcpConfig();
+      } else if (choice === open) {
+        for (const { file } of notUtf8) {
+          await executeCoreCommand('vscode.open', Uri.joinPath(folder.uri, file), { preview: false });
+        }
+      }
       return;
     }
 
-    const names = picked.map(p => p.label).join(', ');
     void window.showInformationMessage(
       written.length > 0
-        ? `Set up ${names} to use the Web Component AI Tools MCP server. Updated ${written.join(', ')}.${removedNote}`
-        : `${names} already use the Web Component AI Tools MCP server.`,
+        ? `Set up ${names} to use the Web Component AI Tools MCP server. Updated ${written.join(', ')}.${removedNote}${approvalNote}`
+        : `${names} already ${picked.length === 1 ? 'uses' : 'use'} the Web Component AI Tools MCP server.`,
     );
   }
 }
