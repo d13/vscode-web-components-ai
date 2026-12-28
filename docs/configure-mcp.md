@@ -55,8 +55,6 @@ With no agents named, `init` sets up the agents your project already uses, or Cl
 
 Both ways merge into existing files and never overwrite an existing `wcai` entry. Grok Build and Claude Code ask you to approve a project's MCP servers the first time; in the older `cursor-agent` command, `cursor-agent mcp enable wcai` approves it. Grok Build's terminal UI, `grok`, reads `.cursor/mcp.json` too. Copilot CLI loads the server once you trust the folder. Configs with comments are left alone for you to edit. They also add a short block to `AGENTS.md` telling agents when to use the tools, and point `CLAUDE.md` at it when one exists. Commit the files so everyone on the project gets the server.
 
-If an agent on Windows can't start the server, use `"command": "cmd"` and `"args": ["/c", "npx", "-y", "@wc-ai/cli", "mcp"]` in your own user-level config, not the project's, which others may use on a Mac.
-
 ## Allow the tools without asking
 
 Agents can ask before each tool call. The tools are marked read-only, but that doesn't stop Claude Code, Copilot CLI or VS Code's newer Copilot chat from asking. To allow them all:

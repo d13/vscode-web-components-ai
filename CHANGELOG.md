@@ -15,15 +15,15 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 ### Changed
 
 - The Agents view lists the agents your project uses, and puts the rest in a collapsed _Other supported agents_ row.
-- Chat finds components by other common names, such as "modal" for a dialog and "alert" for a callout, and ranks a component that matches every word first.
-- Chat is told when libraries may be missing because the project has no `node_modules` folder, and when a library must be installed before its import works.
+- Chat finds components by other common names, such as "modal" for a dialog and "alert" for a callout, and ranks a component first when it matches every word, with at least one in its tag name.
+- Chat is told when libraries may be missing because the project has no `node_modules` folder, and that an import may not work if a library isn't installed.
 - Clearer messages, tooltips and settings, and the view menu's commands are named in full in the command palette.
 - `get_setup` says that the import needs a bundler or an import map, and where to look for a library's stylesheet.
 - Cursor is now called Grok Build (formerly Cursor). Its config files are the same.
 
 ### Fixed
 
-- Grok Build is no longer said to run the MCP server itself, because it ignores servers from extensions. Use _Set Up Agents…_ for it.
+- Grok Build is no longer said to run the MCP server itself, because it doesn't use servers registered through VS Code's API. Use _Set Up Agents…_ for it.
 - The manifest picker's _Locate manifests_ and _Update located manifests_ labels were the wrong way round.
 - _Set Up Agents…_ no longer deletes text from an `AGENTS.md` where the `wcai` block's end marker is missing, or that quotes the markers in its text or a code block.
 - _Set Up Agents…_ and _Clean Up Old Setup…_ leave files that aren't saved as UTF-8 alone, such as ones Windows PowerShell writes, instead of corrupting them. The Agents view shows the old entries in them.
@@ -31,7 +31,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 - The _Agents_ view shows an agent whose config can't be read, instead of failing to refresh.
 - _Set Up Agents…_ carries on when it can't write one of the files, and says which.
 - _Set Up Agents…_ recognises a `wcai` server in a config with comments, keeps a config's indentation, and says what it set up when it couldn't update everything.
-- Devin Desktop, formerly Windsurf, is no longer said to run the MCP server itself, because it ignores servers from extensions. _Clean Up Old Setup…_ now checks its new config file too.
+- Devin Desktop, formerly Windsurf, is no longer said to run the MCP server itself, because it doesn't use servers registered through VS Code's API. _Clean Up Old Setup…_ now checks its new config file too.
 
 ## [1.3.1] - 2026-12-28
 

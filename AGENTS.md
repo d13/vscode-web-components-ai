@@ -1,6 +1,6 @@
 # AGENTS.md
 
-> Guidance for AI-powered coding assistants (Augment Agent Mode, Augment Auggie CLI, Copilot Agent Mode, Claude Code, Cursor, Windsurf, etc.) and human contributors when working with code in this repository.
+> Guidance for AI-powered coding assistants (Augment Agent Mode, Augment Auggie CLI, Copilot Agent Mode, Claude Code, Grok Build (formerly Cursor), Devin Desktop (formerly Windsurf), etc.) and human contributors when working with code in this repository.
 > Read this before writing, editing, or executing anything in this repo.
 
 This is the single source of truth for agent guidance in this repo. There is no `.cursorrules`, `CLAUDE.md`, `.windsurfrules`, `GEMINI.md`, or `.github/copilot-instructions.md`; any such file added later must defer to this one. Do not create nested `AGENTS.md` files without discussion.

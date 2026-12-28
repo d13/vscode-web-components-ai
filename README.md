@@ -56,7 +56,7 @@ Install this extension by clicking `Install` on the banner above, or from the Ex
 
 ### AI Assistant Integration
 
-In VS Code, the extension registers the MCP server with AI chat automatically. Run `MCP: List Servers` in the command palette to see it. In editors that don't take servers from extensions, such as Grok Build and Devin Desktop, set up the editor's own agent as below.
+In VS Code, the extension registers the MCP server with AI chat automatically. Run `MCP: List Servers` in the command palette to see it. In editors where the extension can't register the server, such as Grok Build and Devin Desktop, set up the editor's own agent as below.
 
 To use it with other agents, run **Set Up Agents…** from the Agents view or the command palette, or run `npx -y @wc-ai/cli init` in your project. Other agents run the server from [`@wc-ai/cli`](https://www.npmjs.com/package/@wc-ai/cli), which needs Node.js 22 or later. See the **[Integrating with the MCP Server](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md)** guide for Claude Code, Grok Build, Codex, Gemini CLI, Kiro, Devin Desktop, Cline and more.
 
