@@ -4,6 +4,8 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
 ### Added
 
 - `find_components` and `wcai search` find components by other common names, such as "modal" for a dialog and "alert" for a callout. They rank below direct matches.

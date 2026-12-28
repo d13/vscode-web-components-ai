@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-28
+
+This pre-release is a preview of 2.0. It improves component search, makes setting up agents safer for your existing files, and shows the agents your project uses first.
+
 ### Added
 
 - Adds screenshots to the README, and keywords to find the extension by in the Marketplace.
@@ -165,7 +169,8 @@ This pre-release is a preview of 2.0. It replaces the in-process HTTP and SSE MC
 
 - Initial development of the project, super basic functionality.
 
-[unreleased]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.1...HEAD
+[unreleased]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.2...HEAD
+[1.3.2]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/d13/vscode-web-components-ai/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/d13/vscode-web-components-ai/compare/v1.2.0...v1.2.1
