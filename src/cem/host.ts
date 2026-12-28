@@ -47,6 +47,7 @@ export const coreLogger: CoreLogger = {
   },
 };
 
+/** Also true for a URI no file system here can open, which VS Code reports as unavailable. */
 function isFileNotFound(error: unknown): boolean {
-  return error instanceof FileSystemError && error.code === 'FileNotFound';
+  return error instanceof FileSystemError && (error.code === 'FileNotFound' || error.code === 'Unavailable');
 }

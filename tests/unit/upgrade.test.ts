@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { getUpgrade } from '../../src/upgrade.utils';
+import { getUpgrade, nextMessage } from '../../src/upgrade.utils';
 
 const nothing = { serverRan: false, hasSettings: false };
 
@@ -47,5 +47,21 @@ describe('getUpgrade', () => {
   it('treats a new machine with synced settings as new, not as an upgrade', () => {
     const upgrade = getUpgrade('2.0.0', { syncedVersion: '2.0.0' }, { serverRan: false, hasSettings: true });
     assert.equal(upgrade.cleanUp, false);
+  });
+});
+
+describe('nextMessage', () => {
+  it('offers the clean-up only when something still points at the old server', () => {
+    assert.equal(nextMessage({ cleanUp: true, whatsNew: false }, false), undefined);
+    assert.equal(nextMessage({ cleanUp: true, whatsNew: false }, true), 'cleanUp');
+  });
+
+  it("shows what's new when there is nothing to clean up", () => {
+    assert.equal(nextMessage({ cleanUp: true, whatsNew: true }, false), 'whatsNew');
+    assert.equal(nextMessage({ cleanUp: true, whatsNew: true }, true), 'cleanUp');
+  });
+
+  it('says nothing when nothing is pending', () => {
+    assert.equal(nextMessage({ cleanUp: false, whatsNew: false }, true), undefined);
   });
 });

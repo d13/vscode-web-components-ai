@@ -140,6 +140,12 @@ export async function findOldItems(container: Container, file?: string): Promise
   return [...inFiles.flat(), ...inSettings, ...settings];
 }
 
+/** Whether anything still points at the old server, in the open folders, the home folder or settings. */
+export async function hasOldServers(container: Container): Promise<boolean> {
+  const items = await findOldItems(container);
+  return items.some(i => i.source.type === 'file' || i.source.path.length > 0);
+}
+
 /** Removes the items, after saving the originals of the files and settings they're in. */
 export async function removeOldItems(container: Container, items: readonly OldItem[]): Promise<CleanUpResult> {
   const backup = join(

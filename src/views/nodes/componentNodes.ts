@@ -21,12 +21,13 @@ export class ComponentNode extends TreeItem {
 
   constructor(
     readonly component: ComponentSummary,
-    readonly manifest: Uri,
+    /** The manifest it's from, as the core names it, since libraries can share a tag name. */
+    readonly manifest: string,
     readonly documentation: string | undefined,
   ) {
     super(component.tagName, TreeItemCollapsibleState.Collapsed);
 
-    this.id = `component:${manifest.toString()}:${component.tagName}`;
+    this.id = `component:${manifest}:${component.tagName}`;
     this.description = firstSentence(component.description);
     this.iconPath = new ThemeIcon('symbol-class', new ThemeColor('symbolIcon.classForeground'));
     this.contextValue = documentation != null ? 'component-docs' : 'component';

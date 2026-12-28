@@ -1,12 +1,10 @@
 import { Uri, window } from 'vscode';
 import type { Container } from './container';
-import { hasOldServerSettings } from './mcp/legacy';
+import { hasOldServers, hasOldServerSettings } from './mcp/legacy';
 import { executeCommand, executeCoreCommand } from './system/command';
 import { Logger } from './system/logger';
 import { compare } from './system/version';
-import { getUpgrade } from './upgrade.utils';
-
-type PendingMessage = 'pending:cleanUp' | 'pending:whatsNew';
+import { getUpgrade, nextMessage } from './upgrade.utils';
 
 /** Records the version that ran, and says once what an upgrade from an older one needs. */
 export async function trackVersion(container: Container): Promise<void> {
@@ -28,9 +26,9 @@ export async function trackVersion(container: Container): Promise<void> {
   }
 
   try {
-    // Kept until it's shown, in case the window closes before it has focus.
+    // Kept until they're shown: the window may close before it has focus, or have nothing to clean up.
     if (cleanUp) await storage.store('pending:cleanUp', true);
-    else if (whatsNew) await storage.store('pending:whatsNew', true);
+    if (whatsNew) await storage.store('pending:whatsNew', true);
 
     await storage.store(prerelease ? 'preVersion' : 'version', version);
     const syncedKey = prerelease ? 'synced:preVersion' : 'synced:version';
@@ -40,36 +38,42 @@ export async function trackVersion(container: Container): Promise<void> {
     Logger.error(error, 'Unable to store the version');
   }
 
-  showWhenFocused(container, 'pending:cleanUp', showCleanUpMessage);
-  showWhenFocused(container, 'pending:whatsNew', showWhatsNewMessage);
+  await showPendingMessage(container);
 }
 
 /** Shows a pending message in the first window that has focus. */
-function showWhenFocused(
-  { context, storage }: Container,
-  key: PendingMessage,
-  show: (context: Container['context']) => Promise<void>,
-): void {
-  if (storage.get(key) !== true) return;
-
-  const showOnce = () => {
-    // Another window may have shown it since.
-    if (storage.get(key) !== true) return;
-    void storage.delete(key);
-    void show(context);
-  };
-
-  if (window.state.focused) {
-    showOnce();
-    return;
-  }
-
-  const disposable = window.onDidChangeWindowState(e => {
-    if (!e.focused) return;
-    disposable.dispose();
-    showOnce();
+async function showPendingMessage(container: Container): Promise<void> {
+  const { context, storage } = container;
+  const pending = () => ({
+    cleanUp: storage.get('pending:cleanUp') === true,
+    whatsNew: storage.get('pending:whatsNew') === true,
   });
-  context.subscriptions.push(disposable);
+  if (!pending().cleanUp && !pending().whatsNew) return;
+
+  await windowFocus(context);
+  const hasOld = pending().cleanUp && (await hasOldServers(container));
+  // Read again, because another window may have shown it since.
+  const message = nextMessage(pending(), hasOld);
+  if (message == null) return;
+
+  void storage.delete('pending:whatsNew');
+  if (message === 'whatsNew') return showWhatsNewMessage(context);
+
+  void storage.delete('pending:cleanUp');
+  return showCleanUpMessage(context);
+}
+
+async function windowFocus(context: Container['context']): Promise<void> {
+  if (window.state.focused) return;
+
+  await new Promise<void>(resolve => {
+    const disposable = window.onDidChangeWindowState(e => {
+      if (!e.focused) return;
+      disposable.dispose();
+      resolve();
+    });
+    context.subscriptions.push(disposable);
+  });
 }
 
 async function showCleanUpMessage(context: Container['context']): Promise<void> {

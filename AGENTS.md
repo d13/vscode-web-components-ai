@@ -228,7 +228,7 @@ pnpm --filter @wc-ai/cli publish             # restricted
 - **`packages/cli/src/mcp.ts`** — The MCP server and its tools: `list_libraries`, `find_components`, `get_component`, `get_setup`, `get_usage`, `find_usages`. Tool changes go here, built on the project model in `packages/core`.
 - **`src/cem/locator.ts`, `src/cem/reader.ts`, `src/cem/host.ts`** — The views' discovery and reading, through `@wc-ai/core` with a `workspace.fs` host, plus watchers that rerun discovery after installs and manifest changes.
 - **`src/commands/`** — VS Code command implementations: manifest actions, tree refresh, _MCP Server Information_ and _Set Up Agents…_ (`mcp-install.ts`, which runs the CLI's `init` from `packages/cli/src/init.ts`), and _Clean Up Old Setup…_ (`mcp-clean-up.ts`, on `src/mcp/legacy.ts`).
-- **`src/upgrade.ts`** — Records the version that ran, in local and synced global storage with separate keys for pre-releases, and shows a message once after an upgrade. `src/upgrade.utils.ts` decides which.
+- **`src/upgrade.ts`** — Records the version that ran, in local and synced global storage with separate keys for pre-releases, and shows a message once after an upgrade: the clean-up one only when `findOldItems` finds an old server. `src/upgrade.utils.ts` decides which.
 - **`src/views/`, `src/views/nodes/`** — The Components view (`componentsView.ts`: libraries, their components and each component's API, import and usages, read through `@wc-ai/core`'s `Project`) and the Agents view (`agentsView.ts`: each agent's setup, from `agentStatus` in `packages/cli/src/init.ts`).
 - **`src/quickpicks/`** — Quick pick / input implementations (e.g., manifest picker).
 - **`src/system/`** — Logging, configuration, decorators, Disposable/EventEmitter utilities, helpers.
@@ -318,8 +318,8 @@ When implementing something new, look at these files first:
 | Register a new MCP tool  | `packages/cli/src/mcp.ts` — existing `server.registerTool(...)` calls |
 | Add a VS Code command    | `src/commands/mcp-information.ts`                                     |
 | Manifest-related command | `src/commands/manifests-list.ts`                                      |
-| Tree view node           | `src/views/nodes/manifestItemNode.ts`                                 |
-| Tree view provider       | `src/views/manifestsView.ts`                                          |
+| Tree view node           | `src/views/nodes/componentNodes.ts`                                   |
+| Tree view provider       | `src/views/componentsView.ts`                                         |
 | Quick pick / input       | `src/quickpicks/manifestPicker.ts`                                    |
 | Configuration read/write | `src/system/configuration.ts` + `wcai.*` schema in `package.json`     |
 | Platform abstraction     | `src/env/node/` + `@env/` usage in `src/system/timing.ts`             |

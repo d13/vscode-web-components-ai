@@ -44,6 +44,20 @@ export function getUpgrade(current: string, stored: StoredVersions, old: OldInst
   };
 }
 
+export interface PendingMessages {
+  cleanUp: boolean;
+  whatsNew: boolean;
+}
+
+/**
+ * The message to show now. The clean-up waits until there's something to clean up, which may be in
+ * a project that isn't open yet: 1.2.1 left nothing to say whether its server was ever added anywhere.
+ */
+export function nextMessage(pending: PendingMessages, hasOldServers: boolean): keyof PendingMessages | undefined {
+  if (pending.cleanUp && hasOldServers) return 'cleanUp';
+  return pending.whatsNew ? 'whatsNew' : undefined;
+}
+
 function newest(a: string | undefined, b: string | undefined): string | undefined {
   if (a == null || b == null) return a ?? b;
   return compare(a, b) >= 0 ? a : b;

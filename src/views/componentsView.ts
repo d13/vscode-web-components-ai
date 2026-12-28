@@ -130,9 +130,10 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
     if (project == null || library.library.excludedFor != null) return [];
 
     if (library.children == null) {
-      const components = await project.componentsOf(library.library.coreUri);
+      const { coreUri } = library.library;
+      const components = await project.componentsOf(coreUri);
       library.children = await Promise.all(
-        components.map(async c => new ComponentNode(c, library.uri, await project.documentation(c.tagName))),
+        components.map(async c => new ComponentNode(c, coreUri, await project.documentation(c.tagName, coreUri))),
       );
     }
     return library.children;
@@ -144,8 +145,8 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
 
     if (component.children == null) {
       const [description, setup] = await Promise.all([
-        project.getComponent(component.tagName),
-        project.getSetup(component.tagName),
+        project.getComponent(component.tagName, componentSections, component.manifest),
+        project.getSetup(component.tagName, component.manifest),
       ]);
 
       const children: ComponentChildNode[] = [];
@@ -192,7 +193,7 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
       const missing: string[] = [];
       for (const component of await project.componentsOf(library.library.coreUri)) {
         if (generation !== this._generation) return;
-        const setup = await project.getSetup(component.tagName);
+        const setup = await project.getSetup(component.tagName, library.library.coreUri);
         if (setup != null && setup.module == null) missing.push(component.tagName);
       }
 
