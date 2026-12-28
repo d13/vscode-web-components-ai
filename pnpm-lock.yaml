@@ -83,26 +83,25 @@ importers:
         version: 7.0.3(webpack@5.107.2)
 
   packages/cli:
-    dependencies:
-      '@modelcontextprotocol/server':
-        specifier: ^2.6.0
-        version: 2.6.0
-      '@wc-ai/core':
-        specifier: workspace:*
-        version: link:../core
-      zod:
-        specifier: ^4.4.3
-        version: 4.4.3
     devDependencies:
       '@modelcontextprotocol/client':
+        specifier: ^2.6.0
+        version: 2.6.0
+      '@modelcontextprotocol/server':
         specifier: ^2.6.0
         version: 2.6.0
       '@types/node':
         specifier: ^22.18.1
         version: 22.18.1
+      '@wc-ai/core':
+        specifier: workspace:*
+        version: link:../core
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
 
   packages/core:
     dependencies:

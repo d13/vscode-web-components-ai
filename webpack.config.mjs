@@ -4,6 +4,7 @@
 import CopyPlugin from 'copy-webpack-plugin';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import webpack from 'webpack';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -27,6 +28,7 @@ export default function (env, argv) {
   return [
     getExtensionConfig('node', mode, env),
     getCliConfig(mode),
+    getCliConfig(mode, 'package'),
     // getWebviewsConfig(mode, env),
   ];
 }
@@ -96,15 +98,17 @@ function getExtensionConfig(target = 'node', mode = 'none', env) {
 }
 
 /**
- * Bundles the `wcai` CLI into `dist/wcai.mjs` so the extension can run its stdio MCP server.
+ * Bundles the `wcai` CLI, with the core and its dependencies, into one `wcai.mjs`: in `dist/` for
+ * the extension to run as its stdio MCP server, or in `packages/cli/dist/` as the published bin.
  * Type checking happens in the package builds, so this only transpiles.
  * @param { 'production' | 'development' | 'none' } mode
+ * @param { 'extension' | 'package' } target
  * @returns { WebpackConfig }
  */
-function getCliConfig(mode = 'none') {
+function getCliConfig(mode = 'none', target = 'extension') {
   /** @type WebpackConfig */
   const cliConfig = {
-    name: 'cli:node',
+    name: target === 'package' ? 'cli:package' : 'cli:node',
     target: 'node',
     mode: mode,
     devtool: mode === 'production' ? false : 'source-map',
@@ -117,8 +121,13 @@ function getCliConfig(mode = 'none') {
       chunkFormat: 'module',
       module: true,
       library: { type: 'module' },
-      path: path.resolve(__dirname, 'dist'),
+      path: target === 'package' ? path.resolve(__dirname, 'packages', 'cli', 'dist') : path.resolve(__dirname, 'dist'),
+      clean: target === 'package',
     },
+    plugins:
+      target === 'package'
+        ? [new webpack.BannerPlugin({ banner: '#!/usr/bin/env node', raw: true, entryOnly: true })]
+        : [],
     resolve: {
       alias: {
         '@wc-ai/core$': path.join(__dirname, 'packages', 'core', 'src', 'index.ts'),

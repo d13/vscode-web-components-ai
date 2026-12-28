@@ -1,0 +1,77 @@
+# @wc-ai/cli
+
+Gives AI agents the web components your project actually uses. `wcai` reads the Custom Elements Manifests (`custom-elements.json`) in your project and its dependencies, at the versions you have installed, and answers over MCP and on the command line: which components exist, each one's API, examples, and the import that loads it.
+
+Agents then write markup with your real tags, attributes, events and slots, instead of guessing.
+
+## Set up your agent
+
+In your project folder:
+
+```sh
+npx -y @wc-ai/cli init
+```
+
+This adds the `wcai` MCP server to the configs of the agents your project already uses, and an instructions block to `AGENTS.md`. It merges into existing files and never overwrites an existing entry. Name agents to choose them yourself:
+
+```sh
+npx -y @wc-ai/cli init claude cursor codex gemini kiro
+```
+
+| Agent                                   | Config written            |
+| --------------------------------------- | ------------------------- |
+| Claude Code (also Copilot CLI and Qwen) | `.mcp.json`               |
+| Cursor                                  | `.cursor/mcp.json`        |
+| Codex                                   | `.codex/config.toml`      |
+| Gemini CLI                              | `.gemini/settings.json`   |
+| Kiro                                    | `.kiro/settings/mcp.json` |
+
+Any other MCP client can run the server directly:
+
+```json
+{ "mcpServers": { "wcai": { "command": "npx", "args": ["-y", "@wc-ai/cli", "mcp"] } } }
+```
+
+In VS Code, the [Web Component AI Tools](https://marketplace.visualstudio.com/items?itemName=d13.vscode-web-components-ai) extension runs this server for you.
+
+## MCP tools
+
+| Tool              | Returns                                                                                               |
+| ----------------- | ----------------------------------------------------------------------------------------------------- |
+| `find_components` | Components matching a need, such as "modal dialog", best matches first                                |
+| `get_component`   | A component's attributes, properties, methods, events, slots and CSS API, only the sections asked for |
+| `get_setup`       | The import that loads the component, checked against the installed package, and its version           |
+| `get_usage`       | The library's own examples, the components it uses, its docs link, and where the project uses it      |
+| `find_usages`     | Every place the project uses a component, by file and line                                            |
+| `list_libraries`  | The libraries the project can use, with their component counts                                        |
+
+The server speaks MCP 2026-07-28 and the 2025 revisions over stdio, and reads the project fresh on every call.
+
+## Commands
+
+```sh
+wcai list                          # libraries and their manifests
+wcai search modal dialog           # find components
+wcai get wa-dialog                 # a component's API
+wcai get wa-dialog --sections attributes,slots
+wcai setup wa-dialog               # the import that loads it
+wcai usage wa-dialog               # examples and where it's used
+wcai init [agents...]              # set agents up
+wcai mcp                           # run the MCP server on stdio
+```
+
+Add `--json` for machine-readable output. Run without installing with `npx -y @wc-ai/cli <command>`.
+
+The project folder is `--root`, then `$CLAUDE_PROJECT_DIR`, then the working directory.
+
+## Dependencies that aren't installed
+
+When a dependency isn't in `node_modules`, as in a fresh clone or a CI job before install, `wcai` reads its manifest from [jsDelivr](https://www.jsdelivr.com/) at the version in `package-lock.json`, or the range in `package.json`. jsDelivr sees the names of those dependencies. Turn this off with `--offline` or `WCAI_OFFLINE=1`.
+
+## Requirements
+
+Node.js 22 or later.
+
+## License
+
+MIT
