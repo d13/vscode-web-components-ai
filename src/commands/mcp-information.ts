@@ -28,9 +28,13 @@ export class McpInformationCommand extends CommandBase {
   }
 }
 
-/** Copies the config that runs the published `wcai` MCP server, for any agent's MCP settings. */
-export async function copyMcpConfig(): Promise<void> {
-  const config = { mcpServers: { wcai: { command: serverCommand.command, args: [...serverCommand.args] } } };
+/**
+ * Copies the config that runs the published `wcai` MCP server, for any agent's MCP settings. An
+ * agent's user-level settings need `root`, because it starts their servers outside the project.
+ */
+export async function copyMcpConfig(root?: string): Promise<void> {
+  const args = [...serverCommand.args, ...(root != null ? ['--root', root] : [])];
+  const config = { mcpServers: { wcai: { command: serverCommand.command, args } } };
   await env.clipboard.writeText(JSON.stringify(config, undefined, 2));
   void window.showInformationMessage('MCP configuration copied to clipboard.');
 }
