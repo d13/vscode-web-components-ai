@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import { discoverManifests } from '../src/index.js';
+import { discoverManifests, findExcluded, Project } from '../src/index.js';
 import type { Tree } from './fixtures.js';
 import { manifest, nodeHost, writeTree } from './fixtures.js';
 
@@ -88,6 +88,61 @@ describe('discoverManifests', () => {
       'packages/c/node_modules/lib/custom-elements.json',
     ]);
     assert.equal(discovery.sources.get(discovery.manifests[0])?.length, 1);
+  });
+
+  it('lists a workspace package once when another package depends on it', async () => {
+    // Installed as a link, so the same files are at both paths. 'app' is found before 'ui'.
+    const workspace = (version: object, spec: string, installed: boolean) => {
+      const ui = { name: '@acme/ui', ...version, customElements: 'custom-elements.json' };
+      const at = (dir: string) => ({
+        [`${dir}/package.json`]: ui,
+        [`${dir}/custom-elements.json`]: manifest('ui-button', 'UiButton'),
+        [`${dir}/ui-button.js`]: '',
+      });
+      return {
+        'packages/app/package.json': { name: 'app', dependencies: { '@acme/ui': spec } },
+        ...at('packages/ui'),
+        ...(installed ? at('packages/app/node_modules/@acme/ui') : {}),
+      };
+    };
+
+    for (const version of [{ version: '1.0.0' }, {}]) {
+      const { manifests, discovery, folder } = await discover(workspace(version, 'workspace:*', true));
+      assert.deepEqual(manifests, ['packages/ui/custom-elements.json']);
+
+      const project = Project.fromDiscovery(nodeHost, [folder], discovery);
+      assert.equal((await project.findComponents('button')).total, 1);
+      assert.deepEqual(
+        (await project.libraries()).map(l => [l.name, l.isLocal]),
+        [['@acme/ui', true]],
+      );
+      assert.equal((await project.getSetup('ui-button'))?.import, "import '@acme/ui/ui-button.js';");
+      for (const entry of ['@acme/ui', manifests[0], `packages/app/node_modules/@acme/ui/custom-elements.json`]) {
+        assert.equal(findExcluded(discovery, [entry]).size, 1, entry);
+      }
+      await remove?.();
+    }
+  });
+
+  it("doesn't ask the registry for a workspace package that isn't installed", async () => {
+    const asked: string[] = [];
+    const host = {
+      ...nodeHost,
+      readText: (uri: string) => {
+        if (!uri.startsWith('https:')) return nodeHost.readText(uri);
+        asked.push(uri);
+        return Promise.resolve(undefined);
+      },
+    };
+    const fixture = await writeTree({
+      'packages/app/package.json': { name: 'app', dependencies: { ui: '^1.0.0', other: '^1.0.0' } },
+      'packages/ui/package.json': { name: 'ui', version: '1.0.0' },
+      'packages/ui/custom-elements.json': manifest('ui-button', 'UiButton'),
+    });
+    remove = fixture.remove;
+    const discovery = await discoverManifests(host, [fixture.folder], { registry: true });
+    assert.equal(discovery?.manifests.length, 1);
+    assert.deepEqual(asked, ['https://cdn.jsdelivr.net/npm/other@%5E1.0.0/package.json']);
   });
 
   it('keeps an unreferenced local manifest when a dependency has one', async () => {

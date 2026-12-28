@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+### Fixed
+
+- Lists a workspace package once when another package in the workspace depends on it, with the import that loads it.
+
 ## [1.3.0] - 2026-12-28
 
 This pre-release is a preview of 2.0. It replaces the in-process HTTP and SSE MCP server with a stdio server, and renames the MCP tools. Configurations that point at the old `http://127.0.0.1:<port>/mcp` or `/sse` URLs stop working: run **Clean Up Old Setup…** to remove them, then **Set Up Agents…** or `npx -y @wc-ai/cli init` to set agents up again.

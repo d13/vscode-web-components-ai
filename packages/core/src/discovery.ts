@@ -62,40 +62,60 @@ export async function discoverManifests(
   const { logger, signal } = options ?? {};
   const sources = new Map<string, ManifestSource[]>();
   const add = (source: ManifestSource) => addSource(sources, source);
-  // pnpm links each package's node_modules/<dep> to one store folder, so the same installed
-  // package turns up at several paths. Its name, version and manifest path identify it.
+  // pnpm links each package's node_modules/<dep> to one store folder, and a workspace links its own
+  // packages there, so the same package turns up at several paths. Its name, version and manifest
+  // path identify it.
   const canonical = new Map<string, Omit<FoundDependency, 'identity'>>();
   const links = new Map<string, string[]>();
   const uninstalledFolders: string[] = [];
 
-  for (const folder of folders.map(f => (f.endsWith('/') ? f : `${f}/`))) {
-    const locked = options?.registry ? await lockedVersions(host, folder) : undefined;
+  const roots = folders.map(f => (f.endsWith('/') ? f : `${f}/`));
+  const packages = new Map<string, { packageJson: string; packageData: PackageFile }[]>();
+  const localNames = new Set<string>();
+  // The project's own packages come first, so one that's also a dependency is listed where its source is.
+  for (const folder of roots) {
+    const inFolder: { packageJson: string; packageData: PackageFile }[] = [];
+    packages.set(folder, inFolder);
     for (const packageJson of await host.findFiles(folder, 'package.json')) {
       if (signal?.aborted) return undefined;
 
       const packageData = await readPackage(host, packageJson, logger);
       if (packageData == null) continue;
+      inFolder.push({ packageJson, packageData });
 
-      const manifest = await findPackageManifest(host, packageJson, packageData, logger);
-      if (manifest != null) {
-        add({ uri: manifest, folder, packageJson, packageName: packageData.name, isLocal: true });
-      }
+      const uri = await findPackageManifest(host, packageJson, packageData, logger);
+      if (uri == null) continue;
+
+      const { name: packageName, version } = packageData;
+      add({ uri, folder, packageJson, packageName, isLocal: true });
+      if (packageName == null) continue;
+
+      localNames.add(packageName);
+      const identity = identify(packageName, version, packageJson, uri);
+      if (!canonical.has(identity)) canonical.set(identity, { uri, packageJson, packageName });
+    }
+  }
+
+  for (const folder of roots) {
+    const locked = options?.registry ? await lockedVersions(host, folder) : undefined;
+    for (const { packageJson, packageData } of packages.get(folder) ?? []) {
+      if (signal?.aborted) return undefined;
 
       const declared = { ...packageData.devDependencies, ...packageData.dependencies };
       const found = await mapWithConcurrency(Object.keys(declared), packageReadConcurrency, async name => {
         if (signal?.aborted) return undefined;
         const installed = await findDependencyManifest(host, packageJson, name, folder, logger);
-        if (installed !== null || locked == null) return installed ?? undefined;
+        if (installed !== null || locked == null || localNames.has(name)) return installed ?? undefined;
         return findRegistryManifest(host, name, locked.get(name) ?? declared[name], logger);
       });
       for (const dependency of found) {
         if (dependency == null) continue;
 
         const { identity, ...source } = dependency;
-        const first = identity != null ? canonical.get(identity) : undefined;
-        if (identity != null && first == null) canonical.set(identity, source);
+        const first = canonical.get(identity);
+        if (first == null) canonical.set(identity, source);
         if (first != null && first.uri !== source.uri) {
-          links.set(first.uri, [...(links.get(first.uri) ?? []), source.uri]);
+          links.set(first.uri, [...new Set([...(links.get(first.uri) ?? []), source.uri])]);
         }
         add({ ...(first ?? source), folder, isLocal: false });
       }
@@ -140,7 +160,7 @@ interface FoundDependency {
   packageJson: string;
   packageName: string;
   /** The package's name, version and manifest path, which identify one install wherever it's linked. */
-  identity?: string;
+  identity: string;
 }
 
 /**
@@ -197,9 +217,9 @@ async function findRegistryManifest(
   return { uri, packageJson: pinned, packageName, identity: identify(packageName, packageData.version, pinned, uri) };
 }
 
-function identify(name: string, version: unknown, packageJson: string, manifest: string): string | undefined {
-  if (typeof version !== 'string') return undefined;
-  return `${name}@${version}/${manifest.slice(new URL('./', packageJson).href.length)}`;
+function identify(name: string, version: unknown, packageJson: string, manifest: string): string {
+  // Published packages always have a version, so one without is a link to a workspace package.
+  return `${name}@${typeof version === 'string' ? version : ''}/${manifest.slice(new URL('./', packageJson).href.length)}`;
 }
 
 /** Exact versions from the folder's `package-lock.json`, keyed by package name. */
