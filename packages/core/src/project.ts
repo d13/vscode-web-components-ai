@@ -5,7 +5,9 @@ import { discoverManifests } from './discovery.js';
 import type { Host, Logger } from './host.js';
 import { resolveInPackage } from './host.js';
 import { ManifestReader } from './reader.js';
+import { registryUrl } from './registry.js';
 import { builtFirst, exportedSubpath, modulePathCandidates } from './setup.js';
+import { scoreOtherNames } from './synonyms.js';
 import type { Usage } from './usage.js';
 import { findLibraryGuidance, findUsages } from './usage.js';
 
@@ -70,6 +72,8 @@ export interface ComponentUsage {
   /** That reference and the library's other guides for agents, as paths in the project. */
   reference?: string;
   guides: string[];
+  /** Why there are no examples or guides, when the library isn't installed. */
+  note?: string;
   /** Where the project already uses the component. */
   projectUsages: { total: number; usages: Usage[] };
 }
@@ -129,23 +133,33 @@ export class Project {
   }
 
   /**
-   * Components matching any word of `query` in their tag name, class name or description, best
-   * matches first. An empty query lists every component.
+   * Components matching any word of `query`, or another common name for it, in their tag name,
+   * class name or description. Those matching every word come first, then the best matches. An
+   * empty query lists every component.
    */
   async findComponents(query: string, limit = 10): Promise<{ total: number; components: ComponentSummary[] }> {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    const scored: { score: number; summary: ComponentSummary }[] = [];
+    const scored: { score: number; matchesAll: boolean; summary: ComponentSummary }[] = [];
 
     for (const reader of this._readers) {
       for (const component of await reader.getAllComponents()) {
         if (!component.tagName) continue;
 
-        const score = words.length === 0 ? 1 : scoreComponent(component, words);
-        if (score > 0) scored.push({ score, summary: summarize(component, this.libraryOf(reader)) });
+        const scores = scoreWords(component, words);
+        const matchesAll = scores.every(s => s > 0);
+        const score = scores.reduce((total, s) => total + s, 0);
+        if (matchesAll || score > 0) {
+          scored.push({ score, matchesAll, summary: summarize(component, this.libraryOf(reader)) });
+        }
       }
     }
 
-    scored.sort((a, b) => b.score - a.score || a.summary.tagName.localeCompare(b.summary.tagName));
+    scored.sort(
+      (a, b) =>
+        Number(b.matchesAll) - Number(a.matchesAll) ||
+        b.score - a.score ||
+        a.summary.tagName.localeCompare(b.summary.tagName),
+    );
     return { total: scored.length, components: scored.slice(0, limit).map(s => s.summary) };
   }
 
@@ -229,6 +243,9 @@ export class Project {
       const packageData = await this.readPackage(dependencyJson);
       const name = packageData?.name ?? dependency?.packageName ?? setup.library;
       if (typeof packageData?.version === 'string') setup.version = packageData.version;
+      if (dependencyJson.startsWith(registryUrl)) {
+        setup.warnings.push(`${name} isn't installed in this project. Install it first, or this import won't resolve.`);
+      }
 
       const exportsField = packageData?.exports;
       const candidates = builtFirst(modulePathCandidates(declared));
@@ -297,6 +314,9 @@ export class Project {
         usage.examples = guidance.examples;
         usage.guides = guidance.guides.map(inProject);
         if (guidance.reference != null) usage.reference = inProject(guidance.reference);
+        if (dependency.packageJson.startsWith(registryUrl)) {
+          usage.note = `${usage.library} isn't installed in this project, so its examples and guides can't be read. Install it to see them.`;
+        }
       }
       return usage;
     }
@@ -338,19 +358,20 @@ function libraryName(discovery: Discovery, uri: string): string {
   return folder != null && uri.startsWith(folder) ? decodeURIComponent(uri.slice(folder.length)) : uri;
 }
 
-function scoreComponent(component: Component, words: string[]): number {
+/** How well the component matches each word, or 0 where it doesn't. */
+function scoreWords(component: Component, words: string[]): number[] {
   const tag = component.tagName?.toLowerCase() ?? '';
   const name = component.name.toLowerCase();
   const text = `${component.summary ?? ''} ${component.description ?? ''}`.toLowerCase();
 
-  let score = 0;
-  for (const word of words) {
+  return words.map(word => {
+    let score = 0;
     if (tag === word) score += 10;
     else if (tag.includes(word)) score += 4;
     if (name.includes(word)) score += 2;
     if (text.includes(word)) score += 1;
-  }
-  return score;
+    return score + scoreOtherNames(word, tag, text);
+  });
 }
 
 function summarize(component: Component, library: string): ComponentSummary {

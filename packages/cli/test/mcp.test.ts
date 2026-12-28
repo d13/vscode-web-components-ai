@@ -129,6 +129,14 @@ for (const era of ['modern', 'legacy'] as const) {
       assert.deepEqual(result.content, [{ type: 'text', text: JSON.stringify(expected) }]);
     });
 
+    it('suggests what to try when a search finds nothing', async () => {
+      const result = await client.callTool({ name: 'find_components', arguments: { query: 'xylophone' } });
+      const { total, hint } = result.structuredContent as { total: number; hint: string };
+      assert.equal(total, 0);
+      assert.match(hint, /other words.*empty query/);
+      assert.doesNotMatch(hint, /installed/);
+    });
+
     it('gets only the requested sections of a component', async () => {
       const result = await client.callTool({
         name: 'get_component',
