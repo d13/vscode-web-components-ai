@@ -1,4 +1,4 @@
-import { env, window } from 'vscode';
+import { env, window, workspace } from 'vscode';
 import { serverCommand } from '@wc-ai/cli/init';
 import type { Container } from '../container';
 import { executeCommand } from '../system/command';
@@ -36,5 +36,21 @@ export async function copyMcpConfig(root?: string): Promise<void> {
   const args = [...serverCommand.args, ...(root != null ? ['--root', root] : [])];
   const config = { mcpServers: { wcai: { command: serverCommand.command, args } } };
   await env.clipboard.writeText(JSON.stringify(config, undefined, 2));
-  void window.showInformationMessage('MCP configuration copied to clipboard.');
+  if (root != null) {
+    void window.showInformationMessage(`MCP configuration copied to clipboard, with --root ${root}.`);
+    return;
+  }
+
+  const withRoot = { title: 'Copy with --root' };
+  const choice = await window.showInformationMessage(
+    "MCP configuration copied to clipboard, for a project's settings. An agent's settings for all projects also need --root with the project folder.",
+    withRoot,
+  );
+  if (choice === withRoot) await copyMcpConfig(projectRoot());
+}
+
+/** The open project's folder for `--root`, or a placeholder when there isn't just one. */
+export function projectRoot(): string {
+  const folders = (workspace.workspaceFolders ?? []).filter(f => f.uri.scheme === 'file');
+  return folders.length === 1 ? folders[0].uri.fsPath : '<project folder>';
 }

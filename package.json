@@ -73,7 +73,7 @@
               "Logs errors, warnings, and messages",
               "Logs verbose errors, warnings, and messages. Best for issue reporting."
             ],
-            "markdownDescription": "Specifies how much (if any) output will be sent to the Web Components AI output channel",
+            "markdownDescription": "Specifies how much (if any) output will be sent to the Web Component AI Tools output channel",
             "scope": "window",
             "order": 10
           }
@@ -101,28 +101,28 @@
       {
         "command": "wcai.manifests.list",
         "title": "List Custom Elements Manifests",
-        "category": "Web Components AI"
+        "category": "Web Component AI Tools"
       },
       {
         "command": "wcai.manifests.locate",
         "title": "Locate Custom Elements Manifests",
-        "category": "Web Components AI"
+        "category": "Web Component AI Tools"
       },
       {
         "command": "wcai.mcp.showInformation",
         "title": "MCP Server Information",
-        "category": "Web Components AI"
+        "category": "Web Component AI Tools"
       },
       {
         "command": "wcai.mcp.install",
         "title": "Set Up Agents…",
-        "category": "Web Components AI",
+        "category": "Web Component AI Tools",
         "icon": "$(add)"
       },
       {
         "command": "wcai.mcp.cleanUp",
         "title": "Clean Up Old Setup…",
-        "category": "Web Components AI"
+        "category": "Web Component AI Tools"
       },
       {
         "command": "wcai.views.agents.cleanUp",
@@ -306,6 +306,11 @@
           "command": "wcai.views.agents.refresh",
           "when": "view == wcai.views.agents",
           "group": "navigation@2"
+        },
+        {
+          "command": "wcai.mcp.cleanUp",
+          "when": "view == wcai.views.agents",
+          "group": "1_wcai@01"
         }
       ],
       "view/item/context": [

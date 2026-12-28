@@ -1,9 +1,11 @@
+import { basename } from 'node:path';
 import type { Disposable, ProviderResult, WorkspaceFolder } from 'vscode';
 import { RelativePattern, ThemeColor, ThemeIcon, TreeItem, TreeItemCollapsibleState, Uri, workspace } from 'vscode';
 import type { AgentId, AgentStatus } from '@wc-ai/cli/init';
 import { agents, agentStatus } from '@wc-ai/cli/init';
 import type { Container } from '../container';
-import { oldServerAddress } from '../mcp/legacy';
+import type { OldItem } from '../mcp/legacy';
+import { findOldUserItems, oldServerAddress } from '../mcp/legacy';
 import { supportsMcpDefinitionProvider } from '../system/mcp';
 import { ViewBase } from './base';
 
@@ -46,7 +48,15 @@ export class AgentNode extends TreeItem {
     super(status.name, status.legacy.length > 0 ? TreeItemCollapsibleState.Expanded : TreeItemCollapsibleState.None);
 
     this.id = `agents:${folder.uri.toString()}:${status.id}`;
-    this.children = status.legacy.map(name => new LegacyEntryNode(this, name));
+    this.children = status.legacy.map(
+      name =>
+        new LegacyEntryNode(this.configUri, {
+          id: `${this.id}:${name}`,
+          label: 'Old 1.2.1 entry',
+          description: name,
+          tooltip: `${name} points at the HTTP server 1.2.1 ran, which is gone. Clean it up to remove it from ${status.file}.`,
+        }),
+    );
 
     if (status.legacy.length > 0) {
       this.iconPath = new ThemeIcon('warning', new ThemeColor('problemsWarningIcon.foreground'));
@@ -81,22 +91,52 @@ export class AgentNode extends TreeItem {
 /** An old 1.2.1 server left in an agent's config. */
 export class LegacyEntryNode extends TreeItem {
   constructor(
-    readonly agent: AgentNode,
-    name: string,
+    readonly configUri: Uri,
+    options: { id: string; label: string; description: string; tooltip: string; icon?: ThemeIcon },
   ) {
-    super('Old 1.2.1 entry', TreeItemCollapsibleState.None);
-    this.id = `${agent.id}:${name}`;
-    this.description = name;
-    this.tooltip = `${name} points at the HTTP server 1.2.1 ran, which is gone. Clean it up to remove it from ${agent.status.file}.`;
+    super(options.label, TreeItemCollapsibleState.None);
+    this.id = options.id;
+    this.description = options.description;
+    this.tooltip = options.tooltip;
+    this.iconPath = options.icon;
     this.contextValue = 'agent-legacy';
-    this.accessibilityInformation = { label: `Old 1.2.1 entry, ${name}` };
-    this.command = { command: 'vscode.open', title: 'Open Config', arguments: [agent.configUri] };
+    this.accessibilityInformation = { label: `${options.label}, ${options.description}` };
+    this.command = { command: 'vscode.open', title: 'Open Config', arguments: [configUri] };
   }
 }
 
-type AgentTreeElement = AgentFolderNode | BuiltInAgentNode | AgentNode | LegacyEntryNode;
+/** Old 1.2.1 servers in configs outside any project: in the home folder, or the editor's user folder. */
+export class UserConfigsNode extends TreeItem {
+  readonly children: LegacyEntryNode[];
 
-/** Which agents each project folder has set up to use the wcai server. */
+  constructor(label: string, items: OldItem[]) {
+    super(label, TreeItemCollapsibleState.Expanded);
+    this.id = `agents:user:${label}`;
+    this.iconPath = new ThemeIcon('home');
+    this.description = 'old 1.2.1 entries';
+    this.tooltip = "Agents' settings for all your projects, not files in this one.";
+    this.contextValue = 'agent-user-configs';
+    this.accessibilityInformation = { label: `${label}, old 1.2.1 entries` };
+
+    this.children = items.flatMap(({ name, path, agent, manual, source }) => {
+      if (source.type !== 'file') return [];
+
+      const { file } = source.config;
+      const node = new LegacyEntryNode(Uri.file(file), {
+        id: `${this.id}:${file}:${(path ?? [name]).join('/')}`,
+        label: agent,
+        description: `${name} in ${basename(file)}`,
+        tooltip: `${name} in ${file} points at the HTTP server 1.2.1 ran, which is gone. ${manual != null ? `Remove it by hand: ${manual}.` : 'Clean it up to remove it.'}`,
+        icon: new ThemeIcon('warning', new ThemeColor('problemsWarningIcon.foreground')),
+      });
+      return [node];
+    });
+  }
+}
+
+type AgentTreeElement = AgentFolderNode | BuiltInAgentNode | AgentNode | LegacyEntryNode | UserConfigsNode;
+
+/** Which agents each project folder has set up to use the wcai server, and old servers left outside them. */
 export class AgentsView extends ViewBase<AgentTreeElement> {
   private _localDisposables: Disposable[] = [];
   private _watchers: Disposable[] = [];
@@ -127,8 +167,17 @@ export class AgentsView extends ViewBase<AgentTreeElement> {
       }),
     );
 
-    if (perFolder.length === 1) return perFolder[0].rows;
-    return perFolder.map(({ folder, rows }) => new AgentFolderNode(folder, rows));
+    const old = await findOldUserItems(this.container);
+    const userConfigs = [...new Set(old.map(i => i.group))].map(
+      group =>
+        new UserConfigsNode(
+          group,
+          old.filter(i => i.group === group),
+        ),
+    );
+
+    if (perFolder.length === 1) return [...perFolder[0].rows, ...userConfigs];
+    return [...perFolder.map(({ folder, rows }) => new AgentFolderNode(folder, rows)), ...userConfigs];
   }
 
   getTreeItem(element: AgentTreeElement): TreeItem {
@@ -137,7 +186,9 @@ export class AgentsView extends ViewBase<AgentTreeElement> {
 
   getChildren(element?: AgentTreeElement): ProviderResult<AgentTreeElement[]> {
     if (element == null) return this.data ?? [];
-    if (element instanceof AgentFolderNode || element instanceof AgentNode) return element.children;
+    if (element instanceof AgentFolderNode || element instanceof AgentNode || element instanceof UserConfigsNode) {
+      return element.children;
+    }
     return [];
   }
 

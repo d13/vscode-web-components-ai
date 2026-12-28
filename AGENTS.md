@@ -125,7 +125,7 @@ The one-liner to verify before handing off:
 pnpm run lint && pnpm run format:check && pnpm run bundle && pnpm test
 ```
 
-`packages/core` and `packages/cli` have tests on Node's built-in test runner (`pnpm test`); the CLI's drive the bundled MCP server with the SDK client. The extension's pure logic (`src/*.utils.ts` files that don't import VS Code) is tested from `tests/unit`; the rest of it has no tests. To check the extension in a running VS Code, use the `vscode-inspector` MCP server registered in `.mcp.json` (see the `live-inspect` skill in `.claude/skills/`). Otherwise verify extension behavior manually via the Extension Development Host (F5) and, for MCP changes, `@modelcontextprotocol/inspector` against the local server.
+`packages/core` and `packages/cli` have tests on Node's built-in test runner (`pnpm test`); the CLI's drive the bundled MCP server with the SDK client. The extension's tests are in `tests/unit`, against an in-memory stand-in for the VS Code API (`tests/unit/support/vscode.ts`; import `./support/setup` first). They cover the clean-up, excludes, upgrade messages, views' refreshing, the Agents view and the server definition; the rest has no tests. To check the extension in a running VS Code, use the `vscode-inspector` MCP server registered in `.mcp.json` (see the `live-inspect` skill in `.claude/skills/`). Otherwise verify extension behavior manually via the Extension Development Host (F5) and, for MCP changes, `@modelcontextprotocol/inspector` against the local server.
 
 ## Hands-Off Actions
 
@@ -146,7 +146,7 @@ These defaults are load-bearing. Do not change them without explicit approval:
 - **VSIX contents** — `.vscodeignore` leaves everything out and lists what ships. A new file the extension needs at runtime must be added there; check with `pnpm exec vsce ls --no-dependencies`.
 - **Terser `drop_debugger`** — `webpack.config.mjs` relies on webpack 5's default `optimization.minimizer` (TerserPlugin) so that `pnpm run bundle` strips `debugger;` statements via Terser's default `compress.drop_debugger: true`. Any change that replaces the default minimizer must preserve this behavior.
 - **MCP contribution ID** — `wcai.McpDefinitionProvider` in `package.json`'s `contributes.mcpServerDefinitionProviders` is consumed by external configurations; do not rename it.
-- **Settings namespace** — all user-facing settings live under `wcai.*`. Do not rename existing keys or move them out of this namespace. The `wcai.mcp.*` settings were removed in 1.3.0 along with the HTTP server.
+- **Settings namespace** — all user-facing settings live under `wcai.*`. Do not rename existing keys or move them out of this namespace. The HTTP server's settings (`wcai.mcp.port`, `wcai.mcp.host` and `wcai.mcp.storeHostAndPortOnStart`) were removed in 1.3.0, and the clean-up still looks for them, so don't reuse those names.
 - **Engine versions** — `engines.node` is `^22.15.1`. `engines.vscode` is `^1.101.0` (required for `mcpServerDefinitionProviders`).
 - **`packageManager`** — `pnpm@11.5.1`. Install via `corepack`; do not change the package manager.
 
@@ -229,7 +229,7 @@ pnpm --filter @wc-ai/cli publish             # restricted
 - **`src/cem/locator.ts`, `src/cem/reader.ts`, `src/cem/host.ts`** — The views' discovery and reading, through `@wc-ai/core` with a `workspace.fs` host, plus watchers that rerun discovery after installs and manifest changes.
 - **`src/commands/`** — VS Code command implementations: manifest actions, tree refresh, _MCP Server Information_ and _Set Up Agents…_ (`mcp-install.ts`, which runs the CLI's `init` from `packages/cli/src/init.ts`), and _Clean Up Old Setup…_ (`mcp-clean-up.ts`, on `src/mcp/legacy.ts`).
 - **`src/upgrade.ts`** — Records the version that ran, in local and synced global storage with separate keys for pre-releases, and shows a message once after an upgrade: the clean-up one only when `findOldItems` finds an old server. `src/upgrade.utils.ts` decides which.
-- **`src/views/`, `src/views/nodes/`** — The Components view (`componentsView.ts`: libraries, their components and each component's API, import and usages, read through `@wc-ai/core`'s `Project`) and the Agents view (`agentsView.ts`: each agent's setup, from `agentStatus` in `packages/cli/src/init.ts`).
+- **`src/views/`, `src/views/nodes/`** — The Components view (`componentsView.ts`: libraries, their components and each component's API, import and usages, read through `@wc-ai/core`'s `Project`) and the Agents view (`agentsView.ts`: each agent's setup, from `agentStatus` in `packages/cli/src/init.ts`, and old servers outside the project, from `findOldUserItems` in `src/mcp/legacy.ts`).
 - **`src/quickpicks/`** — Quick pick / input implementations (e.g., manifest picker).
 - **`src/system/`** — Logging, configuration, decorators, Disposable/EventEmitter utilities, helpers.
 - **`src/env/node/`** — Node-only platform implementations (`crypto`, `hrtime`, `platform`) imported via the `@env/` path alias. Prepares for a future browser/webworker target; today only `node` exists.
