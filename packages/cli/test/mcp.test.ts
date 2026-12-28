@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -44,14 +44,47 @@ const files: Record<string, object | string> = {
   },
 };
 
-async function writeProject(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'wcai-cli-'));
+async function writeProject(prefix = 'wcai-cli-'): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), prefix));
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), typeof content === 'string' ? content : JSON.stringify(content));
   }
   return root;
 }
+
+it('sets a project up and serves it from its own folder, as an agent starts it', async () => {
+  const root = await writeProject('wcai cli ');
+  const client = new Client({ name: 'wcai-test', version: '0.0.0' });
+  try {
+    const configs = {
+      '.mcp.json': '{\r\n  "mcpServers": { "other": { "command": "x" } }\r\n}\r\n',
+      '.cursor/mcp.json': '{}',
+      '.codex/config.toml': 'model = "o4"\r\n',
+    };
+    for (const [path, text] of Object.entries(configs)) {
+      await mkdir(dirname(join(root, path)), { recursive: true });
+      await writeFile(join(root, path), text);
+    }
+    const env = { ...process.env, CLAUDE_PROJECT_DIR: '' };
+    const init = () => spawnSync(process.execPath, [cli, 'init'], { cwd: root, encoding: 'utf8', env });
+    const written = () => Promise.all([...Object.keys(configs), 'AGENTS.md'].map(f => readFile(join(root, f), 'utf8')));
+
+    assert.equal(init().status, 0);
+    const first = await written();
+    for (const text of first) assert.match(text, /wcai/);
+    assert.match(first[0], /"other"/);
+    assert.equal(init().status, 0);
+    assert.deepEqual(await written(), first);
+
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: [cli, 'mcp'], cwd: root }));
+    const { structuredContent } = await client.callTool({ name: 'find_components', arguments: { query: 'dialog' } });
+    assert.equal((structuredContent as { components: { tagName: string }[] }).components[0].tagName, 'wa-dialog');
+  } finally {
+    await client.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 for (const era of ['modern', 'legacy'] as const) {
   describe(`wcai mcp (${era} client)`, () => {
