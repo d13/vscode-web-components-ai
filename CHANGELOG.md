@@ -6,22 +6,27 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+This release replaces the in-process HTTP and SSE MCP server with a stdio server, and renames the MCP tools. Configurations that point at the old `http://127.0.0.1:<port>/mcp` or `/sse` URLs stop working: run **Set Up Agents…** or `npx -y @wc-ai/cli init` to set agents up again.
+
 ### Added
 
-- Adds an MCP server status bar item with a `wcai.mcp.statusBar.enabled` setting and `Show MCP Status Bar` / `Hide MCP Status Bar` commands to toggle it.
-- Adds inline _Start_ and _Stop_ actions on the MCP server item in the Manifests view.
+- Registers the bundled `wcai` CLI as a stdio MCP server for each local workspace folder, run on VS Code's own Node.js. It speaks MCP 2026-07-28 and the 2025 revisions, and reads the project fresh on every call.
+- Adds the MCP tools `find_components`, `get_component`, `get_setup`, `get_usage`, `find_usages` and `list_libraries`. They return bounded, structured results: ranked matches, only the component sections asked for, imports checked against the installed package, and the library's own examples.
+- Adds _Set Up Agents…_, which replaces _Install MCP Server_. It adds the server to the project configs of Claude Code, Cursor, Codex, Gemini CLI and Kiro, picking the agents the project already uses, and adds a block to `AGENTS.md` telling agents when to use the tools.
+- Adds a `web-components` skill for Copilot, contributed through `chatSkills`.
+- The MCP server reads the manifests of dependencies that aren't installed from jsDelivr, at the version in `package-lock.json` or the declared range. `--offline` or `WCAI_OFFLINE=1` turns this off.
 - Adds a welcome view to the Manifests panel when no Custom Elements Manifests are discovered, with a `Locate Manifests` action and a link to documentation.
 - Adds a _Dependencies Not Installed_ section to the Manifests view, plus a single aggregated warning, when a workspace folder declares dependencies but has no `node_modules`, surfacing missing installs without per-dependency toast spam.
 
 ### Changed
 
+- Renames the MCP tools: `search-web-components` is now `find_components`, `get-web-component-details-by-tag-name` is now `get_component`, and `list-all-web-components` is now `list_libraries` together with `find_components`. `get-web-component-details-by-class-name` is removed; use the tag name.
+- _MCP Server Information_ explains how the server runs and offers _Set Up Agents…_, _Copy Config_ (the `npx -y @wc-ai/cli mcp` configuration) and _Help_.
 - Parallelizes dependency manifest discovery with bounded concurrency (up to 24 simultaneous reads), reducing startup time in large workspaces with many declared packages.
 - Defers manifest item tooltip construction to hover time rather than building every tooltip on each tree refresh.
-- Caches the `manifest://components` MCP resource payload and invalidates it only when manifests or configuration change, avoiding redundant JSON serialization on every request.
 - Quiets manifest discovery: missing or unreadable `package.json` files are now logged instead of raised as warning notifications, removing toast spam in monorepos and partial installs.
 - Removes the success notification after running `Locate Manifests`; progress appears in the status bar and the command is cancellable.
 - Removes include/exclude toast notifications; the action is reflected in the tree and logged at info level.
-- Simplifies the MCP server tree node tooltip and replaces the copy-action narration with a `Start server` link when stopped.
 - Truncates long dependency lists in manifest descriptions to two names plus `(+N more)`; the full list is still shown in the tooltip.
 - Polishes view labels and the `List Custom Elements Manifests` quick pick placeholder.
 - Shows the package name (e.g., `@shoelace-style/shoelace`) as the label for dependency manifests instead of the full file path, making the list much easier to scan.
@@ -29,13 +34,21 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 - Sorts manifests alphabetically within the _Local Manifests_ and _Dependency Manifests_ groups.
 - Hover tooltips for manifest items now display workspace-relative paths and render with proper formatting.
 - Updates the manifest item icon to the JSON file icon.
-- Updates the MCP Server item icon to the MCP icon.
+
+### Removed
+
+- Removes the HTTP and SSE MCP server, its `manifest://components` resources, the _Start MCP Server_ and _Stop MCP Server_ commands, and the MCP server item in the Manifests view.
+- Removes the `wcai.mcp.port`, `wcai.mcp.host` and `wcai.mcp.storeHostAndPortOnStart` settings.
 
 ### Fixed
 
+- Finds dependency manifests hoisted to a parent `node_modules`, as in npm, Yarn and pnpm workspaces.
+- Lists a manifest once, however many packages depend on it or however many paths pnpm links it to.
+- Keeps local `custom-elements.json` files that no `package.json` points to when dependencies have manifests too.
+- Finds a package's manifest at `custom-elements.json` or `dist/custom-elements.json` when its `customElements` field is missing or names a file that doesn't exist.
+- Rediscovers manifests after dependencies are installed or removed, and when `package.json` or `custom-elements.json` files change.
 - Debounces `workspace.onDidChangeWorkspaceFolders` and cancels in-flight locate runs so rapid workspace changes no longer produce stale or interleaved results.
-- Detects `EADDRINUSE` when the MCP HTTP server cannot bind to the configured host/port and surfaces a warning notification with _Auto-Assign Port_ and _Open Settings_ actions instead of failing silently.
-- Adds actionable buttons to all error notifications: _Start Server_ on MCP-not-running errors, _Retry_ and _Open Settings_ on manifest include/exclude failures, and _Retry_ on tree view refresh failures.
+- Adds actionable buttons to error notifications: _Retry_ and _Open Settings_ on manifest include/exclude failures, and _Retry_ on tree view refresh failures.
 
 ## [1.2.1] - 2025-09-21
 
