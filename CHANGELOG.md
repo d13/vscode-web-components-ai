@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Fixed
 
+- Grok Build is no longer said to run the MCP server itself, because it ignores servers from extensions. Use _Set Up Agents…_ for it.
 - The manifest picker's _Locate manifests_ and _Update located manifests_ labels were the wrong way round.
 - _Set Up Agents…_ no longer deletes text from an `AGENTS.md` where the `wcai` block's end marker is missing, or that quotes the markers in its text or a code block.
 - _Set Up Agents…_ and _Clean Up Old Setup…_ leave files that aren't saved as UTF-8 alone, such as ones Windows PowerShell writes, instead of corrupting them. The Agents view shows the old entries in them.
