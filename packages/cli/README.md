@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/d13/vscode-web-components-ai/main/images/wcai-icon.png" alt="" width="96" height="96">
+
 # @wc-ai/cli
 
 Gives AI agents the web components your project actually uses. `wcai` reads the Custom Elements Manifests (`custom-elements.json`) in your project and its dependencies, at the versions you have installed, and answers over MCP and on the command line: which components exist, each one's API, examples, and the import that loads it.
@@ -12,7 +14,7 @@ In your project folder:
 npx -y @wc-ai/cli init
 ```
 
-This adds the `wcai` MCP server to the configs of the agents your project already uses, and an instructions block to `AGENTS.md`. It merges into existing files and never overwrites an existing entry. Name agents to choose them yourself:
+This adds the `wcai` MCP server to the configs of the agents your project already uses, and an instructions block to `AGENTS.md`. It merges into existing files and never overwrites an existing entry, except that it removes the ones version 1.2.1 of the VS Code extension had people add, because the server they point at is gone. Name agents to choose them yourself:
 
 ```sh
 npx -y @wc-ai/cli init claude cursor codex gemini kiro
@@ -78,7 +80,7 @@ wcai list --exclude @shoelace-style/shoelace --exclude docs/custom-elements.json
 { "wcai.manifests.exclude": ["@shoelace-style/shoelace", "docs/custom-elements.json"] }
 ```
 
-Each entry is a package name, a manifest's path relative to the project folder, or a manifest's URI, which is what the VS Code extension writes. A URI from another machine matches by the package it's in. For the project's own manifests, use a relative path in shared settings.
+Each entry is a package name, a manifest's path relative to the project folder, or a manifest's URI. The VS Code extension's _Exclude from Project_ writes package names and relative paths here, so everyone on the project shares them. A URI from another machine matches by the package it's in.
 
 ## Dependencies that aren't installed
 
