@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+### Added
+
+- Adds screenshots to the README.
+
 ### Fixed
 
 - _Set Up Agents…_ no longer deletes text from an `AGENTS.md` where one of the `wcai` block's markers is missing.

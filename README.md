@@ -2,6 +2,8 @@
 
 Supercharge your AI coding assistants with web component information from your workspace and dependencies. Generate accurate component code using your actual custom elements, properties, and APIs.
 
+![Copilot chat adding a confirmation dialog to index.html. It used the extension's tools to find, look up and check Web Awesome components, and wrote the wa-dialog and wa-button markup highlighted in the editor.](docs/images/chat.png)
+
 ## 🚀 Benefits
 
 - **Accelerate UI development** by facilitating AI agents to build using your custom elements and web component libraries
@@ -20,6 +22,8 @@ Supercharge your AI coding assistants with web component information from your w
 - Browse every library and component in the **Components** view: each component's import, attributes, properties, events, slots and CSS API, and where your project already uses it
 - Copy a component's import, open its documentation, insert it at the cursor, or ask chat about it
 - See which agents are set up to use the MCP server in the **Agents** view, and remove old 1.2.1 entries left in their configs with **Clean Up Old Setup…**
+
+<img src="docs/images/components-view.png" width="500" alt="The Components view listing the project's own file-card component and Web Awesome's 81 components. wa-badge is open to its import, its attributes, properties, slots and CSS, and the three places the project uses it.">
 
 ### 📡 **Model Context Protocol Server**
 
@@ -55,6 +59,8 @@ Install this extension by clicking `Install` on the banner above, or from the Ex
 VS Code registers the MCP server automatically with AI chat. Run `MCP: List Servers` in the command palette to see it.
 
 To use it with other agents, run **Set Up Agents…** from the Agents view or the command palette, or run `npx -y @wc-ai/cli init` in your project. Other agents run the server from [`@wc-ai/cli`](https://www.npmjs.com/package/@wc-ai/cli), which needs Node.js 22 or later. See the **[Integrating with the MCP Server](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md)** guide for Claude Code, Cursor, Codex, Gemini CLI, Kiro, Windsurf, Cline and more.
+
+<img src="docs/images/set-up-agents.png" width="500" alt="The Set Up Agents list of Claude Code, Cursor, Codex, Gemini CLI and Kiro, each with its config file. Claude Code and Cursor are ticked because the project already uses them.">
 
 > Have questions or concerns? Let's talk directly through the [GitHub Discussions page](https://github.com/d13/vscode-web-components-ai/discussions). Having a positive experience? Feel free to [write a review](https://marketplace.visualstudio.com/items?itemName=d13.vscode-web-components-ai&ssr=false#review-details).
 
