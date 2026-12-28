@@ -4,6 +4,11 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- A workspace package that another package depends on is listed once, with the import that loads it. It was listed twice, and `find_components` returned its components twice.
+- jsDelivr isn't asked for a dependency that's one of the project's own packages with a manifest.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added
