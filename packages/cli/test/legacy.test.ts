@@ -3,17 +3,15 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import {
-  findInFile,
-  findLegacyEntries,
-  legacyHomeConfigs,
-  legacyServerNames,
-  removeEntries,
-  removeFromFile,
-} from '../src/legacy.js';
+import type { OldAddress } from '../src/legacy.js';
+import { findInFile, findLegacyEntries, legacyHomeConfigs, removeEntries, removeFromFile } from '../src/legacy.js';
 
 const none = { ports: [] };
 const names = (entries: { name: string }[]) => entries.map(e => e.name);
+
+/** Removes every old entry found, as the clean-up does when all are left ticked. */
+const removeAll = (text: string, format: 'json' | 'toml', old: OldAddress = none) =>
+  removeEntries(text, format, findLegacyEntries(text, format, old), old);
 
 describe('findLegacyEntries', () => {
   it('finds the names Copy Config gave, whatever they point at', () => {
@@ -21,8 +19,8 @@ describe('findLegacyEntries', () => {
       mcpServers: { 'mcp-wcai-http': { url: 'http://127.0.0.1:51234/mcp' }, 'mcp-wcai-sse': {}, other: {} },
     });
     assert.deepEqual(findLegacyEntries(text, 'json', none), [
-      { name: 'mcp-wcai-http', url: 'http://127.0.0.1:51234/mcp' },
-      { name: 'mcp-wcai-sse' },
+      { name: 'mcp-wcai-http', path: ['mcpServers', 'mcp-wcai-http'], url: 'http://127.0.0.1:51234/mcp' },
+      { name: 'mcp-wcai-sse', path: ['mcpServers', 'mcp-wcai-sse'] },
     ]);
   });
 
@@ -59,7 +57,7 @@ describe('findLegacyEntries', () => {
     const [entry] = findLegacyEntries(text, 'json', none);
     assert.equal(entry.name, 'mcp-wcai-http');
     assert.ok(entry.manual);
-    assert.equal(removeEntries(text, 'json', ['mcp-wcai-http']), undefined);
+    assert.equal(removeAll(text, 'json'), undefined);
   });
 
   it('copes with empty and broken files', () => {
@@ -70,25 +68,46 @@ describe('findLegacyEntries', () => {
 });
 
 describe('removeEntries', () => {
+  it('leaves a working server that shares a name with an old one', () => {
+    const old = { ports: [4321] };
+    const working = { command: 'npx', args: ['-y', '@wc-ai/cli', 'mcp'] };
+    const text = JSON.stringify({
+      mcpServers: { wcai: { url: 'http://127.0.0.1:4321/mcp' } },
+      servers: { wcai: working },
+    });
+    assert.equal(removeAll(text, 'json', old), JSON.stringify({ mcpServers: {}, servers: { wcai: working } }));
+  });
+
+  it('leaves an entry that was replaced after it was listed', () => {
+    const old = { ports: [4321] };
+    const json = (url: string) => JSON.stringify({ mcpServers: { wcai: { url } } });
+    const toml = (url: string) => `[mcp_servers.wcai]\nurl = "${url}"\n`;
+    for (const [format, write] of [
+      ['json', json],
+      ['toml', toml],
+    ] as const) {
+      const listed = findLegacyEntries(write('http://127.0.0.1:4321/mcp'), format, old);
+      assert.equal(listed.length, 1);
+      assert.equal(removeEntries(write('https://example.com/mcp'), format, listed, old), undefined);
+    }
+  });
+
   it('removes only the named servers and keeps the formatting', () => {
     const config = { theme: 'dark', mcpServers: { 'mcp-wcai-http': { url: 'x' }, other: { command: 'x' } } };
     const { 'mcp-wcai-http': _, ...rest } = config.mcpServers;
     const expected = { ...config, mcpServers: rest };
 
+    assert.equal(removeAll(`${JSON.stringify(config, null, 4)}\n`, 'json'), `${JSON.stringify(expected, null, 4)}\n`);
     assert.equal(
-      removeEntries(`${JSON.stringify(config, null, 4)}\n`, 'json', legacyServerNames),
-      `${JSON.stringify(expected, null, 4)}\n`,
-    );
-    assert.equal(
-      removeEntries(JSON.stringify(config, null, '\t').replaceAll('\n', '\r\n'), 'json', legacyServerNames),
+      removeAll(JSON.stringify(config, null, '\t').replaceAll('\n', '\r\n'), 'json'),
       JSON.stringify(expected, null, '\t').replaceAll('\n', '\r\n'),
     );
-    assert.equal(removeEntries(JSON.stringify(config), 'json', legacyServerNames), JSON.stringify(expected));
+    assert.equal(removeAll(JSON.stringify(config), 'json'), JSON.stringify(expected));
   });
 
   it('changes nothing when there is nothing to remove', () => {
-    assert.equal(removeEntries('{"mcpServers":{"other":{}}}', 'json', legacyServerNames), undefined);
-    assert.equal(removeEntries('[mcp_servers.other]\nurl = "x"\n', 'toml', legacyServerNames), undefined);
+    assert.equal(removeAll('{"mcpServers":{"other":{}}}', 'json'), undefined);
+    assert.equal(removeAll('[mcp_servers.other]\nurl = "x"\n', 'toml'), undefined);
   });
 
   it('removes TOML sections with their sub-sections and keeps the rest', () => {
@@ -108,12 +127,9 @@ describe('removeEntries', () => {
     ].join('\n');
 
     assert.deepEqual(findLegacyEntries(text, 'toml', none), [
-      { name: 'mcp-wcai-http', url: 'http://127.0.0.1:51234/mcp' },
+      { name: 'mcp-wcai-http', path: ['mcp_servers', 'mcp-wcai-http'], url: 'http://127.0.0.1:51234/mcp' },
     ]);
-    assert.equal(
-      removeEntries(text, 'toml', ['mcp-wcai-http']),
-      'model = "o4"\n\n# my other server\n[mcp_servers."other"]\ncommand = "x"\n',
-    );
+    assert.equal(removeAll(text, 'toml'), 'model = "o4"\n\n# my other server\n[mcp_servers."other"]\ncommand = "x"\n');
   });
 
   it('finds TOML servers by port', () => {
@@ -128,7 +144,7 @@ describe('removeEntries', () => {
     const string = 'note = """\n[mcp_servers.mcp-wcai-http]\n"""\n';
     for (const text of [multiLine, inline, string]) {
       assert.ok(findLegacyEntries(text, 'toml', none)[0].manual, text);
-      assert.equal(removeEntries(text, 'toml', legacyServerNames), undefined, text);
+      assert.equal(removeAll(text, 'toml'), undefined, text);
     }
   });
 });
@@ -141,13 +157,14 @@ describe('config files', () => {
       const text = JSON.stringify({ mcpServers: { 'mcp-wcai-http': {} } });
       await writeFile(file, text);
       const config = { agent: 'Test', file, format: 'json' as const };
+      const entries = await findInFile(config, none);
       const owned = { ...config, manual: 'owned' };
 
       assert.equal((await findInFile(owned, none))[0].manual, 'owned');
-      assert.equal(await removeFromFile(owned, legacyServerNames), false);
+      assert.equal(await removeFromFile(owned, entries, none), false);
       assert.equal(await readFile(file, 'utf8'), text);
 
-      assert.equal(await removeFromFile(config, legacyServerNames), true);
+      assert.equal(await removeFromFile(config, entries, none), true);
       assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), { mcpServers: {} });
       assert.deepEqual(await findInFile({ ...config, file: join(dir, 'missing.json') }, none), []);
     } finally {

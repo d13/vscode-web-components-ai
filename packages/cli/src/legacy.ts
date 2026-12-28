@@ -23,6 +23,8 @@ export interface LegacyConfig {
 
 export interface LegacyEntry {
   name: string;
+  /** The keys that lead to it in the config, when the config could be read. */
+  path?: readonly string[];
   url?: string;
   /** Why the entry has to be removed by hand. */
   manual?: string;
@@ -57,51 +59,61 @@ export function findLegacyEntries(text: string, format: ConfigFormat, old: OldAd
     }
   }
 
-  return serverMapsOf(config).flatMap(servers => findInServers(servers, old).map(e => (manual ? { ...e, manual } : e)));
+  return serverMapsOf(config).flatMap(({ path, servers }) =>
+    findInServers(servers, old, path).map(e => (manual ? { ...e, manual } : e)),
+  );
 }
 
-/** The old servers in one group of servers, keyed by name. */
-export function findInServers(servers: JsonObject, old: OldAddress): LegacyEntry[] {
+/** The old servers in one group of servers, keyed by name, which is at `path` in its config. */
+export function findInServers(servers: JsonObject, old: OldAddress, path: readonly string[] = []): LegacyEntry[] {
   return Object.entries(servers)
     .filter(([name, server]) => isLegacyServer(name, server, old))
     .map(([name, server]) => {
       const url = addressesOf(server)[0];
-      return url != null ? { name, url } : { name };
+      return { name, path: [...path, name], ...(url != null ? { url } : {}) };
     });
 }
 
-/** The config without the named servers, or undefined when it can't be edited or has none of them. */
-export function removeEntries(text: string, format: ConfigFormat, names: readonly string[]): string | undefined {
-  if (format === 'toml') return removeFromToml(text, names);
+/**
+ * The config without `entries`, or undefined when it can't be edited or has none of them. One that
+ * was replaced since it was found, or that only shares its name with an old server, is left alone.
+ */
+export function removeEntries(
+  text: string,
+  format: ConfigFormat,
+  entries: readonly LegacyEntry[],
+  old: OldAddress,
+): string | undefined {
+  const asked = new Set(entries.map(e => JSON.stringify(e.path)));
+  const current = findLegacyEntries(text, format, old).filter(
+    e => e.manual == null && e.path != null && asked.has(JSON.stringify(e.path)),
+  );
+  if (current.length === 0) return undefined;
+  if (format === 'toml') return removeFromToml(text, new Set(current.map(e => e.name)));
 
-  let config: unknown;
-  try {
-    config = JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-
-  let removed = false;
-  for (const servers of serverMapsOf(config)) {
-    for (const name of names) {
-      if (!Object.hasOwn(servers, name)) continue;
-      delete servers[name];
-      removed = true;
+  const config = JSON.parse(text) as unknown;
+  const paths = new Set(current.map(e => JSON.stringify(e.path)));
+  for (const { path, servers } of serverMapsOf(config)) {
+    for (const name of Object.keys(servers)) {
+      if (paths.has(JSON.stringify([...path, name]))) delete servers[name];
     }
   }
-  if (!removed) return undefined;
 
   const indent = /^([ \t]+)"/m.exec(text)?.[1] ?? (text.trim().includes('\n') ? 2 : undefined);
   const json = JSON.stringify(config, null, indent);
   return `${text.includes('\r\n') ? json.replaceAll('\n', '\r\n') : json}${/\s*$/.exec(text)?.[0] ?? ''}`;
 }
 
-/** Removes the named servers from a config file. False when it can't be edited or no longer has them. */
-export async function removeFromFile(config: LegacyConfig, names: readonly string[]): Promise<boolean> {
+/** Removes the entries from a config file. False when it can't be edited or no longer has them. */
+export async function removeFromFile(
+  config: LegacyConfig,
+  entries: readonly LegacyEntry[],
+  old: OldAddress,
+): Promise<boolean> {
   if (config.manual != null) return false;
 
   const text = await readFile(config.file, 'utf8');
-  const updated = removeEntries(text, config.format, names);
+  const updated = removeEntries(text, config.format, entries, old);
   if (updated == null) return false;
 
   await writeFile(config.file, updated);
@@ -175,12 +187,21 @@ function isOldAddress(address: string, old: OldAddress): boolean {
   return /^\/(mcp|sse)\/?$/.test(pathname) && hosts.includes(hostname) && old.ports.includes(Number(port || 80));
 }
 
-/** Every group of servers in a config, including the per-project ones in Claude Code's `~/.claude.json`. */
-function serverMapsOf(config: unknown): JsonObject[] {
+/** Every group of servers in a config and its keys, including the per-project ones in Claude Code's `~/.claude.json`. */
+function serverMapsOf(config: unknown): { path: string[]; servers: JsonObject }[] {
   if (!isObject(config)) return [];
 
-  const projects = isObject(config.projects) ? Object.values(config.projects).filter(isObject) : [];
-  return [config, ...projects].flatMap(group => serverKeys.map(key => group[key]).filter(isObject));
+  const projects = isObject(config.projects) ? Object.entries(config.projects) : [];
+  const groups = [
+    { path: [] as string[], value: config as unknown },
+    ...projects.map(([key, value]) => ({ path: ['projects', key], value })),
+  ];
+  return groups.flatMap(({ path, value }) =>
+    serverKeys.flatMap(key => {
+      const servers = isObject(value) ? value[key] : undefined;
+      return isObject(servers) ? [{ path: [...path, key], servers }] : [];
+    }),
+  );
 }
 
 function isObject(value: unknown): value is JsonObject {
@@ -198,7 +219,36 @@ interface TomlSection {
 }
 
 const tomlHeader = /^\s*\[\[?[^\]]*\]\]?\s*(?:#.*)?$/;
-const tomlServer = /^\s*\[\s*mcp_servers\s*\.\s*(?:"([^"]+)"|'([^']+)'|([\w-]+))\s*(?:\.[^\]]*)?\]/;
+const tomlKey = `(?:"([^"]+)"|'([^']+)'|([\\w-]+))`;
+const tomlServers = `["']?mcp_servers["']?`;
+const tomlServer = new RegExp(`^\\s*\\[\\s*${tomlServers}\\s*\\.\\s*${tomlKey}\\s*(?:\\.[^\\]]*)?\\]`);
+const tomlServersTable = new RegExp(`^\\s*\\[\\s*${tomlServers}\\s*\\]`);
+const tomlServerSetting = new RegExp(`^\\s*${tomlKey}\\s*[.=]`);
+const tomlRootServer = new RegExp(`^\\s*${tomlServers}\\s*\\.\\s*${tomlKey}\\s*[.=]`);
+const tomlInlineServers = new RegExp(`^\\s*${tomlServers}\\s*=`);
+
+/** The servers a Codex config has, or undefined when they're all in one inline table, which can't be added to. */
+export function tomlServerNames(text: string): string[] | undefined {
+  const names: string[] = [];
+  const add = (match: RegExpExecArray | null) => {
+    const name = match?.[1] ?? match?.[2] ?? match?.[3];
+    if (name != null) names.push(name);
+  };
+
+  let table: 'root' | 'servers' | 'other' = 'root';
+  for (const line of text.split(/\r?\n/)) {
+    if (tomlHeader.test(line)) {
+      table = tomlServersTable.test(line) ? 'servers' : 'other';
+      add(tomlServer.exec(line));
+    } else if (table === 'servers') {
+      add(tomlServerSetting.exec(line));
+    } else if (table === 'root') {
+      if (tomlInlineServers.test(line)) return undefined;
+      add(tomlRootServer.exec(line));
+    }
+  }
+  return names;
+}
 
 function tomlSections(lines: string[]): TomlSection[] {
   const sections: TomlSection[] = [];
@@ -237,6 +287,7 @@ function findInToml(text: string, old: OldAddress): LegacyEntry[] {
     const removable = plain && sections.every(s => s.name !== name || s.simple);
     entries.set(name, {
       name,
+      path: ['mcp_servers', name],
       ...(url != null ? { url } : {}),
       ...(removable ? {} : { manual: notPlainToml }),
     });
@@ -250,13 +301,9 @@ function findInToml(text: string, old: OldAddress): LegacyEntry[] {
   return [...entries.values()];
 }
 
-function removeFromToml(text: string, names: readonly string[]): string | undefined {
-  if (/"""|'''/.test(text)) return undefined;
-
+function removeFromToml(text: string, names: ReadonlySet<string>): string {
   const lines = text.split('\n');
-  const sections = tomlSections(lines.map(line => line.replace(/\r$/, ''))).filter(s => names.includes(s.name));
-  if (sections.length === 0 || sections.some(s => !s.simple)) return undefined;
-
+  const sections = tomlSections(lines.map(line => line.replace(/\r$/, ''))).filter(s => names.has(s.name));
   for (const { start, end } of sections.reverse()) {
     let count = end - start;
     if ((start === 0 || lines[start - 1].trim() === '') && lines[end]?.trim() === '' && end < lines.length - 1) count++;

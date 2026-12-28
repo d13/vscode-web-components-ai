@@ -148,6 +148,8 @@ export async function removeOldItems(container: Container, items: readonly OldIt
     `clean-up-${new Date().toISOString().replace(/[:.]/g, '-')}`,
   );
   const result: CleanUpResult = { removed: [], failed: [], backup };
+  // Read before the settings that say so are removed.
+  const old = oldServerAddress();
   // The originals can hold other servers' tokens.
   await mkdir(backup, { recursive: true, mode: 0o700 });
 
@@ -185,10 +187,7 @@ export async function removeOldItems(container: Container, items: readonly OldIt
       const copy = join(backup, config.file.replace(/^([a-z]):/i, '$1'));
       await mkdir(dirname(copy), { recursive: true, mode: 0o700 });
       await copyFile(config.file, copy);
-      return removeFromFile(
-        config,
-        group.map(i => i.name),
-      );
+      return removeFromFile(config, group, old);
     });
   }
 

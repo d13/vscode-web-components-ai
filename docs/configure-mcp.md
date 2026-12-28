@@ -29,7 +29,7 @@ Run **Web Components AI: Clean Up Old Setup…** from the command palette, or fr
 - An entry you named yourself is found only when its port matches the saved one. If you turned off `wcai.mcp.storeHostAndPortOnStart`, look for `http://127.0.0.1:<port>/mcp` or `/sse` yourself.
 - In a remote window (SSH, WSL or a dev container), the home folder is the remote machine's. Run the command again in a local window for agents on your own computer.
 
-Then set the agents up again as below. `npx -y @wc-ai/cli init` also removes the old entries from the project configs it writes.
+Then set the agents up again as below. `npx -y @wc-ai/cli init` also removes entries named `mcp-wcai-http` or `mcp-wcai-sse` from the project configs it writes.
 
 ## Set up other agents
 

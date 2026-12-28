@@ -32,7 +32,9 @@ const files: Record<string, object | string> = {
             tagName: 'wa-dialog',
             customElement: true,
             summary: 'Dialogs appear above the page.',
-            attributes: [{ name: 'open', type: { text: 'boolean' } }],
+            // As the analyzer writes an event dispatched under a constant's name, and an unquoted default.
+            attributes: [{ name: 'open', type: { text: 'boolean' }, default: false }],
+            events: [{ type: { text: 'CustomEvent' } }, { name: 'wa-show' }],
             slots: [{ name: 'footer' }],
           },
         ],
@@ -140,6 +142,14 @@ for (const era of ['modern', 'legacy'] as const) {
         modulePath: 'dialog.js',
         slots: [{ name: 'footer' }],
       });
+    });
+
+    it('gets a component whose manifest has an unnamed event and a default that is not text', async () => {
+      const result = await client.callTool({ name: 'get_component', arguments: { tagName: 'wa-dialog' } });
+      assert.equal(result.isError, undefined);
+      const { attributes, events } = result.structuredContent as Record<string, unknown>;
+      assert.deepEqual(attributes, [{ name: 'open', type: 'boolean', default: 'false' }]);
+      assert.deepEqual(events, [{ name: 'wa-show' }]);
     });
 
     it('says how to import a component', async () => {
