@@ -2,16 +2,15 @@ import { basename } from 'node:path';
 import type { Disposable, ProviderResult, WorkspaceFolder } from 'vscode';
 import { RelativePattern, ThemeColor, ThemeIcon, TreeItem, TreeItemCollapsibleState, Uri, workspace } from 'vscode';
 import type { AgentId, AgentStatus } from '@wc-ai/cli/init';
-import { agents, agentStatus } from '@wc-ai/cli/init';
+import { agents, agentStatus, detectAgents } from '@wc-ai/cli/init';
 import type { Container } from '../container';
 import type { OldItem } from '../mcp/legacy';
 import { findOldUserItems, oldServerAddress } from '../mcp/legacy';
 import { supportsMcpDefinitionProvider } from '../system/mcp';
 import { ViewBase } from './base';
 
-const configGlob = `{${Object.values(agents)
-  .map(a => a.file)
-  .join(',')}}`;
+/** The agents' configs, and the files and folders that show a project uses them. */
+const agentsGlob = `{${[...new Set(Object.values(agents).flatMap(a => [a.file, ...a.signs]))].join(',')}}`;
 
 export class AgentFolderNode extends TreeItem {
   constructor(
@@ -89,6 +88,18 @@ export class AgentNode extends TreeItem {
   }
 }
 
+/** The agents a project shows no signs of using. */
+export class OtherAgentsNode extends TreeItem {
+  constructor(
+    folder: WorkspaceFolder,
+    readonly children: AgentNode[],
+  ) {
+    super('Other supported agents', TreeItemCollapsibleState.Collapsed);
+    this.id = `agents:${folder.uri.toString()}:others`;
+    this.contextValue = 'agent-others';
+  }
+}
+
 /** An old 1.2.1 server left in an agent's config. */
 export class LegacyEntryNode extends TreeItem {
   constructor(
@@ -135,7 +146,13 @@ export class UserConfigsNode extends TreeItem {
   }
 }
 
-type AgentTreeElement = AgentFolderNode | BuiltInAgentNode | AgentNode | LegacyEntryNode | UserConfigsNode;
+type AgentTreeElement =
+  | AgentFolderNode
+  | BuiltInAgentNode
+  | AgentNode
+  | OtherAgentsNode
+  | LegacyEntryNode
+  | UserConfigsNode;
 
 /** Which agents each project folder has set up to use the wcai server, and old servers left outside them. */
 export class AgentsView extends ViewBase<AgentTreeElement> {
@@ -162,8 +179,13 @@ export class AgentsView extends ViewBase<AgentTreeElement> {
     const perFolder = await Promise.all(
       folders.map(async folder => {
         const rows: AgentTreeElement[] = builtIn ? [new BuiltInAgentNode(folder)] : [];
-        for (const status of await agentStatus(folder.uri.fsPath, oldServerAddress()))
-          rows.push(new AgentNode(folder, status));
+        const root = folder.uri.fsPath;
+        const [statuses, used] = await Promise.all([agentStatus(root, oldServerAddress()), detectAgents(root)]);
+        const nodes = statuses.map(status => new AgentNode(folder, status));
+        // An agent's config is one of its signs, so this has every agent that's set up or has an old server.
+        rows.push(...nodes.filter(n => used.includes(n.agentId)));
+        const others = nodes.filter(n => !used.includes(n.agentId));
+        if (others.length > 0) rows.push(new OtherAgentsNode(folder, others));
         return { folder, rows };
       }),
     );
@@ -187,7 +209,12 @@ export class AgentsView extends ViewBase<AgentTreeElement> {
 
   getChildren(element?: AgentTreeElement): ProviderResult<AgentTreeElement[]> {
     if (element == null) return this.data ?? [];
-    if (element instanceof AgentFolderNode || element instanceof AgentNode || element instanceof UserConfigsNode) {
+    if (
+      element instanceof AgentFolderNode ||
+      element instanceof AgentNode ||
+      element instanceof OtherAgentsNode ||
+      element instanceof UserConfigsNode
+    ) {
       return element.children;
     }
     return [];
@@ -204,7 +231,7 @@ export class AgentsView extends ViewBase<AgentTreeElement> {
     this._watchers = (workspace.workspaceFolders ?? [])
       .filter(f => f.uri.scheme === 'file')
       .flatMap(folder => {
-        const watcher = workspace.createFileSystemWatcher(new RelativePattern(folder, configGlob));
+        const watcher = workspace.createFileSystemWatcher(new RelativePattern(folder, agentsGlob));
         const onChange = () => void this.refresh();
         return [watcher, watcher.onDidCreate(onChange), watcher.onDidChange(onChange), watcher.onDidDelete(onChange)];
       });

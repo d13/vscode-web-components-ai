@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Changed
 
+- The Agents view lists the agents your project uses, and puts the rest in a collapsed _Other supported agents_ row.
 - Chat finds components by other common names, such as "modal" for a dialog and "alert" for a callout, and ranks a component that matches every word first.
 - Chat is told when libraries may be missing because the project has no `node_modules` folder, and when a library must be installed before its import works.
 - Clearer messages, tooltips and settings, and the view menu's commands are named in full in the command palette.
