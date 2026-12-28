@@ -125,7 +125,7 @@ The one-liner to verify before handing off:
 pnpm run lint && pnpm run format:check && pnpm run bundle && pnpm test
 ```
 
-`packages/core` has unit tests on Node's built-in test runner (`pnpm test`); the extension has none. Verify extension behavior manually via the Extension Development Host (F5) and, for MCP changes, `@modelcontextprotocol/inspector` against the local server.
+`packages/core` has unit tests on Node's built-in test runner (`pnpm test`); the extension has none. To check the extension in a running VS Code, use the `vscode-inspector` MCP server registered in `.mcp.json` (see the `live-inspect` skill in `.claude/skills/`). Otherwise verify extension behavior manually via the Extension Development Host (F5) and, for MCP changes, `@modelcontextprotocol/inspector` against the local server.
 
 ## Hands-Off Actions
 
