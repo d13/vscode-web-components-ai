@@ -21,6 +21,7 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 - `get_setup` gives the built file when a package ships its source too, and finds the file that matches the package's `exports`.
 - A failed request to jsDelivr is tried again on the next call, instead of making every later call fail.
 - `wcai init` recognises a Codex server however its TOML is written, instead of adding a second one that makes the file invalid. It leaves `CLAUDE.md` alone when it's a link to `AGENTS.md`, or imports it in the middle of a line.
+- `wcai init` keeps a file's CRLF line endings, and no longer rewrites its block in `AGENTS.md` each time on Windows.
 - `find_usages` and `get_usage` skip folders they can't read, and Nuxt's `.output`.
 - `get_usage` gives the full address of guides read from jsDelivr.
 

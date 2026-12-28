@@ -18,7 +18,7 @@ describe('init', () => {
   }
   const read = (path: string) => readFile(join(root, path), 'utf8');
   const outcomes = (changes: { file: string; outcome: string }[]) =>
-    Object.fromEntries(changes.map(c => [c.file, c.outcome]));
+    Object.fromEntries(changes.map(c => [c.file.replaceAll('\\', '/'), c.outcome]));
 
   it('sets up Claude Code and AGENTS.md when no agent is in use', async () => {
     await project();
@@ -82,6 +82,24 @@ describe('init', () => {
     assert.ok(text.startsWith('# Rules\n\nUse tabs.\n\n<!-- wcai:start -->\n## Web components'));
     assert.ok(text.endsWith('<!-- wcai:end -->\n\n## Tests\n'));
     assert.doesNotMatch(text, /old text/);
+  });
+
+  it('keeps CRLF line endings, as git checks files out on Windows', async () => {
+    await project({
+      'AGENTS.md': '# Rules\r\n',
+      'CLAUDE.md': '# Project\r\n',
+      '.mcp.json': '{\r\n  "mcpServers": {}\r\n}\r\n',
+      '.codex/config.toml': 'model = "o4"\r\n',
+    });
+    await init(root, ['claude', 'codex']);
+    for (const file of ['AGENTS.md', 'CLAUDE.md', '.mcp.json', '.codex/config.toml']) {
+      const text = await read(file);
+      assert.match(text, /wcai|@AGENTS\.md/);
+      assert.doesNotMatch(text, /[^\r]\n/, file);
+    }
+
+    const second = await init(root, ['claude', 'codex']);
+    assert.equal(outcomes(second)['AGENTS.md'], 'unchanged');
   });
 
   it('points CLAUDE.md at AGENTS.md once', async () => {
@@ -201,6 +219,6 @@ describe('plugin', () => {
 
   it('names the skill after its folder, as VS Code requires', async () => {
     const skill = await plugin('skills/web-components/SKILL.md');
-    assert.match(skill, /^---\nname: web-components\n/);
+    assert.match(skill, /^---\r?\nname: web-components\r?\n/);
   });
 });

@@ -186,7 +186,7 @@ async function addToJson(file: string, agent: AgentConfig): Promise<Change> {
   }
 
   config.mcpServers = { ...servers, [serverName]: { ...serverCommand, args: [...serverCommand.args] } };
-  await write(file, `${JSON.stringify(config, null, 2)}\n`);
+  await write(file, `${JSON.stringify(config, null, 2)}\n`, text);
   return { file, outcome: 'added', note: `${agent.name}: added the ${serverName} server` };
 }
 
@@ -203,7 +203,7 @@ async function addToToml(file: string, agent: AgentConfig): Promise<Change> {
 
   const section = `[mcp_servers.${serverName}]\ncommand = ${JSON.stringify(serverCommand.command)}\nargs = [${serverCommand.args.map(a => JSON.stringify(a)).join(', ')}]\n`;
   const separator = text.length === 0 ? '' : text.endsWith('\n') ? '\n' : '\n\n';
-  await write(file, `${text}${separator}${section}`);
+  await write(file, `${text}${separator}${section}`, text);
   return { file, outcome: 'added', note: `${agent.name}: added the ${serverName} server` };
 }
 
@@ -218,14 +218,15 @@ async function writeAgentsBlock(file: string): Promise<Change> {
   const end = text.indexOf(blockEnd);
   if (start !== -1 && end > start) {
     const current = text.slice(start, end + blockEnd.length);
-    if (current === agentsBlock) return { file, outcome: 'unchanged', note: 'wcai instructions are up to date' };
+    if (current.replaceAll('\r\n', '\n') === agentsBlock)
+      return { file, outcome: 'unchanged', note: 'wcai instructions are up to date' };
 
-    await write(file, text.slice(0, start) + agentsBlock + text.slice(end + blockEnd.length));
+    await write(file, text.slice(0, start) + agentsBlock + text.slice(end + blockEnd.length), text);
     return { file, outcome: 'updated', note: 'updated the wcai instructions' };
   }
 
   const separator = text.endsWith('\n') ? '\n' : '\n\n';
-  await write(file, `${text}${separator}${agentsBlock}\n`);
+  await write(file, `${text}${separator}${agentsBlock}\n`, text);
   return { file, outcome: 'added', note: 'added instructions for using the wcai tools' };
 }
 
@@ -240,7 +241,7 @@ async function linkFromClaudeMd(file: string, agentsFile: string): Promise<Chang
     return { file, outcome: 'unchanged', note: 'already imports AGENTS.md' };
 
   const separator = text.endsWith('\n') ? '\n' : '\n\n';
-  await write(file, `${text}${separator}@AGENTS.md\n`);
+  await write(file, `${text}${separator}@AGENTS.md\n`, text);
   return { file, outcome: 'added', note: 'now imports AGENTS.md, which Claude Code skips when CLAUDE.md exists' };
 }
 
@@ -253,9 +254,10 @@ async function readText(file: string): Promise<string | undefined> {
   }
 }
 
-async function write(file: string, text: string): Promise<void> {
+/** Writes the file, with CRLF line endings when `original`, what it held before, uses them. */
+async function write(file: string, text: string, original?: string): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, text);
+  await writeFile(file, original?.includes('\r\n') ? text.replace(/\r?\n/g, '\r\n') : text);
 }
 
 async function exists(path: string): Promise<boolean> {

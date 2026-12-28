@@ -174,7 +174,8 @@ describe('config files', () => {
 
   it('keeps every home config inside the given home folder', () => {
     for (const platform of ['darwin', 'win32', 'linux'] as const) {
-      for (const { file } of legacyHomeConfigs('/fake-home', platform)) assert.ok(file.startsWith('/fake-home'), file);
+      for (const { file } of legacyHomeConfigs('/fake-home', platform))
+        assert.ok(file.startsWith(join('/fake-home')), file);
     }
   });
 });
