@@ -1,0 +1,159 @@
+import type { QuickPickItem } from 'vscode';
+import { env, QuickPickItemKind, Uri, window } from 'vscode';
+import type { AgentId } from '@wc-ai/cli/init';
+import type { Container } from '../container';
+import type { OldItem } from '../mcp/legacy';
+import { findOldItems, homeLabel, removeOldItems } from '../mcp/legacy';
+import { executeCommand, executeCoreCommand } from '../system/command';
+import { command } from '../system/decorators/command';
+import { Logger } from '../system/logger';
+import { LegacyEntryNode } from '../views/agentsView';
+import { CommandBase } from './base';
+import { copyMcpConfig } from './mcp-information';
+import type { InstallCommandArgs } from './mcp-install';
+
+interface OldItemPick extends QuickPickItem {
+  item?: OldItem;
+}
+
+const title = 'Clean Up Old Setup';
+
+/** Removes what 1.2.1's setup left in agents' configs and VS Code's settings, for the entries the user leaves ticked. */
+@command()
+export class McpCleanUpCommand extends CommandBase {
+  constructor(container: Container) {
+    super(container, ['wcai.mcp.cleanUp', 'wcai.views.agents.cleanUp']);
+  }
+
+  async execute(node?: LegacyEntryNode) {
+    const file = node instanceof LegacyEntryNode ? node.agent.configUri.fsPath : undefined;
+    const found = await findOldItems(this.container, file);
+    const byHand = found.filter(i => i.manual != null);
+    const removable = found.filter(i => i.manual == null);
+
+    if (found.length === 0) {
+      void window.showInformationMessage(
+        `No old 1.2.1 setup found in your project folders, settings or ${lowerFirst(homeLabel())}.${remoteNote()}`,
+      );
+      return;
+    }
+
+    if (removable.length > 0) {
+      const picked = await window.showQuickPick(toPicks(removable), {
+        canPickMany: true,
+        ignoreFocusOut: true,
+        matchOnDescription: true,
+        matchOnDetail: true,
+        title: env.remoteName != null ? `${title} (on ${env.remoteName})` : title,
+        placeHolder: 'Old 1.2.1 entries to remove. A copy of each file is kept.',
+      });
+      if (picked == null) return;
+
+      const items = picked.map(p => p.item).filter(i => i != null);
+      if (items.length > 0) await this.remove(items, byHand);
+    }
+
+    if (byHand.length > 0) void showByHand(byHand);
+  }
+
+  private async remove(items: OldItem[], byHand: OldItem[]) {
+    let result;
+    try {
+      result = await removeOldItems(this.container, items);
+    } catch (error) {
+      Logger.error(error, 'McpCleanUpCommand');
+      const message = error instanceof Error ? error.message : String(error);
+      void window.showErrorMessage(`Nothing was removed, because the files couldn't be backed up: ${message}`);
+      return;
+    }
+
+    void this.container.agentsView.refresh();
+    byHand.push(
+      ...result.failed.map(i => ({
+        ...i,
+        manual:
+          i.source.type === 'setting'
+            ? `VS Code can edit it only while the ${i.agent} extension is installed`
+            : "it couldn't be edited",
+      })),
+    );
+    if (result.removed.length > 0) void offerNextSteps(result.removed, result.backup);
+  }
+}
+
+function toPicks(items: OldItem[]): OldItemPick[] {
+  return [...new Set(items.map(i => i.group))].flatMap(group => [
+    { label: group, kind: QuickPickItemKind.Separator },
+    ...items
+      .filter(i => i.group === group)
+      .map(item => ({
+        label: item.name,
+        description: [item.agent, item.url].filter(Boolean).join(' · '),
+        detail: item.source.type === 'file' ? item.source.config.file : item.source.setting.section,
+        picked: true,
+        item,
+      })),
+  ]);
+}
+
+async function offerNextSteps(removed: OldItem[], backup: string) {
+  const servers = removed.filter(i => i.agent !== 'Old setting');
+  const agentIds = [...new Set(servers.map(i => i.agentId).filter((id): id is AgentId => id != null))];
+  // VS Code needs no setup: the extension registers the server itself.
+  const others = [...new Set(servers.filter(i => i.agentId == null && i.agent !== 'VS Code').map(i => i.agent))];
+
+  const setUp = { title: 'Set Up Agents…' };
+  const copy = { title: 'Copy Config' };
+  const showBackup = { title: 'Show Backup' };
+  const message = [
+    `Removed ${removed.length} old ${removed.length === 1 ? 'entry' : 'entries'}.`,
+    others.length > 0 ? `To set up ${others.join(', ')} again, copy the config into its MCP settings.` : '',
+    `The originals are in ${backup}.`,
+    remoteNote().trim(),
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const choice = await window.showInformationMessage(
+    message,
+    ...(agentIds.length > 0 ? [setUp] : []),
+    ...(others.length > 0 ? [copy] : []),
+    ...(env.remoteName == null ? [showBackup] : []),
+  );
+  if (choice === setUp) {
+    const folders = new Set(servers.map(i => i.folder).filter(f => f != null));
+    const args: InstallCommandArgs = { agents: agentIds, folder: folders.size === 1 ? [...folders][0] : undefined };
+    void executeCommand('wcai.mcp.install', args);
+  } else if (choice === copy) {
+    void copyMcpConfig();
+  } else if (choice === showBackup) {
+    void executeCoreCommand('revealFileInOS', Uri.file(backup));
+  }
+}
+
+async function showByHand(items: OldItem[]) {
+  const lines = items.map(i => {
+    const where = i.source.type === 'file' ? i.source.config.file : `${i.source.setting.section} in ${i.group}`;
+    return `${i.name} in ${where} (${i.manual})`;
+  });
+  const files = [...new Set(items.flatMap(i => (i.source.type === 'file' ? [i.source.config.file] : [])))];
+
+  const open = { title: files.length === 1 ? 'Open File' : 'Open Files' };
+  const choice = await window.showWarningMessage(
+    `Remove ${items.length === 1 ? 'this old entry' : 'these old entries'} by hand: ${lines.join('; ')}.`,
+    ...(files.length > 0 ? [open] : []),
+  );
+  if (choice === open) {
+    for (const file of files) await executeCoreCommand('vscode.open', Uri.file(file), { preview: false });
+  }
+}
+
+function remoteNote(): string {
+  return env.remoteName != null
+    ? " Agents on your own computer weren't checked: run this again in a local window for those."
+    : '';
+}
+
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}

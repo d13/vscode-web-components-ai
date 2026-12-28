@@ -3,6 +3,7 @@ import { window, workspace } from 'vscode';
 import type { AgentId } from '@wc-ai/cli/init';
 import { agentIds, agents, detectAgents, init } from '@wc-ai/cli/init';
 import type { Container } from '../container';
+import { oldServerAddress } from '../mcp/legacy';
 import { command } from '../system/decorators/command';
 import { AgentNode } from '../views/agentsView';
 import { CommandBase } from './base';
@@ -12,6 +13,12 @@ interface AgentItem extends QuickPickItem {
   id: AgentId;
 }
 
+/** Agents to tick to start with, and the folder to set them up in when it's known. */
+export interface InstallCommandArgs {
+  agents: AgentId[];
+  folder?: WorkspaceFolder;
+}
+
 /** Adds the MCP server to the project configs of the agents the user picks, the way `wcai init` does. */
 @command()
 export class McpInstallCommand extends CommandBase {
@@ -19,12 +26,19 @@ export class McpInstallCommand extends CommandBase {
     super(container, ['wcai.mcp.install', 'wcai.views.agents.setUp']);
   }
 
-  async execute(node?: AgentNode) {
-    const folder = node instanceof AgentNode ? node.folder : await pickFolder();
+  async execute(target?: AgentNode | InstallCommandArgs) {
+    // From the view's title, VS Code passes whatever row is selected.
+    const args: InstallCommandArgs | undefined =
+      target instanceof AgentNode
+        ? { agents: [target.agentId], folder: target.folder }
+        : target != null && 'agents' in target
+          ? target
+          : undefined;
+    const folder = args?.folder ?? (await pickFolder());
     if (folder == null) return;
 
     const root = folder.uri.fsPath;
-    const detected = node instanceof AgentNode ? [node.agentId] : await detectAgents(root);
+    const detected = args?.agents ?? (await detectAgents(root));
     const picked = await window.showQuickPick<AgentItem>(
       agentIds.map(id => ({ id, label: agents[id].name, description: agents[id].file, picked: detected.includes(id) })),
       {
@@ -38,6 +52,7 @@ export class McpInstallCommand extends CommandBase {
     const changes = await init(
       root,
       picked.map(p => p.id),
+      oldServerAddress(),
     );
     const skipped = changes.filter(c => c.outcome === 'skipped');
     const written = changes.filter(c => c.outcome === 'added' || c.outcome === 'updated').map(c => c.file);

@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
-This release replaces the in-process HTTP and SSE MCP server with a stdio server, and renames the MCP tools. Configurations that point at the old `http://127.0.0.1:<port>/mcp` or `/sse` URLs stop working: run **Set Up Agents…** or `npx -y @wc-ai/cli init` to set agents up again.
+This release replaces the in-process HTTP and SSE MCP server with a stdio server, and renames the MCP tools. Configurations that point at the old `http://127.0.0.1:<port>/mcp` or `/sse` URLs stop working: run **Clean Up Old Setup…** to remove them, then **Set Up Agents…** or `npx -y @wc-ai/cli init` to set agents up again.
 
 ### Added
 
@@ -16,6 +16,8 @@ This release replaces the in-process HTTP and SSE MCP server with a stdio server
 - Adds a `web-components` skill for Copilot, contributed through `chatSkills`.
 - The MCP server reads the manifests of dependencies that aren't installed from jsDelivr, at the version in `package-lock.json` or the declared range. `--offline` or `WCAI_OFFLINE=1` turns this off.
 - Adds an _Agents_ view showing which agents each folder has set up to use the server, flagging old 1.2.1 entries left in their configs, with _Set Up_ for the rest.
+- Adds _Clean Up Old Setup…_, which finds the entries 1.2.1 had people add to their agents' configs, in the project and in the home folder, and the old `wcai.mcp.*` settings. It lists them, removes the ones left ticked, and keeps a copy of each file it edits. After an upgrade from 1.2.1, a message offers it once.
+- _Set Up Agents…_ removes old 1.2.1 entries from the project configs it writes.
 - Adds a welcome view to the Components view when no Custom Elements Manifests are discovered, with a `Locate Manifests` action and a link to documentation.
 - Adds a _Dependencies Not Installed_ section to the Components view, plus a single aggregated warning, when a workspace folder declares dependencies but has no `node_modules`, surfacing missing installs without per-dependency toast spam.
 

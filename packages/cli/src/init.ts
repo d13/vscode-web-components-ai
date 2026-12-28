@@ -1,5 +1,8 @@
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { parseJsonc } from './jsonc.js';
+import type { ConfigFormat, LegacyConfig, OldAddress } from './legacy.js';
+import { findLegacyEntries, legacyProjectConfigs, removeEntries } from './legacy.js';
 
 /**
  * How agents start the server. Configs are committed, so this must work on any machine: no
@@ -20,7 +23,7 @@ ${blockEnd}`;
 interface AgentConfig {
   name: string;
   file: string;
-  format: 'json' | 'toml';
+  format: ConfigFormat;
   /** Paths whose presence shows the project already uses this agent. */
   signs: string[];
 }
@@ -46,17 +49,29 @@ export interface Change {
 
 /**
  * Adds the wcai server to each agent's config and the instructions block to AGENTS.md, without
- * overwriting anything already there. With no agents given, configures the ones the project
- * already shows signs of using, or Claude Code's `.mcp.json` when there are none.
+ * overwriting anything already there except 1.2.1's servers, which it removes. `old` adds to where
+ * the project's settings say that server listened. With no agents given, configures the ones the
+ * project already shows signs of using, or Claude Code's `.mcp.json` when there are none.
  */
-export async function init(root: string, requested?: readonly AgentId[]): Promise<Change[]> {
+export async function init(root: string, requested?: readonly AgentId[], old?: OldAddress): Promise<Change[]> {
   const targets = requested?.length ? requested : await detectAgents(root);
+  const inProject = await oldAddress(root);
+  const address: OldAddress = {
+    ports: [...inProject.ports, ...(old?.ports ?? [])],
+    hosts: [...(inProject.hosts ?? []), ...(old?.hosts ?? [])],
+  };
   const changes: Change[] = [];
 
   for (const id of targets) {
     const agent: AgentConfig = agents[id];
     const file = join(root, agent.file);
-    changes.push(agent.format === 'json' ? await addToJson(file, agent) : await addToToml(file, agent));
+    const removed = await removeLegacy(file, agent, address);
+    const change = agent.format === 'json' ? await addToJson(file, agent) : await addToToml(file, agent);
+    if (removed.length > 0) {
+      change.note += `; removed ${removed.join(' and ')}, which pointed at the server 1.2.1 ran`;
+      if (change.outcome === 'kept') change.outcome = 'updated';
+    }
+    changes.push(change);
   }
 
   changes.push(await writeAgentsBlock(join(root, 'AGENTS.md')));
@@ -66,8 +81,18 @@ export async function init(root: string, requested?: readonly AgentId[]): Promis
   return changes.map(c => ({ ...c, file: c.file.slice(root.length + 1) }));
 }
 
-/** The names 1.2.1's Copy Config gave its HTTP and SSE servers, which no longer exist. */
-export const legacyServerNames = ['mcp-wcai-http', 'mcp-wcai-sse'] as const;
+/** Every project file that can hold servers 1.2.1's guide had people add. */
+export function projectConfigs(root: string): (LegacyConfig & { id?: AgentId })[] {
+  return [
+    ...agentIds.map(id => ({
+      id,
+      agent: agents[id].name,
+      file: join(root, agents[id].file),
+      format: agents[id].format,
+    })),
+    ...legacyProjectConfigs(root),
+  ];
+}
 
 export interface AgentStatus {
   id: AgentId;
@@ -83,7 +108,7 @@ export interface AgentStatus {
 }
 
 /** Whether each agent's project config has the wcai server, and any old 1.2.1 servers left in it. */
-export async function agentStatus(root: string): Promise<AgentStatus[]> {
+export async function agentStatus(root: string, old: OldAddress = { ports: [] }): Promise<AgentStatus[]> {
   return Promise.all(
     agentIds.map(async id => {
       const agent: AgentConfig = agents[id];
@@ -98,21 +123,18 @@ export async function agentStatus(root: string): Promise<AgentStatus[]> {
       const text = await readText(join(root, agent.file));
       if (text == null) return status;
 
+      status.legacy = findLegacyEntries(text, agent.format, old).map(e => e.name);
       if (agent.format === 'toml') {
-        const has = (name: string) => new RegExp(`^\\s*\\[mcp_servers\\.${name}\\]`, 'm').test(text);
-        status.configured = has(serverName);
-        status.legacy = legacyServerNames.filter(has);
+        status.configured = hasTomlServer(text);
         return status;
       }
 
       try {
         const servers = (JSON.parse(text) as { mcpServers?: Record<string, unknown> } | null)?.mcpServers ?? {};
         status.configured = servers[serverName] != null;
-        status.legacy = legacyServerNames.filter(name => servers[name] != null);
       } catch {
         status.unparsed = true;
         status.configured = text.includes(`"${serverName}"`);
-        status.legacy = legacyServerNames.filter(name => text.includes(`"${name}"`));
       }
       return status;
     }),
@@ -131,6 +153,37 @@ export async function detectAgents(root: string): Promise<AgentId[]> {
     }
   }
   return found.length > 0 ? found : ['claude'];
+}
+
+function hasTomlServer(text: string): boolean {
+  return new RegExp(`^\\s*\\[mcp_servers\\.${serverName}\\]`, 'm').test(text);
+}
+
+/** Where 1.2.1's server listened, when the project's VS Code settings say. 1.2.1 saved the port it was given there. */
+async function oldAddress(root: string): Promise<OldAddress> {
+  try {
+    const text = await readText(join(root, '.vscode', 'settings.json'));
+    const settings = (text != null ? parseJsonc(text) : undefined) as Record<string, unknown> | undefined;
+    const port = settings?.['wcai.mcp.port'];
+    const host = settings?.['wcai.mcp.host'];
+    return { ports: typeof port === 'number' && port > 0 ? [port] : [], hosts: typeof host === 'string' ? [host] : [] };
+  } catch {
+    return { ports: [] };
+  }
+}
+
+async function removeLegacy(file: string, agent: AgentConfig, old: OldAddress): Promise<string[]> {
+  const text = await readText(file);
+  if (text == null) return [];
+
+  const names = findLegacyEntries(text, agent.format, old)
+    .filter(e => e.manual == null)
+    .map(e => e.name);
+  const updated = names.length > 0 ? removeEntries(text, agent.format, names) : undefined;
+  if (updated == null) return [];
+
+  await write(file, updated);
+  return names;
 }
 
 async function addToJson(file: string, agent: AgentConfig): Promise<Change> {
@@ -158,7 +211,7 @@ async function addToJson(file: string, agent: AgentConfig): Promise<Change> {
 
 async function addToToml(file: string, agent: AgentConfig): Promise<Change> {
   const text = (await readText(file)) ?? '';
-  if (new RegExp(`^\\s*\\[mcp_servers\\.${serverName}\\]`, 'm').test(text)) {
+  if (hasTomlServer(text)) {
     return { file, outcome: 'kept', note: `${agent.name}: already has a ${serverName} server, left as it is` };
   }
 

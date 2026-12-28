@@ -69,7 +69,7 @@ To run the extension locally, you can use the `Watch & Run` launch configuration
 pnpm test
 ```
 
-Runs the tests for `packages/core` and `packages/cli` on Node's built-in test runner. Before opening a pull request, also run `pnpm run lint`, `pnpm run format:check` and `pnpm run bundle`.
+Runs the tests for the extension's pure logic (`tests/unit`), `packages/core` and `packages/cli` on Node's built-in test runner. Before opening a pull request, also run `pnpm run lint`, `pnpm run format:check` and `pnpm run bundle`.
 
 ### Trying the CLI
 

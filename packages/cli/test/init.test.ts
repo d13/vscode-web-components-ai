@@ -93,6 +93,28 @@ describe('init', () => {
     assert.deepEqual(outcomes(second), { '.mcp.json': 'kept', 'AGENTS.md': 'unchanged', 'CLAUDE.md': 'unchanged' });
   });
 
+  it("replaces 1.2.1's servers, by name or by the port it saved to settings", async () => {
+    await project({
+      '.vscode/settings.json': '{\n  // saved by 1.2.1\n  "wcai.mcp.port": 4321,\n}\n',
+      '.mcp.json': JSON.stringify({ mcpServers: { 'sse-server': { url: 'http://127.0.0.1:4321/sse' }, other: {} } }),
+      '.cursor/mcp.json': JSON.stringify({ mcpServers: { wcai: serverCommand, 'mcp-wcai-http': {} } }),
+      '.codex/config.toml': '[mcp_servers.mcp-wcai-sse]\nurl = "http://127.0.0.1:4321/sse"\n',
+    });
+    const changes = await init(root, ['claude', 'cursor', 'codex']);
+
+    assert.deepEqual(outcomes(changes), {
+      '.mcp.json': 'added',
+      '.cursor/mcp.json': 'updated',
+      '.codex/config.toml': 'added',
+      'AGENTS.md': 'added',
+    });
+    assert.match(changes[0].note, /removed sse-server/);
+    assert.match(changes[1].note, /removed mcp-wcai-http/);
+    assert.deepEqual(JSON.parse(await read('.mcp.json')), { mcpServers: { other: {}, wcai: serverCommand } });
+    assert.deepEqual(JSON.parse(await read('.cursor/mcp.json')), { mcpServers: { wcai: serverCommand } });
+    assert.doesNotMatch(await read('.codex/config.toml'), /mcp-wcai/);
+  });
+
   it("reports each agent's setup and old 1.2.1 servers", async () => {
     await project({
       '.mcp.json': JSON.stringify({ mcpServers: { wcai: serverCommand } }),

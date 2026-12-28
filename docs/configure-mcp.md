@@ -21,7 +21,15 @@ With Copilot's permissions set to manual, it asks before each tool call. The too
 
 ## Upgrading from 1.2.1
 
-Version 1.2.1 ran an HTTP server inside the extension, and its _Copy Config_ added entries named `mcp-wcai-http` and `mcp-wcai-sse` that point at `http://127.0.0.1:<port>`. That server is gone. Remove those entries from your agents' MCP settings, then set the agents up again as below.
+Version 1.2.1 ran an HTTP server inside the extension, and its _Copy Config_ added entries named `mcp-wcai-http` and `mcp-wcai-sse` that point at `http://127.0.0.1:<port>`. That server is gone, so those entries no longer work.
+
+Run **Web Components AI: Clean Up Old Setup…** from the command palette, or from an _Old 1.2.1 entry_ in the Agents view for that one file. It looks in your project folders, your home folder and VS Code's settings for entries with those names, or that point at the port and host 1.2.1 saved in your settings, and for the old `wcai.mcp.*` settings. It lists everything it finds and removes only what you leave ticked. The originals are copied to the extension's storage folder first, and the message afterwards says where.
+
+- Files with comments, and Claude Code's `~/.claude.json`, aren't edited. The command lists the entries in them for you to remove by hand. So are entries in the Amp and Augment settings when those extensions aren't installed, because VS Code can't edit them then.
+- An entry you named yourself is found only when its port matches the saved one. If you turned off `wcai.mcp.storeHostAndPortOnStart`, look for `http://127.0.0.1:<port>/mcp` or `/sse` yourself.
+- In a remote window (SSH, WSL or a dev container), the home folder is the remote machine's. Run the command again in a local window for agents on your own computer.
+
+Then set the agents up again as below. `npx -y @wc-ai/cli init` also removes the old entries from the project configs it writes.
 
 ## Set up other agents
 
