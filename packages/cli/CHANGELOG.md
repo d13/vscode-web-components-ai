@@ -4,6 +4,8 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-28
+
 ### Fixed
 
 - A workspace package that another package links to is listed once, with the import that loads it. It was listed twice, and `find_components` returned its components twice. One linked from its build folder can still be listed twice. An exclude that named only the linked copy's path now excludes the whole library.
