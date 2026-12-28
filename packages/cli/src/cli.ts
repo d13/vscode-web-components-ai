@@ -7,7 +7,7 @@ import { componentSections } from '@wcai/core';
 import type { AgentId } from './init.js';
 import { agentIds, init } from './init.js';
 import { createServer } from './mcp.js';
-import { openProject, resolveRoot } from './project.js';
+import { openProject, registry, resolveRoot } from './project.js';
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
   version: string;
@@ -28,10 +28,13 @@ Commands:
 Options:
   --root <path>        Project folder (default: $CLAUDE_PROJECT_DIR, then the working directory)
   --json               Print JSON instead of text
+  --offline            Don't fetch manifests of uninstalled dependencies (also WCAI_OFFLINE=1)
   --limit <n>          Most search results to show (default: 10)
   --sections <list>    Comma-separated sections for get: ${componentSections.join(', ')}
   -h, --help           Show this help
   -v, --version        Show the version
+
+Dependencies that aren't installed are looked up on cdn.jsdelivr.net, which sees their names.
 `;
 
 async function main(argv: string[]): Promise<number> {
@@ -41,6 +44,7 @@ async function main(argv: string[]): Promise<number> {
     options: {
       root: { type: 'string' },
       json: { type: 'boolean', default: false },
+      offline: { type: 'boolean', default: false },
       limit: { type: 'string' },
       sections: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
@@ -60,6 +64,7 @@ async function main(argv: string[]): Promise<number> {
   }
 
   const root = resolveRoot(values.root);
+  if (values.offline) registry.enabled = false;
   const print = (data: unknown, text: () => string) =>
     console.log(values.json ? JSON.stringify(data, null, 2) : text());
 

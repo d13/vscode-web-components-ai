@@ -1,7 +1,7 @@
 import { relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Logger } from '@wcai/core';
-import { Project } from '@wcai/core';
+import { Project, withRegistry } from '@wcai/core';
 import { nodeHost } from './nodeHost.js';
 
 /** Warnings go to stderr: over MCP, stdout carries the protocol. */
@@ -18,8 +18,20 @@ export interface OpenProject {
   displayPath(uri: string): string;
 }
 
+/**
+ * Whether to fetch the manifests of dependencies that aren't installed from the registry CDN.
+ * On unless `--offline` or `WCAI_OFFLINE=1` turns it off.
+ */
+export const registry = { enabled: process.env.WCAI_OFFLINE !== '1' };
+
+/** One host for the process, so registry responses are fetched once however many calls need them. */
+const host = withRegistry(nodeHost);
+
 export async function openProject(root: string): Promise<OpenProject> {
-  const project = await Project.open(nodeHost, [pathToFileURL(`${root}/`).href], { logger: stderrLogger });
+  const project = await Project.open(host, [pathToFileURL(`${root}/`).href], {
+    logger: stderrLogger,
+    registry: registry.enabled,
+  });
   if (project == null) throw new Error('Discovery was cancelled');
 
   return {
