@@ -15,7 +15,13 @@ Web Component AI Tools gives AI agents the web components your project uses, thr
 
 ## VS Code (including Copilot)
 
-No setup needed. The extension registers the server for each project folder, running on VS Code's own Node.js. Run `MCP: List Servers` from the command palette to see it.
+No setup needed. The extension registers the server for each project folder, running on VS Code's own Node.js. VS Code starts it when a chat first needs it. Run `MCP: List Servers` from the command palette to see it, and choose it, then _Show Output_, for its log.
+
+With Copilot's permissions set to manual, it asks before each tool call. The tools only read your project.
+
+## Upgrading from 1.2.1
+
+Version 1.2.1 ran an HTTP server inside the extension, and its _Copy Config_ added entries named `mcp-wcai-http` and `mcp-wcai-sse` that point at `http://127.0.0.1:<port>`. That server is gone. Remove those entries from your agents' MCP settings, then set the agents up again as below.
 
 ## Set up other agents
 
@@ -37,7 +43,7 @@ With no agents named, `init` sets up the agents your project already uses. Name 
 | Gemini CLI                              | `gemini` | `.gemini/settings.json`   |
 | Kiro                                    | `kiro`   | `.kiro/settings/mcp.json` |
 
-Both ways merge into existing files and never overwrite an existing `wcai` entry. They also add a short block to `AGENTS.md` telling agents when to use the tools, and point `CLAUDE.md` at it when one exists. Commit the files so everyone on the project gets the server.
+Both ways merge into existing files and never overwrite an existing `wcai` entry. Cursor and Claude Code ask you to approve a project's MCP servers the first time; in Cursor's agent, `cursor-agent mcp enable wcai` approves it. They also add a short block to `AGENTS.md` telling agents when to use the tools, and point `CLAUDE.md` at it when one exists. Commit the files so everyone on the project gets the server.
 
 ## Manual configuration
 
@@ -78,11 +84,7 @@ codex mcp add wcai -- npx -y @wc-ai/cli mcp
 
 ### Gemini CLI
 
-`init` writes `.gemini/settings.json`. Gemini CLI can also add it:
-
-```sh
-gemini mcp add wcai npx -y @wc-ai/cli mcp
-```
+`init` writes `.gemini/settings.json`.
 
 ### Windsurf and Devin Desktop
 
