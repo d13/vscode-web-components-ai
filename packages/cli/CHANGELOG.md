@@ -4,6 +4,11 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `--exclude <manifest>` leaves a library out of every command and MCP tool, by package name or by its manifest's path or URI. Repeat it for more.
+- Reads `wcai.manifests.exclude` from the project's `.vscode/settings.json`, so libraries excluded there are left out too.
+
 ## [0.1.1] - 2026-12-27
 
 ### Fixed

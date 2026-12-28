@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
@@ -41,17 +42,22 @@ const files: Record<string, object | string> = {
   },
 };
 
+async function writeProject(): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), 'wcai-cli-'));
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), typeof content === 'string' ? content : JSON.stringify(content));
+  }
+  return root;
+}
+
 for (const era of ['modern', 'legacy'] as const) {
   describe(`wcai mcp (${era} client)`, () => {
     let root: string;
     let client: Client;
 
     before(async () => {
-      root = await mkdtemp(join(tmpdir(), 'wcai-cli-'));
-      for (const [path, content] of Object.entries(files)) {
-        await mkdir(dirname(join(root, path)), { recursive: true });
-        await writeFile(join(root, path), typeof content === 'string' ? content : JSON.stringify(content));
-      }
+      root = await writeProject();
 
       client = new Client(
         { name: 'wcai-test', version: '0.0.0' },
@@ -166,3 +172,102 @@ for (const era of ['modern', 'legacy'] as const) {
     });
   });
 }
+
+describe('excluded libraries', () => {
+  const manifestPath = 'node_modules/@awesome/ui/custom-elements.json';
+  let root: string;
+
+  before(async () => {
+    root = await writeProject();
+  });
+  after(() => rm(root, { recursive: true, force: true }));
+
+  async function writeSettings(text: string | undefined) {
+    await rm(join(root, '.vscode'), { recursive: true, force: true });
+    if (text == null) return;
+    await mkdir(join(root, '.vscode'));
+    await writeFile(join(root, '.vscode/settings.json'), text);
+  }
+
+  function run(...args: string[]) {
+    return spawnSync(process.execPath, [cli, ...args, '--root', root, '--offline'], { encoding: 'utf8' });
+  }
+
+  function listed(...args: string[]): string[] {
+    const { stdout } = run('list', '--json', ...args);
+    return (JSON.parse(stdout) as { libraries: { name: string }[] }).libraries.map(l => l.name);
+  }
+
+  async function withClient(args: string[], test: (client: Client) => Promise<void>) {
+    const client = new Client({ name: 'wcai-test', version: '0.0.0' }, { versionNegotiation: { mode: 'auto' } });
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [cli, 'mcp', '--root', root, ...args],
+        env: { ...process.env, WCAI_OFFLINE: '1' },
+      }),
+    );
+    try {
+      await test(client);
+    } finally {
+      await client.close();
+    }
+  }
+
+  async function assertExcluded(client: Client) {
+    const list = await client.callTool({ name: 'list_libraries', arguments: {} });
+    assert.deepEqual((list.structuredContent as { libraries: unknown[] }).libraries, []);
+    const found = await client.callTool({ name: 'find_components', arguments: { query: '' } });
+    assert.deepEqual(found.structuredContent, { total: 0, components: [] });
+    for (const name of ['get_component', 'get_setup', 'get_usage', 'find_usages']) {
+      const result = await client.callTool({ name, arguments: { tagName: 'wa-dialog' } });
+      assert.equal(result.isError, true, name);
+    }
+  }
+
+  it('leaves --exclude manifests out of every tool', async () => {
+    await writeSettings(undefined);
+    await withClient(['--exclude', '@awesome/ui'], assertExcluded);
+  });
+
+  it('takes a name, path or URI with --exclude, more than once', async () => {
+    await writeSettings(undefined);
+    const uri = pathToFileURL(join(root, manifestPath)).href;
+    assert.deepEqual(listed(), ['@awesome/ui']);
+    assert.deepEqual(listed('--exclude', 'other'), ['@awesome/ui']);
+    for (const entry of ['@awesome/ui', manifestPath, `./${manifestPath}`, uri, uri.replace('@', '%40')]) {
+      assert.deepEqual(listed('--exclude', 'other', '--exclude', entry), [], entry);
+    }
+    assert.equal(run('get', 'wa-dialog', '--exclude', '@awesome/ui').status, 1);
+  });
+
+  it('reads .vscode/settings.json, with comments and trailing commas, fresh on every call', async () => {
+    await writeSettings(undefined);
+    await withClient([], async client => {
+      const before = await client.callTool({ name: 'find_components', arguments: { query: '' } });
+      assert.equal((before.structuredContent as { total: number }).total, 1);
+
+      await writeSettings(`{
+        // Use the design system's own components
+        "editor.rulers": [80, /* wide */ 120,],
+        "example": "https://a.example/*,]*/",
+        "wcai.manifests.exclude": [
+          "file:///home/someone/app/node_modules/%40awesome/ui/custom-elements.json",
+        ],
+      }`);
+      await assertExcluded(client);
+    });
+  });
+
+  it('only matches a URI from another project when it comes from the settings', async () => {
+    await writeSettings(undefined);
+    assert.deepEqual(listed('--exclude', `file:///home/someone/app/${manifestPath}`), ['@awesome/ui']);
+  });
+
+  it('carries on when .vscode/settings.json is malformed', async () => {
+    await writeSettings('{ "wcai.manifests.exclude": [');
+    const { stdout, stderr } = run('list');
+    assert.match(stdout, /@awesome\/ui/);
+    assert.match(stderr, /Unable to read excludes/);
+  });
+});

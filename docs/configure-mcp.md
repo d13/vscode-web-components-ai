@@ -134,6 +134,20 @@ Add the server to `amp.mcpServers` in `.amp/settings.json` in your project, or i
 }
 ```
 
+## Excluding libraries
+
+Exclude a library from its inline action in the Components view, and the tools stop returning its components. The extension saves it in `wcai.manifests.exclude` and restarts VS Code's server with the new list.
+
+That action saves to your user settings unless the workspace already has the setting, and agents outside VS Code can't see your user settings. To exclude a library for them and for everyone on the project, list it in the project's `.vscode/settings.json`:
+
+```json
+{ "wcai.manifests.exclude": ["@shoelace-style/shoelace", "docs/custom-elements.json"] }
+```
+
+Each entry is a package name, a manifest's path relative to the project folder, or a manifest's URI, which is what the VS Code extension writes. A URI from another machine matches by the package it's in. For the project's own manifests, use a relative path in shared settings.
+
+For a server started by hand, `--exclude <manifest>` does the same. Repeat it for more.
+
 ## Dependencies that aren't installed
 
 When a dependency isn't in `node_modules`, as in a fresh clone, the server reads its manifest from [jsDelivr](https://www.jsdelivr.com/) at the version in `package-lock.json`, or the range in `package.json`. jsDelivr sees the names of those dependencies. Add `--offline` to the server's arguments, or set `WCAI_OFFLINE=1`, to turn this off.

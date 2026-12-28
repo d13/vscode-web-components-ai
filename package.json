@@ -90,7 +90,7 @@
               "type": "string"
             },
             "default": [],
-            "description": "List of manifest file URIs to exclude from processing and display.",
+            "markdownDescription": "Libraries to leave out of the Components view and the MCP server. Each entry is a package name, a manifest's path relative to the project folder, or a manifest's URI. The CLI also reads this from `.vscode/settings.json`, so excludes in workspace settings reach agents outside VS Code.",
             "scope": "window",
             "order": 10
           }

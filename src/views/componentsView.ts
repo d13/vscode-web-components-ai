@@ -1,7 +1,8 @@
 import type { Disposable, ProviderResult, TreeItem } from 'vscode';
 import { Uri, window, workspace } from 'vscode';
 import type { Usage } from '@wc-ai/core';
-import { componentSections, Project } from '@wc-ai/core';
+import { componentSections, findExcluded, Project } from '@wc-ai/core';
+import { getExcludes } from '../cem/excludes';
 import { coreLogger, vscodeHost } from '../cem/host';
 import type { Container } from '../container';
 import { executeCommand, executeCoreCommand } from '../system/command';
@@ -73,7 +74,7 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
     const project = Project.fromDiscovery(vscodeHost, folders, discovery, coreLogger);
     this._project = project;
 
-    const excluded = new Set(configuration.get('manifests.exclude'));
+    const excluded = findExcluded(discovery, getExcludes());
     const libraries = await Promise.all(
       (await project.libraries()).map(
         async library =>
@@ -84,7 +85,7 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
             isLocal: library.isLocal,
             componentCount: library.componentCount,
             version: await this.installedVersion(library.manifest),
-            excluded: excluded.has(Uri.parse(library.manifest).toString()),
+            excluded: excluded.has(library.manifest),
           }),
       ),
     );

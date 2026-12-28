@@ -85,6 +85,7 @@ export class Project {
     readonly discovery: Discovery,
     private readonly _readers: ManifestReader[],
     private readonly _libraryNames: Map<string, string>,
+    private readonly _excludedReaders: ManifestReader[],
   ) {}
 
   /** Returns `undefined` when `options.signal` is aborted first. */
@@ -100,7 +101,19 @@ export class Project {
     const readers = discovery.manifests.map(uri => new ManifestReader(host, uri, logger));
     const names = new Map(discovery.manifests.map(uri => [uri, libraryName(discovery, uri)]));
     const normalized = folders.map(f => (f.endsWith('/') ? f : `${f}/`));
-    return new Project(host, normalized, discovery, readers, names);
+    const excludedReaders = discovery.excluded.map(uri => new ManifestReader(host, uri, logger));
+    return new Project(host, normalized, discovery, readers, names, excludedReaders);
+  }
+
+  /** Whether the component with this tag name comes only from excluded manifests. */
+  async isExcluded(tagName: string): Promise<boolean> {
+    const has = async (readers: ManifestReader[]) => {
+      for (const reader of readers) {
+        if ((await reader.getComponentByTagName(tagName)) != null) return true;
+      }
+      return false;
+    };
+    return (await has(this._excludedReaders)) && !(await has(this._readers));
   }
 
   async libraries(): Promise<Library[]> {

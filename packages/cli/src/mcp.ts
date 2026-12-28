@@ -32,8 +32,8 @@ const componentDescription = componentSummary.extend({
 
 const readOnly = { readOnlyHint: true, openWorldHint: false };
 
-/** An MCP server answering from the project at `root`, read fresh on every call. */
-export function createServer(root: string, version: string): McpServer {
+/** An MCP server answering from the project at `root`, without the manifests in `exclude`, read fresh on every call. */
+export function createServer(root: string, version: string, exclude: readonly string[] = []): McpServer {
   const server = new McpServer({ name: 'wcai', version }, { capabilities: { tools: {} } });
 
   server.registerTool(
@@ -47,7 +47,7 @@ export function createServer(root: string, version: string): McpServer {
       annotations: readOnly,
     },
     async () => {
-      const { project, displayPath } = await openProject(root);
+      const { project, displayPath } = await openProject(root, exclude);
       const libraries = (await project.libraries()).map(l => ({ ...l, manifest: displayPath(l.manifest) }));
       return result({
         libraries,
@@ -70,7 +70,7 @@ export function createServer(root: string, version: string): McpServer {
       annotations: readOnly,
     },
     async ({ query, limit }) => {
-      const { project } = await openProject(root);
+      const { project } = await openProject(root, exclude);
       return result(await project.findComponents(query, limit));
     },
   );
@@ -92,7 +92,7 @@ export function createServer(root: string, version: string): McpServer {
       annotations: readOnly,
     },
     async ({ tagName, sections }): Promise<CallToolResult> => {
-      const { project } = await openProject(root);
+      const { project } = await openProject(root, exclude);
       const component = await project.getComponent(tagName, sections);
       if (component == null) return notFound(tagName);
       return result(component);
@@ -119,7 +119,7 @@ export function createServer(root: string, version: string): McpServer {
       annotations: readOnly,
     },
     async ({ tagName }): Promise<CallToolResult> => {
-      const { project } = await openProject(root);
+      const { project } = await openProject(root, exclude);
       const setup = await project.getSetup(tagName);
       if (setup == null) return notFound(tagName);
       return result(setup);
@@ -151,7 +151,7 @@ export function createServer(root: string, version: string): McpServer {
       annotations: readOnly,
     },
     async ({ tagName }): Promise<CallToolResult> => {
-      const { project } = await openProject(root);
+      const { project } = await openProject(root, exclude);
       const found = await project.getUsage(tagName);
       if (found == null) return notFound(tagName);
       return result(found);
@@ -171,8 +171,9 @@ export function createServer(root: string, version: string): McpServer {
       outputSchema: usages,
       annotations: readOnly,
     },
-    async ({ tagName, limit }) => {
-      const { project } = await openProject(root);
+    async ({ tagName, limit }): Promise<CallToolResult> => {
+      const { project } = await openProject(root, exclude);
+      if (await project.isExcluded(tagName)) return notFound(tagName);
       return result(await project.findUsages(tagName, limit));
     },
   );
