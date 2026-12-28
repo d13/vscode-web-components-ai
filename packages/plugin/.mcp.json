@@ -1,0 +1,6 @@
+{
+  "wcai": {
+    "command": "npx",
+    "args": ["-y", "@wcai/cli", "mcp"]
+  }
+}

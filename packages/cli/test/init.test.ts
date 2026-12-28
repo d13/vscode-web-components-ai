@@ -93,3 +93,20 @@ describe('init', () => {
     assert.deepEqual(outcomes(second), { '.mcp.json': 'kept', 'AGENTS.md': 'unchanged', 'CLAUDE.md': 'unchanged' });
   });
 });
+
+describe('plugin', () => {
+  const plugin = (path: string) => readFile(new URL(`../../../plugin/${path}`, import.meta.url), 'utf8');
+
+  it('launches the server the same way wcai init does', async () => {
+    const agentPlugins = JSON.parse(await plugin('mcp.json')) as { mcpServers: Record<string, object> };
+    const claude = JSON.parse(await plugin('.mcp.json')) as Record<string, object>;
+
+    assert.deepEqual(agentPlugins.mcpServers.wcai, { type: 'stdio', ...serverCommand });
+    assert.deepEqual(claude.wcai, serverCommand);
+  });
+
+  it('names the skill after its folder, as VS Code requires', async () => {
+    const skill = await plugin('skills/web-components/SKILL.md');
+    assert.match(skill, /^---\nname: web-components\n/);
+  });
+});
