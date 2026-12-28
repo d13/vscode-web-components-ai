@@ -58,6 +58,7 @@ describe('init', () => {
 
     const [claude, cursor, gemini, codex] = changes;
     assert.match(claude.note, /has comments/);
+    assert.doesNotMatch(claude.note, /byte order mark/);
     assert.match(cursor.note, /isn't valid JSON/);
     assert.match(gemini.note, /isn't valid JSON/);
     for (const { outcome, entry } of [claude, cursor, gemini]) {
@@ -85,6 +86,14 @@ describe('init', () => {
     assert.equal(configured.outcome, 'kept');
     assert.equal(configured.entry, undefined);
     for (const [file, text] of Object.entries(files)) assert.equal(await read(file), text, file);
+  });
+
+  it("doesn't take a byte order mark for comments", async () => {
+    await project({ '.mcp.json': '\uFEFF{}' });
+    const [claude] = await init(root, ['claude']);
+    assert.equal(claude.outcome, 'skipped');
+    assert.match(claude.note, /byte order mark/);
+    assert.doesNotMatch(claude.note, /comments/);
   });
 
   it('says on the command line what comes next', async () => {
