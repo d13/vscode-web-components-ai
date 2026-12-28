@@ -4,6 +4,9 @@ import { Project } from '../src/index.js';
 import { nodeHost, writeTree } from './fixtures.js';
 
 const components = {
+  'ui-ambiance': 'Adds a glow behind an image or a card.',
+  'ui-animated-image': 'Plays and pauses a GIF.',
+  'ui-card': 'Groups related content.',
   'ui-callout': 'Callouts display important messages inline.',
   'ui-color-picker': 'Color pickers let users choose a color from a palette.',
   'ui-dialog': 'Appears above the page and needs an answer.',
@@ -54,6 +57,10 @@ describe('search', () => {
 
   it('ranks a match for every word above a match for one', async () => {
     assert.equal((await search('date picker'))[0], 'ui-known-date');
+  });
+
+  it('ranks a component named after one word above a passing mention of every word', async () => {
+    assert.deepEqual(await search('image card'), ['ui-animated-image', 'ui-card', 'ui-ambiance']);
   });
 
   it("doesn't take part of a word for another name", async () => {

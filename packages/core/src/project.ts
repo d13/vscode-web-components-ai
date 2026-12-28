@@ -134,8 +134,8 @@ export class Project {
 
   /**
    * Components matching any word of `query`, or another common name for it, in their tag name,
-   * class name or description. Those matching every word come first, then the best matches. An
-   * empty query lists every component.
+   * class name or description. Those matching every word, at least one of them in the tag name,
+   * come first, then the best matches. An empty query lists every component.
    */
   async findComponents(query: string, limit = 10): Promise<{ total: number; components: ComponentSummary[] }> {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -146,9 +146,10 @@ export class Project {
         if (!component.tagName) continue;
 
         const scores = scoreWords(component, words);
-        const matchesAll = scores.every(s => s > 0);
+        const tag = component.tagName.toLowerCase();
+        const matchesAll = scores.every(s => s > 0) && words.some(word => tag.includes(word));
         const score = scores.reduce((total, s) => total + s, 0);
-        if (matchesAll || score > 0) {
+        if (words.length === 0 || score > 0) {
           scored.push({ score, matchesAll, summary: summarize(component, this.libraryOf(reader)) });
         }
       }
