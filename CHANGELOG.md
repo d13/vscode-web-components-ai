@@ -21,6 +21,7 @@ This release replaces the in-process HTTP and SSE MCP server with a stdio server
 
 ### Changed
 
+- Excluding a library in the Components view now saves to the project's `.vscode/settings.json`, so it applies to every agent and to everyone on the project. _Exclude for Me Only_, or Alt-clicking the eye, saves to user settings instead. The two lists add up, and _Include Library_ removes the library from both.
 - Renames the MCP tools: `search-web-components` is now `find_components`, `get-web-component-details-by-tag-name` is now `get_component`, and `list-all-web-components` is now `list_libraries` together with `find_components`. `get-web-component-details-by-class-name` is removed; use the tag name.
 - _MCP Server Information_ explains how the server runs and offers _Set Up Agents…_, _Copy Config_ (the `npx -y @wc-ai/cli mcp` configuration) and _Help_.
 - Parallelizes dependency manifest discovery with bounded concurrency (up to 24 simultaneous reads), reducing startup time in large workspaces with many declared packages.

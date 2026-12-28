@@ -1,11 +1,11 @@
 import type { Component } from '@wc-toolkit/cem-utilities';
 import type { Disposable, Event, FileSystemWatcher } from 'vscode';
 import { EventEmitter, Uri, workspace } from 'vscode';
-import { ManifestReader as CoreManifestReader, findExcluded } from '@wc-ai/core';
+import { ManifestReader as CoreManifestReader } from '@wc-ai/core';
 import type { Container } from '../container';
 import { configuration } from '../system/configuration';
 import { Logger } from '../system/logger';
-import { getExcludes } from './excludes';
+import { findExcludedLibraries } from './excludes';
 import { coreLogger, vscodeHost } from './host';
 
 export { getComponentDetails } from '@wc-ai/core';
@@ -67,7 +67,7 @@ export class ManifestsProvider implements CustomElementsManifestReader {
     const uris = await this._container.locator.getManifests();
     const { discovery } = this._container.locator;
     const excluded = new Set(
-      discovery != null ? [...findExcluded(discovery, getExcludes())].map(uri => Uri.parse(uri).toString()) : [],
+      discovery != null ? [...findExcludedLibraries(discovery).keys()].map(uri => Uri.parse(uri).toString()) : [],
     );
 
     // Filter out excluded manifests

@@ -136,15 +136,20 @@ Add the server to `amp.mcpServers` in `.amp/settings.json` in your project, or i
 
 ## Excluding libraries
 
-Exclude a library from its inline action in the Components view, and the tools stop returning its components. The extension saves it in `wcai.manifests.exclude` and restarts VS Code's server with the new list.
+Exclude a library in the Components view, and the tools stop returning its components:
 
-That action saves to your user settings unless the workspace already has the setting, and agents outside VS Code can't see your user settings. To exclude a library for them and for everyone on the project, list it in the project's `.vscode/settings.json`:
+- **Exclude from Project**, in the right-click menu or by clicking the eye, saves to the project's `.vscode/settings.json`. Every agent sees it, and so does everyone on the project if you commit the file.
+- **Exclude for Me Only**, in the right-click menu or by Alt-clicking the eye, saves to your user settings. It applies to VS Code only, because agents started outside VS Code don't read them.
+
+**Include Library** removes it from both. VS Code's server restarts with the new list each time.
+
+Both save in `wcai.manifests.exclude`, and the two lists add up. You can also edit the project's yourself:
 
 ```json
 { "wcai.manifests.exclude": ["@shoelace-style/shoelace", "docs/custom-elements.json"] }
 ```
 
-Each entry is a package name, a manifest's path relative to the project folder, or a manifest's URI, which is what the VS Code extension writes. A URI from another machine matches by the package it's in. For the project's own manifests, use a relative path in shared settings.
+Each entry is a package name, a manifest's path relative to the project folder, or a manifest's URI. A URI from another machine matches by the package it's in. For the project's own manifests, use a relative path in shared settings.
 
 For a server started by hand, `--exclude <manifest>` does the same. Repeat it for more.
 

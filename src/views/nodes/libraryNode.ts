@@ -1,5 +1,6 @@
 import type { Uri } from 'vscode';
 import { MarkdownString, ThemeColor, ThemeIcon, TreeItem, TreeItemCollapsibleState, workspace } from 'vscode';
+import type { ExcludeScope } from '../../cem/excludes';
 import type { ComponentNode } from './componentNodes';
 
 export interface LibraryInfo {
@@ -10,7 +11,8 @@ export interface LibraryInfo {
   isLocal: boolean;
   componentCount: number;
   version?: string;
-  excluded: boolean;
+  /** Set when it's excluded: for the whole project, or only for this user. */
+  excludedFor?: ExcludeScope;
 }
 
 /** One manifest's library: a dependency, the project's own components, or one read from jsDelivr. */
@@ -22,13 +24,13 @@ export class LibraryNode extends TreeItem {
   constructor(readonly library: LibraryInfo) {
     super(
       library.name,
-      library.excluded || library.componentCount === 0
+      library.excludedFor != null || library.componentCount === 0
         ? TreeItemCollapsibleState.None
         : TreeItemCollapsibleState.Collapsed,
     );
 
     this.id = `library:${library.manifest.toString()}`;
-    this.contextValue = library.excluded ? 'library-excluded' : 'library-included';
+    this.contextValue = library.excludedFor != null ? 'library-excluded' : 'library-included';
     this.update();
   }
 
@@ -50,9 +52,9 @@ export class LibraryNode extends TreeItem {
     const count = `${library.componentCount} component${library.componentCount === 1 ? '' : 's'}`;
     const version = library.version ? `${library.version} · ` : '';
 
-    if (library.excluded) {
+    if (library.excludedFor != null) {
       this.iconPath = new ThemeIcon('eye-closed', new ThemeColor('disabledForeground'));
-      this.description = 'excluded';
+      this.description = library.excludedFor === 'user' ? 'excluded for you' : 'excluded';
     } else if (this.missingModules.length > 0) {
       const missing = this.missingModules.length;
       this.iconPath = new ThemeIcon('warning', new ThemeColor('problemsWarningIcon.foreground'));
@@ -77,8 +79,16 @@ export class LibraryNode extends TreeItem {
     const lines = [`**${library.name}**${library.version ? ` ${library.version}` : ''}`, '', count, '', `\`${where}\``];
 
     if (this.isRemote) lines.push('', "Read from jsDelivr because the package isn't installed.");
-    if (library.excluded)
-      lines.push('', 'Excluded from this view and from the MCP server. Include it again from its inline action.');
+    if (library.excludedFor != null) {
+      lines.push(
+        '',
+        library.excludedFor === 'user'
+          ? "Excluded only for you, in your user settings. VS Code's MCP server leaves it out, but agents started outside VS Code still see it."
+          : "Excluded for the project, in its settings. Every agent's MCP server leaves it out.",
+        '',
+        'Include it again from its inline action.',
+      );
+    }
     if (this.missingModules.length > 0) {
       const shown = this.missingModules.slice(0, 5).map(t => `\`${t}\``);
       const more = this.missingModules.length - shown.length;

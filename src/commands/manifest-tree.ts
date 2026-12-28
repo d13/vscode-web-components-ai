@@ -1,9 +1,8 @@
 import { window } from 'vscode';
-import { findExcluded } from '@wc-ai/core';
-import { toEffectiveExcludes } from '../cem/excludes';
+import type { ExcludeScope } from '../cem/excludes';
+import { excludeLibrary, includeLibrary } from '../cem/excludes';
 import type { Container } from '../container';
 import { executeCoreCommand } from '../system/command';
-import { configuration } from '../system/configuration';
 import { command } from '../system/decorators/command';
 import { Logger } from '../system/logger';
 import { LibraryNode } from '../views/nodes/libraryNode';
@@ -30,78 +29,74 @@ export class IncludeManifestCommand extends CommandBase {
   }
 
   async execute(item: LibraryNode) {
-    if (!item || !(item instanceof LibraryNode)) {
-      return;
-    }
+    if (!(item instanceof LibraryNode)) return;
 
-    try {
-      const excludeConfig = configuration.get('manifests.exclude');
-      const { discovery } = this.container.locator;
-      if (discovery == null) return;
+    const { discovery } = this.container.locator;
+    if (discovery == null) return;
 
-      const updatedConfig = excludeConfig.filter(
-        entry => !findExcluded(discovery, toEffectiveExcludes([entry])).has(item.library.coreUri),
-      );
-      if (updatedConfig.length === excludeConfig.length) return;
-
-      await configuration.updateEffective('manifests.exclude', updatedConfig);
-    } catch (error) {
-      Logger.error(error, 'IncludeManifestCommand');
-      const message = error instanceof Error ? error.message : String(error);
-      const retry = { title: 'Retry' };
-      const openSettings = { title: 'Open Settings' };
-      const cancel = { title: 'Cancel', isCloseAffordance: true };
-      const choice = await window.showErrorMessage(
-        `Couldn't include the library: ${message}`,
-        retry,
-        openSettings,
-        cancel,
-      );
-      if (choice === retry) {
-        void this.execute(item);
-      } else if (choice === openSettings) {
-        void executeCoreCommand('workbench.action.openSettings', 'wcai.manifests.exclude');
-      }
-    }
+    await withRetry(
+      'include',
+      () => includeLibrary(discovery, item.library.coreUri),
+      () => this.execute(item),
+    );
   }
 }
 
+/** Excludes a library for the whole project, in its `.vscode/settings.json`. */
 @command()
 export class ExcludeManifestCommand extends CommandBase {
   constructor(container: Container) {
     super(container, 'wcai.views.cemList.exclude');
   }
 
-  async execute(item: LibraryNode) {
-    if (!item || !(item instanceof LibraryNode)) {
-      return;
-    }
+  execute(item: LibraryNode): Promise<void> {
+    return exclude(this.container, item, 'project', () => this.execute(item));
+  }
+}
 
-    try {
-      const excludeConfig = configuration.get('manifests.exclude');
-      const uriString = item.uri.toString();
+/** Excludes a library only for this user, in user settings, which agents outside VS Code don't read. */
+@command()
+export class ExcludeManifestForMeCommand extends CommandBase {
+  constructor(container: Container) {
+    super(container, 'wcai.views.cemList.excludeForMe');
+  }
 
-      if (excludeConfig.includes(uriString)) return;
+  execute(item: LibraryNode): Promise<void> {
+    return exclude(this.container, item, 'user', () => this.execute(item));
+  }
+}
 
-      const updatedConfig = [...excludeConfig, uriString];
-      await configuration.updateEffective('manifests.exclude', updatedConfig);
-    } catch (error) {
-      Logger.error(error, 'ExcludeManifestCommand');
-      const message = error instanceof Error ? error.message : String(error);
-      const retry = { title: 'Retry' };
-      const openSettings = { title: 'Open Settings' };
-      const cancel = { title: 'Cancel', isCloseAffordance: true };
-      const choice = await window.showErrorMessage(
-        `Couldn't exclude the library: ${message}`,
-        retry,
-        openSettings,
-        cancel,
-      );
-      if (choice === retry) {
-        void this.execute(item);
-      } else if (choice === openSettings) {
-        void executeCoreCommand('workbench.action.openSettings', 'wcai.manifests.exclude');
-      }
-    }
+async function exclude(
+  container: Container,
+  item: LibraryNode,
+  scope: ExcludeScope,
+  retry: () => unknown,
+): Promise<void> {
+  if (!(item instanceof LibraryNode)) return;
+
+  const { discovery } = container.locator;
+  if (discovery == null) return;
+
+  await withRetry('exclude', () => excludeLibrary(discovery, item.library.coreUri, scope), retry);
+}
+
+async function withRetry(action: 'include' | 'exclude', run: () => Promise<void>, retry: () => unknown) {
+  try {
+    await run();
+  } catch (error) {
+    Logger.error(error, `${action} library`);
+    const message = error instanceof Error ? error.message : String(error);
+    const again = { title: 'Retry' };
+    const openSettings = { title: 'Open Settings' };
+    const cancel = { title: 'Cancel', isCloseAffordance: true };
+    const choice = await window.showErrorMessage(
+      `Couldn't ${action} the library: ${message}`,
+      again,
+      openSettings,
+      cancel,
+    );
+    if (choice === again) void retry();
+    else if (choice === openSettings)
+      void executeCoreCommand('workbench.action.openSettings', 'wcai.manifests.exclude');
   }
 }

@@ -239,7 +239,7 @@ pnpm --filter @wc-ai/cli publish             # restricted
 2. CEM files are discovered, parsed, and cached.
 3. VS Code's MCP definition provider surfaces a stdio server per folder to consumers (Copilot Chat, etc.); VS Code starts it when a chat needs it.
 4. The server, the bundled `wcai` CLI, discovers the folder's manifests itself and reads them fresh on each tool call.
-5. The Components view shows each library and its components with include/exclude controls; `wcai.manifests.exclude` persists excludes. Excludes apply to the view and to the MCP server: the definition provider passes them as `--exclude`, and the CLI also reads them from the project's `.vscode/settings.json`, for agents outside VS Code. `packages/core/src/exclude.ts` does the matching for both.
+5. The Components view shows each library and its components with include/exclude controls; `wcai.manifests.exclude` persists excludes, in the folder's `.vscode/settings.json` or, for one user, in user settings; `src/cem/excludes.ts` adds the levels up, folder by folder. Excludes apply to the view and to the MCP server: the definition provider passes them as `--exclude`, and the CLI also reads them from the project's `.vscode/settings.json`, for agents outside VS Code. `packages/core/src/exclude.ts` does the matching for both.
 
 ### Configuration
 

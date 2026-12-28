@@ -90,8 +90,8 @@
               "type": "string"
             },
             "default": [],
-            "markdownDescription": "Libraries to leave out of the Components view and the MCP server. Each entry is a package name, a manifest's path relative to the project folder, or a manifest's URI. The CLI also reads this from `.vscode/settings.json`, so excludes in workspace settings reach agents outside VS Code.",
-            "scope": "window",
+            "markdownDescription": "Libraries to leave out of the Components view and the MCP server. Each entry is a package name, a manifest's path relative to the project folder, or a manifest's URI. Entries in your user settings and in the project's `.vscode/settings.json` add up. Only the project's reach agents started outside VS Code, since the CLI reads `.vscode/settings.json`.",
+            "scope": "resource",
             "order": 10
           }
         }
@@ -146,7 +146,12 @@
       },
       {
         "command": "wcai.views.cemList.exclude",
-        "title": "Exclude Library",
+        "title": "Exclude from Project",
+        "icon": "$(eye-closed)"
+      },
+      {
+        "command": "wcai.views.cemList.excludeForMe",
+        "title": "Exclude for Me Only",
         "icon": "$(eye-closed)"
       },
       {
@@ -302,7 +307,8 @@
         {
           "command": "wcai.views.cemList.exclude",
           "when": "view == wcai.views.cemList && viewItem == library-included",
-          "group": "inline"
+          "group": "inline",
+          "alt": "wcai.views.cemList.excludeForMe"
         },
         {
           "command": "wcai.components.openManifest",
@@ -313,6 +319,11 @@
           "command": "wcai.views.cemList.exclude",
           "when": "view == wcai.views.cemList && viewItem == library-included",
           "group": "2_library@1"
+        },
+        {
+          "command": "wcai.views.cemList.excludeForMe",
+          "when": "view == wcai.views.cemList && viewItem == library-included",
+          "group": "2_library@2"
         },
         {
           "command": "wcai.views.cemList.include",
@@ -403,6 +414,10 @@
         },
         {
           "command": "wcai.views.cemList.exclude",
+          "when": "false"
+        },
+        {
+          "command": "wcai.views.cemList.excludeForMe",
           "when": "false"
         }
       ]
