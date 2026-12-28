@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, it } from 'node:test';
+import { init, serverCommand } from '../src/init.js';
+
+describe('init', () => {
+  let root: string;
+  afterEach(() => rm(root, { recursive: true, force: true }));
+
+  async function project(files: Record<string, string> = {}) {
+    root = await mkdtemp(join(tmpdir(), 'wcai-init-'));
+    for (const [path, text] of Object.entries(files)) {
+      await mkdir(dirname(join(root, path)), { recursive: true });
+      await writeFile(join(root, path), text);
+    }
+  }
+  const read = (path: string) => readFile(join(root, path), 'utf8');
+  const outcomes = (changes: { file: string; outcome: string }[]) =>
+    Object.fromEntries(changes.map(c => [c.file, c.outcome]));
+
+  it('sets up Claude Code and AGENTS.md when no agent is in use', async () => {
+    await project();
+    const changes = await init(root);
+
+    assert.deepEqual(outcomes(changes), { '.mcp.json': 'added', 'AGENTS.md': 'added' });
+    assert.deepEqual(JSON.parse(await read('.mcp.json')), { mcpServers: { wcai: serverCommand } });
+    assert.match(await read('AGENTS.md'), /find_components/);
+  });
+
+  it('configures the agents the project already uses', async () => {
+    await project({ '.cursor/rules.md': '', '.codex/config.toml': 'model = "o4"\n' });
+    const changes = await init(root);
+
+    assert.deepEqual(outcomes(changes), {
+      '.cursor/mcp.json': 'added',
+      '.codex/config.toml': 'added',
+      'AGENTS.md': 'added',
+    });
+    assert.equal(
+      await read('.codex/config.toml'),
+      'model = "o4"\n\n[mcp_servers.wcai]\ncommand = "npx"\nargs = ["-y", "@wcai/cli", "mcp"]\n',
+    );
+  });
+
+  it('merges into an existing config and keeps an existing wcai entry', async () => {
+    const other = { command: 'other-server' };
+    const custom = { command: 'node', args: ['local/wcai.js', 'mcp'] };
+    await project({
+      '.mcp.json': JSON.stringify({ mcpServers: { other } }),
+      '.kiro/settings/mcp.json': JSON.stringify({ mcpServers: { wcai: custom } }),
+    });
+    const changes = await init(root, ['claude', 'kiro']);
+
+    assert.deepEqual(outcomes(changes), {
+      '.mcp.json': 'added',
+      '.kiro/settings/mcp.json': 'kept',
+      'AGENTS.md': 'added',
+    });
+    assert.deepEqual(JSON.parse(await read('.mcp.json')), { mcpServers: { other, wcai: serverCommand } });
+    assert.deepEqual(JSON.parse(await read('.kiro/settings/mcp.json')), { mcpServers: { wcai: custom } });
+  });
+
+  it('leaves a config it cannot parse alone', async () => {
+    const jsonc = '{\n  // comments\n  "mcpServers": {}\n}\n';
+    await project({ '.cursor/mcp.json': jsonc });
+    const changes = await init(root, ['cursor']);
+
+    assert.equal(outcomes(changes)['.cursor/mcp.json'], 'skipped');
+    assert.equal(await read('.cursor/mcp.json'), jsonc);
+  });
+
+  it('keeps the rest of AGENTS.md and updates only its own block', async () => {
+    await project({
+      'AGENTS.md': '# Rules\n\nUse tabs.\n\n<!-- wcai:start -->\nold text\n<!-- wcai:end -->\n\n## Tests\n',
+    });
+    const first = await init(root, ['claude']);
+    const text = await read('AGENTS.md');
+
+    assert.equal(outcomes(first)['AGENTS.md'], 'updated');
+    assert.ok(text.startsWith('# Rules\n\nUse tabs.\n\n<!-- wcai:start -->\n## Web components'));
+    assert.ok(text.endsWith('<!-- wcai:end -->\n\n## Tests\n'));
+    assert.doesNotMatch(text, /old text/);
+  });
+
+  it('points CLAUDE.md at AGENTS.md once', async () => {
+    await project({ 'CLAUDE.md': '# Project\n' });
+    await init(root);
+    const second = await init(root);
+
+    assert.equal(await read('CLAUDE.md'), '# Project\n\n@AGENTS.md\n');
+    assert.deepEqual(outcomes(second), { '.mcp.json': 'kept', 'AGENTS.md': 'unchanged', 'CLAUDE.md': 'unchanged' });
+  });
+});

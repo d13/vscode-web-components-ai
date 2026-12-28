@@ -1,0 +1,171 @@
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+
+/**
+ * How agents start the server. Configs are committed, so this must work on any machine: no
+ * absolute paths, and no `--root`, since agents start servers from the project folder.
+ * TODO: settle the published package name before release; `@wcai/cli` on npm today is the older CLI.
+ */
+export const serverCommand = { command: 'npx', args: ['-y', '@wcai/cli', 'mcp'] } as const;
+
+const serverName = 'wcai';
+const blockStart = '<!-- wcai:start -->';
+const blockEnd = '<!-- wcai:end -->';
+const agentsBlock = `${blockStart}
+## Web components
+
+This project's web components are described by Custom Elements Manifests. Before writing or changing markup that uses them, call the \`wcai\` MCP tools: \`find_components\` to find the right tag, then \`get_component\` for its attributes, properties, events, slots and CSS API. Use only what they return; don't guess attribute, slot or event names.
+${blockEnd}`;
+
+interface AgentConfig {
+  name: string;
+  file: string;
+  format: 'json' | 'toml';
+  /** Paths whose presence shows the project already uses this agent. */
+  signs: string[];
+}
+
+/** Each agent's project-level MCP config. `.mcp.json` also reaches Copilot CLI, Grok and Qwen. */
+export const agents = {
+  claude: { name: 'Claude Code', file: '.mcp.json', format: 'json', signs: ['.mcp.json', '.claude', 'CLAUDE.md'] },
+  cursor: { name: 'Cursor', file: '.cursor/mcp.json', format: 'json', signs: ['.cursor'] },
+  codex: { name: 'Codex', file: '.codex/config.toml', format: 'toml', signs: ['.codex'] },
+  gemini: { name: 'Gemini CLI', file: '.gemini/settings.json', format: 'json', signs: ['.gemini', 'GEMINI.md'] },
+  kiro: { name: 'Kiro', file: '.kiro/settings/mcp.json', format: 'json', signs: ['.kiro'] },
+} as const satisfies Record<string, AgentConfig>;
+
+export type AgentId = keyof typeof agents;
+export const agentIds = Object.keys(agents) as AgentId[];
+
+export type Outcome = 'added' | 'updated' | 'unchanged' | 'kept' | 'skipped';
+export interface Change {
+  file: string;
+  outcome: Outcome;
+  note: string;
+}
+
+/**
+ * Adds the wcai server to each agent's config and the instructions block to AGENTS.md, without
+ * overwriting anything already there. With no agents given, configures the ones the project
+ * already shows signs of using, or Claude Code's `.mcp.json` when there are none.
+ */
+export async function init(root: string, requested?: readonly AgentId[]): Promise<Change[]> {
+  const targets = requested?.length ? requested : await detectAgents(root);
+  const changes: Change[] = [];
+
+  for (const id of targets) {
+    const agent: AgentConfig = agents[id];
+    const file = join(root, agent.file);
+    changes.push(agent.format === 'json' ? await addToJson(file, agent) : await addToToml(file, agent));
+  }
+
+  changes.push(await writeAgentsBlock(join(root, 'AGENTS.md')));
+  const claude = await linkFromClaudeMd(join(root, 'CLAUDE.md'));
+  if (claude) changes.push(claude);
+
+  return changes.map(c => ({ ...c, file: c.file.slice(root.length + 1) }));
+}
+
+async function detectAgents(root: string): Promise<AgentId[]> {
+  const found: AgentId[] = [];
+  for (const id of agentIds) {
+    for (const sign of agents[id].signs) {
+      if (await exists(join(root, sign))) {
+        found.push(id);
+        break;
+      }
+    }
+  }
+  return found.length > 0 ? found : ['claude'];
+}
+
+async function addToJson(file: string, agent: AgentConfig): Promise<Change> {
+  const text = await readText(file);
+  let config: Record<string, unknown> = {};
+  if (text != null) {
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (parsed == null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object');
+      config = parsed as Record<string, unknown>;
+    } catch {
+      return { file, outcome: 'skipped', note: `${agent.name}: not plain JSON, left alone; add ${serverName} by hand` };
+    }
+  }
+
+  const servers = (config.mcpServers ?? {}) as Record<string, unknown>;
+  if (servers[serverName] != null) {
+    return { file, outcome: 'kept', note: `${agent.name}: already has a ${serverName} server, left as it is` };
+  }
+
+  config.mcpServers = { ...servers, [serverName]: { ...serverCommand, args: [...serverCommand.args] } };
+  await write(file, `${JSON.stringify(config, null, 2)}\n`);
+  return { file, outcome: 'added', note: `${agent.name}: added the ${serverName} server` };
+}
+
+async function addToToml(file: string, agent: AgentConfig): Promise<Change> {
+  const text = (await readText(file)) ?? '';
+  if (new RegExp(`^\\s*\\[mcp_servers\\.${serverName}\\]`, 'm').test(text)) {
+    return { file, outcome: 'kept', note: `${agent.name}: already has a ${serverName} server, left as it is` };
+  }
+
+  const section = `[mcp_servers.${serverName}]\ncommand = ${JSON.stringify(serverCommand.command)}\nargs = [${serverCommand.args.map(a => JSON.stringify(a)).join(', ')}]\n`;
+  const separator = text.length === 0 ? '' : text.endsWith('\n') ? '\n' : '\n\n';
+  await write(file, `${text}${separator}${section}`);
+  return { file, outcome: 'added', note: `${agent.name}: added the ${serverName} server` };
+}
+
+async function writeAgentsBlock(file: string): Promise<Change> {
+  const text = await readText(file);
+  if (text == null) {
+    await write(file, `# AGENTS.md\n\n${agentsBlock}\n`);
+    return { file, outcome: 'added', note: 'created with instructions for using the wcai tools' };
+  }
+
+  const start = text.indexOf(blockStart);
+  const end = text.indexOf(blockEnd);
+  if (start !== -1 && end > start) {
+    const current = text.slice(start, end + blockEnd.length);
+    if (current === agentsBlock) return { file, outcome: 'unchanged', note: 'wcai instructions are up to date' };
+
+    await write(file, text.slice(0, start) + agentsBlock + text.slice(end + blockEnd.length));
+    return { file, outcome: 'updated', note: 'updated the wcai instructions' };
+  }
+
+  const separator = text.endsWith('\n') ? '\n' : '\n\n';
+  await write(file, `${text}${separator}${agentsBlock}\n`);
+  return { file, outcome: 'added', note: 'added instructions for using the wcai tools' };
+}
+
+/** Claude Code reads AGENTS.md only when there is no CLAUDE.md, so point CLAUDE.md at it. */
+async function linkFromClaudeMd(file: string): Promise<Change | undefined> {
+  const text = await readText(file);
+  if (text == null) return undefined;
+  if (/^@AGENTS\.md\s*$/m.test(text)) return { file, outcome: 'unchanged', note: 'already imports AGENTS.md' };
+
+  const separator = text.endsWith('\n') ? '\n' : '\n\n';
+  await write(file, `${text}${separator}@AGENTS.md\n`);
+  return { file, outcome: 'added', note: 'now imports AGENTS.md, which Claude Code skips when CLAUDE.md exists' };
+}
+
+async function readText(file: string): Promise<string | undefined> {
+  try {
+    return await readFile(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
+async function write(file: string, text: string): Promise<void> {
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, text);
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
