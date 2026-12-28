@@ -16,6 +16,7 @@ const dialogManifest = {
           tagName: 'wa-dialog',
           customElement: true,
           summary: 'Dialogs, sometimes called modals, appear above the page.',
+          documentation: 'https://ui.example/docs/dialog',
           attributes: [{ name: 'open', type: { text: 'boolean' }, default: 'false', description: 'Shows the dialog.' }],
           members: [
             { kind: 'field', name: 'open', type: { text: 'boolean' }, attribute: 'open' },
@@ -125,5 +126,24 @@ describe('Project', () => {
       'tagName',
     ]);
     assert.equal(await project.getComponent('wa-missing'), undefined);
+  });
+
+  it("lists one library's components by tag name", async () => {
+    const [ui] = (await project.libraries()).filter(l => l.name === '@awesome/ui');
+    assert.deepEqual(
+      (await project.componentsOf(ui.manifest)).map(c => c.tagName),
+      ['wa-dialog'],
+    );
+    assert.deepEqual(await project.componentsOf('file:///nowhere/custom-elements.json'), []);
+  });
+
+  it("gives a component's documentation link", async () => {
+    assert.equal(await project.documentation('wa-dialog'), 'https://ui.example/docs/dialog');
+    assert.equal(await project.documentation('demo-card'), undefined);
+  });
+
+  it('reuses a discovery the host already ran', async () => {
+    const reused = Project.fromDiscovery(nodeHost, [], project.discovery);
+    assert.equal((await reused.libraries()).length, 2);
   });
 });

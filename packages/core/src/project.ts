@@ -2,7 +2,7 @@ import type { Component } from '@wc-toolkit/cem-utilities';
 import { getComponentPublicMethods, getComponentPublicProperties } from '@wc-toolkit/cem-utilities';
 import type { DiscoverOptions, Discovery } from './discovery.js';
 import { discoverManifests } from './discovery.js';
-import type { Host } from './host.js';
+import type { Host, Logger } from './host.js';
 import { ManifestReader } from './reader.js';
 import { exportedSubpath, modulePathCandidates } from './setup.js';
 import type { Usage } from './usage.js';
@@ -92,7 +92,12 @@ export class Project {
     const discovery = await discoverManifests(host, folders, options);
     if (discovery == null) return undefined;
 
-    const readers = discovery.manifests.map(uri => new ManifestReader(host, uri, options?.logger));
+    return Project.fromDiscovery(host, folders, discovery, options?.logger);
+  }
+
+  /** A project over manifests already discovered, for hosts that run discovery themselves. */
+  static fromDiscovery(host: Host, folders: readonly string[], discovery: Discovery, logger?: Logger): Project {
+    const readers = discovery.manifests.map(uri => new ManifestReader(host, uri, logger));
     const names = new Map(discovery.manifests.map(uri => [uri, libraryName(discovery, uri)]));
     const normalized = folders.map(f => (f.endsWith('/') ? f : `${f}/`));
     return new Project(host, normalized, discovery, readers, names);
@@ -128,6 +133,26 @@ export class Project {
 
     scored.sort((a, b) => b.score - a.score || a.summary.tagName.localeCompare(b.summary.tagName));
     return { total: scored.length, components: scored.slice(0, limit).map(s => s.summary) };
+  }
+
+  /** The components in one library's manifest, by tag name. */
+  async componentsOf(manifest: string): Promise<ComponentSummary[]> {
+    const reader = this._readers.find(r => r.uri === manifest);
+    if (reader == null) return [];
+
+    return (await reader.getAllComponents())
+      .filter(component => component.tagName)
+      .map(component => summarize(component, this.libraryOf(reader)))
+      .sort((a, b) => a.tagName.localeCompare(b.tagName));
+  }
+
+  /** The component's documentation page, when its manifest links one. */
+  async documentation(tagName: string): Promise<string | undefined> {
+    for (const reader of this._readers) {
+      const component = await reader.getComponentByTagName(tagName);
+      if (component != null) return typeof component.documentation === 'string' ? component.documentation : undefined;
+    }
+    return undefined;
   }
 
   /** The component with this tag name, with only the requested sections (all by default). */
