@@ -19,6 +19,9 @@ import {
 export const serverCommand = { command: 'npx', args: ['-y', '@wc-ai/cli', 'mcp'] } as const;
 
 const serverName = 'wcai';
+const serverJson = { [serverName]: serverCommand };
+const commandToml = `command = ${JSON.stringify(serverCommand.command)}`;
+const argsToml = `args = [${serverCommand.args.map(a => JSON.stringify(a)).join(', ')}]`;
 const blockStart = '<!-- wcai:start -->';
 const blockEnd = '<!-- wcai:end -->';
 const agentsBlock = `${blockStart}
@@ -56,6 +59,10 @@ export interface Change {
   removed?: string[];
   /** It was skipped because it isn't saved as UTF-8. */
   notUtf8?: boolean;
+  /** The wcai server was added to an agent's config. */
+  addedServer?: true;
+  /** For a config left alone, what to add to it by hand. */
+  entry?: string;
 }
 
 class NotUtf8Error extends Error {}
@@ -202,19 +209,35 @@ async function addToJson(file: string, agent: AgentConfig): Promise<Change> {
   if (hasServer(config)) {
     return { file, outcome: 'kept', note: `${agent.name}: already has a ${serverName} server, left as it is` };
   }
-  if (!plain || !isObject(config)) {
-    return { file, outcome: 'skipped', note: `${agent.name}: not plain JSON, left alone; add ${serverName} by hand` };
-  }
+  if (!isObject(config)) return skipJson(file, agent, "isn't valid JSON for a config", config);
+  if (!plain) return skipJson(file, agent, 'has comments or trailing commas, which editing would lose', config);
 
   const servers = config.mcpServers ?? {};
-  if (!isObject(servers)) {
-    const note = `${agent.name}: its mcpServers isn't an object, left alone; add ${serverName} by hand`;
-    return { file, outcome: 'skipped', note };
-  }
+  if (!isObject(servers)) return skipJson(file, agent, `has "mcpServers" that isn't an object`, config);
 
   config.mcpServers = { ...servers, [serverName]: { ...serverCommand, args: [...serverCommand.args] } };
   await write(file, `${JSON.stringify(config, null, indentOf(text ?? '') ?? 2)}\n`, text);
-  return { file, outcome: 'added', note: `${agent.name}: added the ${serverName} server` };
+  return { file, outcome: 'added', note: `${agent.name}: added the ${serverName} server`, addedServer: true };
+}
+
+/** Leaves a config alone, with what to add by hand and where. */
+function skipJson(file: string, agent: AgentConfig, reason: string, config: unknown): Change {
+  const left = `${agent.name}: ${reason}, so it was left alone`;
+  const servers = isObject(config) ? (config.mcpServers ?? null) : {};
+  if (servers == null) {
+    const note = `${left}; it has no "mcpServers" yet, so add this by hand`;
+    return { file, outcome: 'skipped', note, entry: members({ mcpServers: serverJson }) };
+  }
+  if (!isObject(servers)) {
+    const note = `${left}; replace the value of "mcpServers" with this by hand`;
+    return { file, outcome: 'skipped', note, entry: JSON.stringify(serverJson, null, 2) };
+  }
+  return { file, outcome: 'skipped', note: `${left}; add this to "mcpServers" by hand`, entry: members(serverJson) };
+}
+
+/** An object's members as JSON, without its braces, to paste into another object. */
+function members(value: object): string {
+  return JSON.stringify(value, null, 2).replace(/^ {2}/gm, '').slice(2, -2);
 }
 
 /** The config, which is undefined when it can't be read, and whether it's plain JSON that can be written back. */
@@ -238,17 +261,17 @@ async function addToToml(file: string, agent: AgentConfig): Promise<Change> {
   const text = (await readText(file)) ?? '';
   const names = tomlServerNames(text);
   if (names == null) {
-    const note = `${agent.name}: its servers are in one inline table, left alone; add ${serverName} by hand`;
-    return { file, outcome: 'skipped', note };
+    const note = `${agent.name}: its servers are in one inline table, so it was left alone; add this to the table by hand`;
+    return { file, outcome: 'skipped', note, entry: `${serverName} = { ${commandToml}, ${argsToml} }` };
   }
   if (names.includes(serverName)) {
     return { file, outcome: 'kept', note: `${agent.name}: already has a ${serverName} server, left as it is` };
   }
 
-  const section = `[mcp_servers.${serverName}]\ncommand = ${JSON.stringify(serverCommand.command)}\nargs = [${serverCommand.args.map(a => JSON.stringify(a)).join(', ')}]\n`;
+  const section = `[mcp_servers.${serverName}]\n${commandToml}\n${argsToml}\n`;
   const separator = text.length === 0 ? '' : text.endsWith('\n') ? '\n' : '\n\n';
   await write(file, `${text}${separator}${section}`, text);
-  return { file, outcome: 'added', note: `${agent.name}: added the ${serverName} server` };
+  return { file, outcome: 'added', note: `${agent.name}: added the ${serverName} server`, addedServer: true };
 }
 
 async function writeAgentsBlock(file: string): Promise<Change> {
