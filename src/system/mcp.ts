@@ -1,7 +1,5 @@
-import { version, lm, env } from 'vscode';
-import { openUrl } from './uris';
-import { satisfies } from './version';
-import { getHostAppName, isHostVSCode } from './vscode';
+import { lm } from 'vscode';
+import { getHostAppName } from './vscode';
 
 export async function supportsMcpDefinitionProvider(hostAppName?: string): Promise<boolean> {
   hostAppName ??= await getHostAppName();
@@ -10,15 +8,4 @@ export async function supportsMcpDefinitionProvider(hostAppName?: string): Promi
   if (hostAppName === 'kiro') return false;
 
   return lm.registerMcpServerDefinitionProvider != null;
-}
-
-export function supportsMcpUrlHandler(hostAppName: string | undefined): boolean {
-  if (!hostAppName) return false;
-
-  return isHostVSCode(hostAppName) && satisfies(version, '>= 1.102.0');
-}
-
-export function installMcpViaUrlHandler(config: Record<string, unknown>): void {
-  const url = `${env.uriScheme}:mcp/install?${encodeURIComponent(JSON.stringify(config))}`;
-  void openUrl(url);
 }

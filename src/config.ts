@@ -5,14 +5,6 @@ export interface Config {
   readonly manifests: {
     readonly exclude: string[];
   };
-  readonly mcp: {
-    readonly port: number | null;
-    readonly host: string | null;
-    readonly storeHostAndPortOnStart: boolean;
-    readonly statusBar: {
-      readonly enabled: boolean;
-    };
-  };
 }
 
 export type CoreConfig = {

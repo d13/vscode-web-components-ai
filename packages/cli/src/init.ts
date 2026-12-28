@@ -66,7 +66,8 @@ export async function init(root: string, requested?: readonly AgentId[]): Promis
   return changes.map(c => ({ ...c, file: c.file.slice(root.length + 1) }));
 }
 
-async function detectAgents(root: string): Promise<AgentId[]> {
+/** The agents the project already shows signs of using, or Claude Code when there are none. */
+export async function detectAgents(root: string): Promise<AgentId[]> {
   const found: AgentId[] = [];
   for (const id of agentIds) {
     for (const sign of agents[id].signs) {

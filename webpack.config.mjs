@@ -62,6 +62,7 @@ function getExtensionConfig(target = 'node', mode = 'none', env) {
       alias: {
         '@env': path.join(__dirname, 'src', 'env', 'node'),
         '@wc-ai/core$': path.join(__dirname, 'packages', 'core', 'src', 'index.ts'),
+        '@wc-ai/cli/init$': path.join(__dirname, 'packages', 'cli', 'src', 'init.ts'),
       },
       extensionAlias: {
         '.js': ['.ts', '.js'],
@@ -73,7 +74,11 @@ function getExtensionConfig(target = 'node', mode = 'none', env) {
       rules: [
         {
           test: /\.ts$/,
-          include: [path.join(__dirname, 'src'), path.join(__dirname, 'packages', 'core', 'src')],
+          include: [
+            path.join(__dirname, 'src'),
+            path.join(__dirname, 'packages', 'core', 'src'),
+            path.join(__dirname, 'packages', 'cli', 'src', 'init.ts'),
+          ],
           exclude: /\.d\.ts$/,
           use: [
             {
