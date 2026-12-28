@@ -17,7 +17,8 @@ export class McpDefinitionProvider implements McpServerDefinitionProvider, Dispo
     this._disposable = Disposable.from(
       workspace.onDidChangeWorkspaceFolders(() => this._onDidChangeMcpServerDefinitions.fire()),
       configuration.onDidChangeAny(e => {
-        if (e.affectsConfiguration('wcai.manifests.exclude')) this._onDidChangeMcpServerDefinitions.fire();
+        if (configuration.changed(e, ['manifests.exclude', 'mcp.offline']))
+          this._onDidChangeMcpServerDefinitions.fire();
       }),
       lm.registerMcpServerDefinitionProvider('wcai.McpDefinitionProvider', this),
     );
@@ -37,7 +38,14 @@ export class McpDefinitionProvider implements McpServerDefinitionProvider, Dispo
         new McpStdioServerDefinition(
           folders.length > 1 ? `${serverLabel} (${folder.name})` : serverLabel,
           process.execPath,
-          [script, 'mcp', '--root', folder.uri.fsPath, ...getExcludes(folder).map(entry => `--exclude=${entry}`)],
+          [
+            script,
+            'mcp',
+            '--root',
+            folder.uri.fsPath,
+            ...(configuration.get('mcp.offline', folder.uri) ? ['--offline'] : []),
+            ...getExcludes(folder).map(entry => `--exclude=${entry}`),
+          ],
           { ELECTRON_RUN_AS_NODE: '1' },
           this.container.version,
         ),

@@ -55,6 +55,8 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
   protected async loadData(): Promise<ComponentsTreeElement[]> {
     const generation = ++this._generation;
     const manifests = await this.container.locator.getManifests();
+    // Finding them asks for a refresh. This load already covers that, and anything else asked by now.
+    this._refreshAgain = false;
     const discovery = this.container.locator.discovery;
 
     const uninstalledFolders = this.container.locator.getUninstalledDependencyFolders();

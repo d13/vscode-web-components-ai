@@ -5,6 +5,9 @@ export interface Config {
   readonly manifests: {
     readonly exclude: string[];
   };
+  readonly mcp: {
+    readonly offline: boolean;
+  };
 }
 
 export type CoreConfig = {

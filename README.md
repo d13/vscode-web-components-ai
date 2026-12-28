@@ -25,7 +25,7 @@ Supercharge your AI coding assistants with web component information from your w
 
 - Registers an MCP server for each project folder with VS Code's AI chat, with nothing to start or configure
 - Sets up other agents, such as Claude Code, Cursor, Codex, Gemini CLI and Kiro, with **Set Up Agents…**
-- Reads manifests at the versions you have installed. For dependencies that aren't installed yet, the MCP server reads them from the [jsDelivr](https://www.jsdelivr.com/) CDN, which sees those dependencies' names
+- Reads manifests at the versions you have installed. For dependencies that aren't installed yet, the MCP server reads them from the [jsDelivr](https://www.jsdelivr.com/) CDN, which sees those dependencies' names. Turn on `wcai.mcp.offline` to stop that
 
 ### 🤖 **AI Assistant Integration**
 
