@@ -19,7 +19,7 @@ Supercharge your AI coding assistants with web component information from your w
 
 - Registers an MCP server for each project folder with VS Code's AI chat, with nothing to start or configure
 - Sets up other agents, such as Claude Code, Cursor, Codex, Gemini CLI and Kiro, with **Set Up Agents…**
-- Reads manifests at the versions you have installed, and from the npm registry for dependencies that aren't installed yet
+- Reads manifests at the versions you have installed. For dependencies that aren't installed yet, the MCP server reads them from the [jsDelivr](https://www.jsdelivr.com/) CDN, which sees those dependencies' names
 
 ### 🤖 **AI Assistant Integration**
 
@@ -42,13 +42,13 @@ Install this extension by clicking `Install` on the banner above, or from the Ex
 
 > Be sure to have VS Code 1.101.0 or higher installed.
 
-> The extension runs only in trusted workspaces, because it reads your project's files and starts the MCP server. If VS Code opens a folder in Restricted Mode, trust it from the banner or with **Workspaces: Manage Workspace Trust** in the command palette.
+> The extension runs only in trusted workspaces, because it reads your project's files and runs the MCP server. If VS Code opens a folder in Restricted Mode, trust it from the banner or with **Workspaces: Manage Workspace Trust** in the command palette.
 
 ### AI Assistant Integration
 
 VS Code registers the MCP server automatically with AI chat. Run `MCP: List Servers` in the command palette to see it.
 
-To use it with other agents, run **Set Up Agents…** from the Manifests view or the command palette, or run `npx -y @wc-ai/cli init` in your project. See the **[Integrating with the MCP Server](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md)** guide for Claude Code, Cursor, Codex, Gemini CLI, Kiro, Windsurf, Cline and more.
+To use it with other agents, run **Set Up Agents…** from the Manifests view or the command palette, or run `npx -y @wc-ai/cli init` in your project. Other agents run the server from [`@wc-ai/cli`](https://www.npmjs.com/package/@wc-ai/cli), which needs Node.js 22 or later. See the **[Integrating with the MCP Server](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md)** guide for Claude Code, Cursor, Codex, Gemini CLI, Kiro, Windsurf, Cline and more.
 
 > Have questions or concerns? Let's talk directly through the [GitHub Discussions page](https://github.com/d13/vscode-web-components-ai/discussions). Having a positive experience? Feel free to [write a review](https://marketplace.visualstudio.com/items?itemName=d13.vscode-web-components-ai&ssr=false#review-details).
 

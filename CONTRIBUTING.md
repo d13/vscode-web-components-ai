@@ -55,3 +55,29 @@ pnpm run watch
 ### Running locally
 
 To run the extension locally, you can use the `Watch & Run` launch configuration Run and Debug sidebar in Visual Studio Code. This will open a new instance of VS Code with your extension loaded.
+
+### Project layout
+
+- `src/` — the VS Code extension.
+- `packages/core/` — `@wc-ai/core`, which finds and reads Custom Elements Manifests. It's bundled into the extension and the CLI, and not published on its own.
+- `packages/cli/` — `@wc-ai/cli`, the `wcai` command and its MCP server, published on npm. The extension bundles it as `dist/wcai.mjs` and runs it as its MCP server.
+- `packages/plugin/` — the `web-components` agent skill and the agent plugin manifests.
+
+### Test
+
+```bash
+pnpm test
+```
+
+Runs the tests for `packages/core` and `packages/cli` on Node's built-in test runner. Before opening a pull request, also run `pnpm run lint`, `pnpm run format:check` and `pnpm run bundle`.
+
+### Trying the CLI
+
+```bash
+pnpm --filter @wc-ai/cli build
+node packages/cli/dist/wcai.mjs search dialog --root /path/to/a/project
+```
+
+### Checking the extension in a running VS Code
+
+`scripts/mcp-vscode-server.mjs` is an MCP server, copied unchanged from GitLens (MIT), that launches VS Code with the extension loaded and lets an agent drive it. Claude Code started in this repo picks it up from `.mcp.json`. See `.claude/skills/live-inspect/SKILL.md` for how to use it.
