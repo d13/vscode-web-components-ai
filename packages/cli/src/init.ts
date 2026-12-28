@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 /**
  * How agents start the server. Configs are committed, so this must work on any machine: no
  * absolute paths, and no `--root`, since agents start servers from the project folder.
- * TODO: settle the published package name before release; `@wcai/cli` on npm today is the older CLI.
+ * TODO: publish before release; `@wcai/cli` is not on npm yet, so this command fails until it is.
  */
 export const serverCommand = { command: 'npx', args: ['-y', '@wcai/cli', 'mcp'] } as const;
 
