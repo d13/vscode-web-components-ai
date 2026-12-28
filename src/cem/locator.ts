@@ -1,5 +1,6 @@
 import type { Disposable, Event, WorkspaceFolder } from 'vscode';
 import { CancellationTokenSource, EventEmitter, RelativePattern, Uri, workspace } from 'vscode';
+import type { Discovery } from '@wc-ai/core';
 import { discoverManifests } from '@wc-ai/core';
 import type { Container } from '../container';
 import { areEqual } from '../system/set';
@@ -28,6 +29,12 @@ export class ManifestLocationProvider implements Disposable {
   private _manifestUris: Uri[] | undefined = undefined;
   private _manifestKeys: Set<string> | undefined = undefined;
   private _manifestSources: Map<string, ManifestSource[]> = new Map();
+  private _discovery: Discovery | undefined;
+
+  /** The last completed discovery, as `@wc-ai/core` reported it. */
+  get discovery(): Discovery | undefined {
+    return this._discovery;
+  }
 
   private _etag: number | undefined = undefined;
   get etag() {
@@ -139,6 +146,7 @@ export class ManifestLocationProvider implements Disposable {
         ]),
       );
       this._uninstalledDependencyFolders = discovery.uninstalledFolders.map(uri => Uri.parse(uri));
+      this._discovery = discovery;
 
       if (force === true || this._manifestUris == null || !areEqual(this._manifestKeys, manifestKeys)) {
         this._manifestUris = manifestUris;

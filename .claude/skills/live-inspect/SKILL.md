@@ -1,6 +1,6 @@
 ---
 name: live-inspect
-description: Use to check the extension in a real, running VS Code: that it activates, what the Manifests view shows, that commands such as Set Up Agents… work, and that the MCP server is registered. Drives the vscode-inspector MCP server (scripts/mcp-vscode-server.mjs, copied from GitLens), which launches VS Code with this extension loaded and exposes screenshot, click, type, DOM, command and extension-host evaluate tools.
+description: Use to check the extension in a real, running VS Code: that it activates, what the Components and Agents views show, that commands such as Set Up Agents… work, and that the MCP server is registered. Drives the vscode-inspector MCP server (scripts/mcp-vscode-server.mjs, copied from GitLens), which launches VS Code with this extension loaded and exposes screenshot, click, type, DOM, command and extension-host evaluate tools.
 ---
 
 # /live-inspect — check the extension in a running VS Code
@@ -25,7 +25,7 @@ launch { workspace_path: "/path/to/a/project/with/web/components" }
 | Check                        | How                                                                                                                                                                                                                |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | The extension activated      | `evaluate { expression: "vscode.extensions.getExtension('d13.vscode-web-components-ai').isActive" }`                                                                                                               |
-| The Manifests view           | `execute_command { command: "workbench.view.extension.web-components-ai" }`, then `aria_snapshot { selector: ".pane-body" }`                                                                                       |
+| The Components view          | `execute_command { command: "workbench.view.extension.web-components-ai" }`, then `aria_snapshot { selector: ".pane-body" }`                                                                                       |
 | MCP Server Information       | `execute_command { command: "wcai.mcp.showInformation" }`, then `inspect_dom { selector: ".notification-toast-container .notification-list-item-message, .notification-toast-container .monaco-button" }`          |
 | Set Up Agents…               | `execute_command { command: "wcai.mcp.install" }`, `aria_snapshot { selector: ".quick-input-widget" }` to see which agents are ticked, `press_key { key: "Enter" }`, then check the files written in the workspace |
 | The MCP server is registered | `execute_command { command: "workbench.mcp.listServer" }`, then `aria_snapshot { selector: ".quick-input-widget" }`; "Web Component AI Tools" should be listed                                                     |

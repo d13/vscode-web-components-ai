@@ -1,0 +1,155 @@
+import type { Disposable, ProviderResult, WorkspaceFolder } from 'vscode';
+import { RelativePattern, ThemeColor, ThemeIcon, TreeItem, TreeItemCollapsibleState, Uri, workspace } from 'vscode';
+import type { AgentId, AgentStatus } from '@wc-ai/cli/init';
+import { agents, agentStatus } from '@wc-ai/cli/init';
+import type { Container } from '../container';
+import { supportsMcpDefinitionProvider } from '../system/mcp';
+import { ViewBase } from './base';
+
+const configGlob = `{${Object.values(agents)
+  .map(a => a.file)
+  .join(',')}}`;
+
+export class AgentFolderNode extends TreeItem {
+  constructor(
+    readonly folder: WorkspaceFolder,
+    readonly children: AgentTreeElement[],
+  ) {
+    super(folder.name, TreeItemCollapsibleState.Expanded);
+    this.id = `agents:${folder.uri.toString()}`;
+    this.iconPath = ThemeIcon.Folder;
+    this.contextValue = 'agent-folder';
+  }
+}
+
+/** VS Code's own chat, which the extension gives the server without a config file. */
+export class BuiltInAgentNode extends TreeItem {
+  constructor(folder: WorkspaceFolder) {
+    super('GitHub Copilot', TreeItemCollapsibleState.None);
+    this.id = `agents:${folder.uri.toString()}:copilot`;
+    this.description = 'built in';
+    this.iconPath = new ThemeIcon('pass', new ThemeColor('testing.iconPassed'));
+    this.tooltip = 'The extension registers the wcai server with VS Code, so chat can use it in this folder.';
+    this.contextValue = 'agent-builtin';
+  }
+}
+
+export class AgentNode extends TreeItem {
+  readonly children: LegacyEntryNode[];
+
+  constructor(
+    readonly folder: WorkspaceFolder,
+    readonly status: AgentStatus,
+  ) {
+    super(status.name, status.legacy.length > 0 ? TreeItemCollapsibleState.Expanded : TreeItemCollapsibleState.None);
+
+    this.id = `agents:${folder.uri.toString()}:${status.id}`;
+    this.children = status.legacy.map(name => new LegacyEntryNode(this, name));
+
+    if (status.legacy.length > 0) {
+      this.iconPath = new ThemeIcon('warning', new ThemeColor('problemsWarningIcon.foreground'));
+      this.description = status.file;
+      this.tooltip = `${status.file} still has the 1.2.1 HTTP server, which no longer exists.`;
+    } else if (status.configured) {
+      this.iconPath = new ThemeIcon('pass', new ThemeColor('testing.iconPassed'));
+      this.description = status.file;
+      this.tooltip = `${status.file} starts the wcai server.`;
+    } else {
+      this.iconPath = new ThemeIcon('circle-large-outline');
+      this.description = 'not set up';
+      this.tooltip = `Set up ${status.name} to add the wcai server to ${status.file}.`;
+    }
+
+    this.contextValue = status.configured || status.legacy.length > 0 ? 'agent-configured' : 'agent-unconfigured';
+    if (this.contextValue === 'agent-configured') {
+      this.command = { command: 'vscode.open', title: 'Open Config', arguments: [this.configUri] };
+    }
+  }
+
+  get agentId(): AgentId {
+    return this.status.id;
+  }
+
+  get configUri(): Uri {
+    return Uri.joinPath(this.folder.uri, this.status.file);
+  }
+}
+
+/** An old 1.2.1 server left in an agent's config. */
+export class LegacyEntryNode extends TreeItem {
+  constructor(
+    readonly agent: AgentNode,
+    name: string,
+  ) {
+    super('Old 1.2.1 entry', TreeItemCollapsibleState.None);
+    this.id = `${agent.id}:${name}`;
+    this.description = name;
+    this.tooltip = `${name} points at the HTTP server 1.2.1 ran, which is gone. Remove it from ${agent.status.file}.`;
+    this.contextValue = 'agent-legacy';
+    this.command = { command: 'vscode.open', title: 'Open Config', arguments: [agent.configUri] };
+  }
+}
+
+type AgentTreeElement = AgentFolderNode | BuiltInAgentNode | AgentNode | LegacyEntryNode;
+
+/** Which agents each project folder has set up to use the wcai server. */
+export class AgentsView extends ViewBase<AgentTreeElement> {
+  private _localDisposables: Disposable[] = [];
+  private _watchers: Disposable[] = [];
+
+  constructor(container: Container) {
+    super(container);
+
+    this._localDisposables.push(
+      workspace.onDidChangeWorkspaceFolders(() => {
+        this.watch();
+        void this.refresh();
+      }),
+    );
+    this.watch();
+    queueMicrotask(() => void this.refresh());
+  }
+
+  protected async loadData(): Promise<AgentTreeElement[]> {
+    const folders = (workspace.workspaceFolders ?? []).filter(f => f.uri.scheme === 'file');
+    const builtIn = await supportsMcpDefinitionProvider();
+
+    const perFolder = await Promise.all(
+      folders.map(async folder => {
+        const rows: AgentTreeElement[] = builtIn ? [new BuiltInAgentNode(folder)] : [];
+        for (const status of await agentStatus(folder.uri.fsPath)) rows.push(new AgentNode(folder, status));
+        return { folder, rows };
+      }),
+    );
+
+    if (perFolder.length === 1) return perFolder[0].rows;
+    return perFolder.map(({ folder, rows }) => new AgentFolderNode(folder, rows));
+  }
+
+  getTreeItem(element: AgentTreeElement): TreeItem {
+    return element;
+  }
+
+  getChildren(element?: AgentTreeElement): ProviderResult<AgentTreeElement[]> {
+    if (element == null) return this.data ?? [];
+    if (element instanceof AgentFolderNode || element instanceof AgentNode) return element.children;
+    return [];
+  }
+
+  override dispose(): void {
+    this._watchers.forEach(d => d.dispose());
+    this._localDisposables.forEach(d => d.dispose());
+    super.dispose();
+  }
+
+  private watch(): void {
+    this._watchers.forEach(d => d.dispose());
+    this._watchers = (workspace.workspaceFolders ?? [])
+      .filter(f => f.uri.scheme === 'file')
+      .flatMap(folder => {
+        const watcher = workspace.createFileSystemWatcher(new RelativePattern(folder, configGlob));
+        const onChange = () => void this.refresh();
+        return [watcher, watcher.onDidCreate(onChange), watcher.onDidChange(onChange), watcher.onDidDelete(onChange)];
+      });
+  }
+}

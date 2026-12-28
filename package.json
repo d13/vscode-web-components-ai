@@ -116,7 +116,8 @@
       {
         "command": "wcai.mcp.install",
         "title": "Set Up Agents…",
-        "category": "Web Components AI"
+        "category": "Web Components AI",
+        "icon": "$(add)"
       },
       {
         "command": "wcai.views.cemList.refresh",
@@ -140,13 +141,58 @@
       },
       {
         "command": "wcai.views.cemList.include",
-        "title": "Include Manifest",
+        "title": "Include Library",
         "icon": "$(eye)"
       },
       {
         "command": "wcai.views.cemList.exclude",
-        "title": "Exclude Manifest",
+        "title": "Exclude Library",
         "icon": "$(eye-closed)"
+      },
+      {
+        "command": "wcai.components.copyImport",
+        "title": "Copy Import",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "wcai.components.openDocumentation",
+        "title": "Open Documentation",
+        "icon": "$(book)"
+      },
+      {
+        "command": "wcai.components.insert",
+        "title": "Insert at Cursor",
+        "icon": "$(insert)"
+      },
+      {
+        "command": "wcai.components.findUsages",
+        "title": "Find Usages",
+        "icon": "$(search)"
+      },
+      {
+        "command": "wcai.components.askChat",
+        "title": "Ask in Chat",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "wcai.components.openManifest",
+        "title": "Open Manifest",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "wcai.views.agents.refresh",
+        "title": "Refresh",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "wcai.views.agents.setUp",
+        "title": "Set Up",
+        "icon": "$(add)"
+      },
+      {
+        "command": "wcai.views.agents.openConfig",
+        "title": "Open Config",
+        "icon": "$(go-to-file)"
       }
     ],
     "viewsContainers": {
@@ -162,10 +208,17 @@
       "web-components-ai": [
         {
           "id": "wcai.views.cemList",
-          "name": "Manifests",
+          "name": "Components",
           "type": "tree",
-          "contextualTitle": "Web Components AI",
-          "icon": "$(file-code)"
+          "contextualTitle": "Web Component AI Tools",
+          "icon": "$(symbol-class)"
+        },
+        {
+          "id": "wcai.views.agents",
+          "name": "Agents",
+          "type": "tree",
+          "contextualTitle": "Web Component AI Tools",
+          "icon": "$(hubot)"
         }
       ]
     },
@@ -173,7 +226,12 @@
       {
         "view": "wcai.views.cemList",
         "when": "wcai:manifestsLoaded && !wcai:hasManifests",
-        "contents": "No Custom Elements Manifests were found in this workspace.\n\nManifests come from a `custom-elements.json` file in your workspace or from a `package.json` dependency that declares one via its `customElements` field.\n[Locate Manifests](command:wcai.manifests.locate)\n[Learn About Manifests](https://custom-elements-manifest.open-wc.org/)"
+        "contents": "No web components found. Components come from Custom Elements Manifests: a `custom-elements.json` in the project, or a dependency whose `package.json` declares one in its `customElements` field.\n[Locate Manifests](command:wcai.manifests.locate)\n[Learn About Manifests](https://custom-elements-manifest.open-wc.org/)"
+      },
+      {
+        "view": "wcai.views.agents",
+        "when": "workspaceFolderCount == 0",
+        "contents": "Open a project folder to set up agents to use its web components.\n[Open Folder](command:workbench.action.files.openFolder)"
       }
     ],
     "icons": {
@@ -223,18 +281,129 @@
           "command": "wcai.views.cemList.discussions",
           "when": "view == wcai.views.cemList",
           "group": "3_wcai@02"
+        },
+        {
+          "command": "wcai.mcp.install",
+          "when": "view == wcai.views.agents",
+          "group": "navigation@1"
+        },
+        {
+          "command": "wcai.views.agents.refresh",
+          "when": "view == wcai.views.agents",
+          "group": "navigation@2"
         }
       ],
       "view/item/context": [
         {
           "command": "wcai.views.cemList.include",
-          "when": "view == wcai.views.cemList && viewItem == manifestExcluded",
+          "when": "view == wcai.views.cemList && viewItem == library-excluded",
           "group": "inline"
         },
         {
           "command": "wcai.views.cemList.exclude",
-          "when": "view == wcai.views.cemList && viewItem == manifestIncluded",
+          "when": "view == wcai.views.cemList && viewItem == library-included",
           "group": "inline"
+        },
+        {
+          "command": "wcai.components.openManifest",
+          "when": "view == wcai.views.cemList && viewItem =~ /^library-/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "wcai.views.cemList.exclude",
+          "when": "view == wcai.views.cemList && viewItem == library-included",
+          "group": "2_library@1"
+        },
+        {
+          "command": "wcai.views.cemList.include",
+          "when": "view == wcai.views.cemList && viewItem == library-excluded",
+          "group": "2_library@1"
+        },
+        {
+          "command": "wcai.components.copyImport",
+          "when": "view == wcai.views.cemList && viewItem =~ /^component(-docs)?$/",
+          "group": "inline"
+        },
+        {
+          "command": "wcai.components.openDocumentation",
+          "when": "view == wcai.views.cemList && viewItem == component-docs",
+          "group": "1_open@1"
+        },
+        {
+          "command": "wcai.components.copyImport",
+          "when": "view == wcai.views.cemList && viewItem =~ /^component(-docs)?$/",
+          "group": "2_use@1"
+        },
+        {
+          "command": "wcai.components.insert",
+          "when": "view == wcai.views.cemList && viewItem =~ /^component(-docs)?$/",
+          "group": "2_use@2"
+        },
+        {
+          "command": "wcai.components.findUsages",
+          "when": "view == wcai.views.cemList && viewItem =~ /^component(-docs)?$/",
+          "group": "2_use@3"
+        },
+        {
+          "command": "wcai.components.askChat",
+          "when": "view == wcai.views.cemList && viewItem =~ /^component(-docs)?$/ && chatIsEnabled",
+          "group": "3_chat@1"
+        },
+        {
+          "command": "wcai.views.agents.setUp",
+          "when": "view == wcai.views.agents && viewItem == agent-unconfigured",
+          "group": "inline"
+        },
+        {
+          "command": "wcai.views.agents.openConfig",
+          "when": "view == wcai.views.agents && viewItem =~ /^agent-(configured|legacy)$/",
+          "group": "inline"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "wcai.components.copyImport",
+          "when": "false"
+        },
+        {
+          "command": "wcai.components.openDocumentation",
+          "when": "false"
+        },
+        {
+          "command": "wcai.components.insert",
+          "when": "false"
+        },
+        {
+          "command": "wcai.components.findUsages",
+          "when": "false"
+        },
+        {
+          "command": "wcai.components.askChat",
+          "when": "false"
+        },
+        {
+          "command": "wcai.components.openManifest",
+          "when": "false"
+        },
+        {
+          "command": "wcai.views.agents.refresh",
+          "when": "false"
+        },
+        {
+          "command": "wcai.views.agents.setUp",
+          "when": "false"
+        },
+        {
+          "command": "wcai.views.agents.openConfig",
+          "when": "false"
+        },
+        {
+          "command": "wcai.views.cemList.include",
+          "when": "false"
+        },
+        {
+          "command": "wcai.views.cemList.exclude",
+          "when": "false"
         }
       ]
     }

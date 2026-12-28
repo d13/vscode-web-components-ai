@@ -15,29 +15,24 @@ This release replaces the in-process HTTP and SSE MCP server with a stdio server
 - Adds _Set Up Agents…_, which replaces _Install MCP Server_. It adds the server to the project configs of Claude Code, Cursor, Codex, Gemini CLI and Kiro, picking the agents the project already uses, and adds a block to `AGENTS.md` telling agents when to use the tools.
 - Adds a `web-components` skill for Copilot, contributed through `chatSkills`.
 - The MCP server reads the manifests of dependencies that aren't installed from jsDelivr, at the version in `package-lock.json` or the declared range. `--offline` or `WCAI_OFFLINE=1` turns this off.
-- Adds a welcome view to the Manifests panel when no Custom Elements Manifests are discovered, with a `Locate Manifests` action and a link to documentation.
-- Adds a _Dependencies Not Installed_ section to the Manifests view, plus a single aggregated warning, when a workspace folder declares dependencies but has no `node_modules`, surfacing missing installs without per-dependency toast spam.
+- Adds an _Agents_ view showing which agents each folder has set up to use the server, flagging old 1.2.1 entries left in their configs, with _Set Up_ for the rest.
+- Adds a welcome view to the Components view when no Custom Elements Manifests are discovered, with a `Locate Manifests` action and a link to documentation.
+- Adds a _Dependencies Not Installed_ section to the Components view, plus a single aggregated warning, when a workspace folder declares dependencies but has no `node_modules`, surfacing missing installs without per-dependency toast spam.
 
 ### Changed
 
 - Renames the MCP tools: `search-web-components` is now `find_components`, `get-web-component-details-by-tag-name` is now `get_component`, and `list-all-web-components` is now `list_libraries` together with `find_components`. `get-web-component-details-by-class-name` is removed; use the tag name.
 - _MCP Server Information_ explains how the server runs and offers _Set Up Agents…_, _Copy Config_ (the `npx -y @wc-ai/cli mcp` configuration) and _Help_.
 - Parallelizes dependency manifest discovery with bounded concurrency (up to 24 simultaneous reads), reducing startup time in large workspaces with many declared packages.
-- Defers manifest item tooltip construction to hover time rather than building every tooltip on each tree refresh.
 - Quiets manifest discovery: missing or unreadable `package.json` files are now logged instead of raised as warning notifications, removing toast spam in monorepos and partial installs.
 - Removes the success notification after running `Locate Manifests`; progress appears in the status bar and the command is cancellable.
 - Removes include/exclude toast notifications; the action is reflected in the tree and logged at info level.
-- Truncates long dependency lists in manifest descriptions to two names plus `(+N more)`; the full list is still shown in the tooltip.
-- Polishes view labels and the `List Custom Elements Manifests` quick pick placeholder.
-- Shows the package name (e.g., `@shoelace-style/shoelace`) as the label for dependency manifests instead of the full file path, making the list much easier to scan.
-- Shows the workspace-relative path to the manifest file as the description for each dependency manifest.
-- Sorts manifests alphabetically within the _Local Manifests_ and _Dependency Manifests_ groups.
-- Hover tooltips for manifest items now display workspace-relative paths and render with proper formatting.
-- Updates the manifest item icon to the JSON file icon.
+- The _Manifests_ view is now the _Components_ view. It lists each library by package name with its version and component count, the project's own components first, and flags libraries whose manifests name files the package doesn't have. Each component shows its import, its attributes, properties, methods, events, slots and CSS API, and where the project uses it, with _Copy Import_, _Open Documentation_, _Insert at Cursor_, _Find Usages_ and _Ask in Chat_.
+- Polishes the `List Custom Elements Manifests` quick pick placeholder.
 
 ### Removed
 
-- Removes the HTTP and SSE MCP server, its `manifest://components` resources, the _Start MCP Server_ and _Stop MCP Server_ commands, and the MCP server item in the Manifests view.
+- Removes the HTTP and SSE MCP server, its `manifest://components` resources, the _Start MCP Server_ and _Stop MCP Server_ commands, and the MCP server item in the view.
 - Removes the `wcai.mcp.port`, `wcai.mcp.host` and `wcai.mcp.storeHostAndPortOnStart` settings.
 
 ### Fixed

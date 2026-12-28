@@ -15,6 +15,12 @@ Supercharge your AI coding assistants with web component information from your w
 - Scans your workspace for `custom-elements.json` manifest files
 - Analyzes `package.json` files to find component libraries in dependencies
 
+### 🧭 **Components and Agents Views**
+
+- Browse every library and component in the **Components** view: each component's import, attributes, properties, events, slots and CSS API, and where your project already uses it
+- Copy a component's import, open its documentation, insert it at the cursor, or ask chat about it
+- See which agents are set up to use the MCP server in the **Agents** view, including old 1.2.1 entries left in their configs
+
 ### 📡 **Model Context Protocol Server**
 
 - Registers an MCP server for each project folder with VS Code's AI chat, with nothing to start or configure
@@ -48,7 +54,7 @@ Install this extension by clicking `Install` on the banner above, or from the Ex
 
 VS Code registers the MCP server automatically with AI chat. Run `MCP: List Servers` in the command palette to see it.
 
-To use it with other agents, run **Set Up Agents…** from the Manifests view or the command palette, or run `npx -y @wc-ai/cli init` in your project. Other agents run the server from [`@wc-ai/cli`](https://www.npmjs.com/package/@wc-ai/cli), which needs Node.js 22 or later. See the **[Integrating with the MCP Server](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md)** guide for Claude Code, Cursor, Codex, Gemini CLI, Kiro, Windsurf, Cline and more.
+To use it with other agents, run **Set Up Agents…** from the Agents view or the command palette, or run `npx -y @wc-ai/cli init` in your project. Other agents run the server from [`@wc-ai/cli`](https://www.npmjs.com/package/@wc-ai/cli), which needs Node.js 22 or later. See the **[Integrating with the MCP Server](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md)** guide for Claude Code, Cursor, Codex, Gemini CLI, Kiro, Windsurf, Cline and more.
 
 > Have questions or concerns? Let's talk directly through the [GitHub Discussions page](https://github.com/d13/vscode-web-components-ai/discussions). Having a positive experience? Feel free to [write a review](https://marketplace.visualstudio.com/items?itemName=d13.vscode-web-components-ai&ssr=false#review-details).
 
