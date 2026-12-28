@@ -28,7 +28,8 @@
   },
   "files": [
     "dist/wcai.mjs",
-    "dist/wcai.mjs.LICENSE.txt"
+    "dist/wcai.mjs.LICENSE.txt",
+    "dist/wcai-third-party-notices.txt"
   ],
   "engines": {
     "node": ">=22"
