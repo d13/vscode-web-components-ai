@@ -33,7 +33,7 @@ Supercharge your AI coding assistants with web component information from your w
 
 ### 🤖 **AI Assistant Integration**
 
-- Compatible with Copilot, Cursor, Windsurf, Claude Code, and other MCP-enabled AI tools
+- Compatible with Copilot, Cursor, Devin Desktop (formerly Windsurf), Claude Code, and other MCP-enabled AI tools
 - Provides rich component context for accurate code generation
 - Enables AI assistants to understand your specific component APIs
 

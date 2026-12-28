@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -205,6 +206,7 @@ export const vscode = {
       onDidDelete: noEvent,
       dispose: () => {},
     }),
+    fs: { readFile: (uri: Uri) => readFile(uri.fsPath) },
     getConfiguration,
     onDidChangeConfiguration: configurationChanged.event,
     onDidChangeWorkspaceFolders: noEvent,
