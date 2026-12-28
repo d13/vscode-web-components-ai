@@ -37,6 +37,7 @@ This release replaces the in-process HTTP and SSE MCP server with a stdio server
 
 ### Fixed
 
+- Leaves libraries excluded in the Components view out of the MCP server's tools, and restarts the server when `wcai.manifests.exclude` changes. The setting now also takes package names and paths relative to the project folder, and excludes in `.vscode/settings.json` work on other machines and for agents outside VS Code.
 - Finds dependency manifests hoisted to a parent `node_modules`, as in npm, Yarn and pnpm workspaces.
 - Lists a manifest once, however many packages depend on it or however many paths pnpm links it to.
 - Keeps local `custom-elements.json` files that no `package.json` points to when dependencies have manifests too.

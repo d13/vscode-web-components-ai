@@ -1,4 +1,6 @@
 import { window } from 'vscode';
+import { findExcluded } from '@wc-ai/core';
+import { toEffectiveExcludes } from '../cem/excludes';
 import type { Container } from '../container';
 import { executeCoreCommand } from '../system/command';
 import { configuration } from '../system/configuration';
@@ -34,9 +36,12 @@ export class IncludeManifestCommand extends CommandBase {
 
     try {
       const excludeConfig = configuration.get('manifests.exclude');
-      const uriString = item.uri.toString();
+      const { discovery } = this.container.locator;
+      if (discovery == null) return;
 
-      const updatedConfig = excludeConfig.filter(uri => uri !== uriString);
+      const updatedConfig = excludeConfig.filter(
+        entry => !findExcluded(discovery, toEffectiveExcludes([entry])).has(item.library.coreUri),
+      );
       if (updatedConfig.length === excludeConfig.length) return;
 
       await configuration.updateEffective('manifests.exclude', updatedConfig);

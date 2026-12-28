@@ -77,7 +77,8 @@ export class LibraryNode extends TreeItem {
     const lines = [`**${library.name}**${library.version ? ` ${library.version}` : ''}`, '', count, '', `\`${where}\``];
 
     if (this.isRemote) lines.push('', "Read from jsDelivr because the package isn't installed.");
-    if (library.excluded) lines.push('', 'Excluded. Include it again from its inline action.');
+    if (library.excluded)
+      lines.push('', 'Excluded from this view and from the MCP server. Include it again from its inline action.');
     if (this.missingModules.length > 0) {
       const shown = this.missingModules.slice(0, 5).map(t => `\`${t}\``);
       const more = this.missingModules.length - shown.length;

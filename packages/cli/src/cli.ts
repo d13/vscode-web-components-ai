@@ -29,6 +29,8 @@ Options:
   --root <path>        Project folder (default: $CLAUDE_PROJECT_DIR, then the working directory)
   --json               Print JSON instead of text
   --offline            Don't fetch manifests of uninstalled dependencies (also WCAI_OFFLINE=1)
+  --exclude <manifest> Leave out a library, by package name or by its manifest's path or URI.
+                       Repeat for more; adds to wcai.manifests.exclude in .vscode/settings.json
   --limit <n>          Most search results to show (default: 10)
   --sections <list>    Comma-separated sections for get: ${componentSections.join(', ')}
   -h, --help           Show this help
@@ -45,6 +47,7 @@ async function main(argv: string[]): Promise<number> {
       root: { type: 'string' },
       json: { type: 'boolean', default: false },
       offline: { type: 'boolean', default: false },
+      exclude: { type: 'string', multiple: true },
       limit: { type: 'string' },
       sections: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
@@ -70,7 +73,7 @@ async function main(argv: string[]): Promise<number> {
 
   switch (command) {
     case 'list': {
-      const { project, displayPath } = await openProject(root);
+      const { project, displayPath } = await openProject(root, values.exclude);
       const libraries = (await project.libraries()).map(l => ({ ...l, manifest: displayPath(l.manifest) }));
       const uninstalledFolders = project.discovery.uninstalledFolders.map(displayPath);
       print({ libraries, uninstalledFolders }, () => {
@@ -88,7 +91,7 @@ async function main(argv: string[]): Promise<number> {
       const limit = values.limit != null ? Number.parseInt(values.limit, 10) : 10;
       if (!Number.isInteger(limit) || limit < 1) return fail(`--limit must be a positive whole number`);
 
-      const { project } = await openProject(root);
+      const { project } = await openProject(root, values.exclude);
       const found = await project.findComponents(args.join(' '), limit);
       print(found, () => {
         if (found.total === 0) return 'No matching components.';
@@ -112,7 +115,7 @@ async function main(argv: string[]): Promise<number> {
       if (unknown?.length) return fail(`Unknown sections: ${unknown.join(', ')}`);
       const sections = requested as ComponentSection[] | undefined;
 
-      const { project } = await openProject(root);
+      const { project } = await openProject(root, values.exclude);
       const component = await project.getComponent(tagName, sections);
       if (component == null) return fail(`No component with the tag name ${tagName}. Try wcai search.`);
 
@@ -124,7 +127,7 @@ async function main(argv: string[]): Promise<number> {
       const [tagName] = args;
       if (!tagName) return fail('setup needs a tag name, such as wcai setup wa-dialog');
 
-      const { project } = await openProject(root);
+      const { project } = await openProject(root, values.exclude);
       const setup = await project.getSetup(tagName);
       if (setup == null) return fail(`No component with the tag name ${tagName}. Try wcai search.`);
 
@@ -143,7 +146,7 @@ async function main(argv: string[]): Promise<number> {
       const [tagName] = args;
       if (!tagName) return fail('usage needs a tag name, such as wcai usage wa-dialog');
 
-      const { project } = await openProject(root);
+      const { project } = await openProject(root, values.exclude);
       const usage = await project.getUsage(tagName);
       if (usage == null) return fail(`No component with the tag name ${tagName}. Try wcai search.`);
 
@@ -181,7 +184,7 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case 'mcp':
-      serveStdio(() => createServer(root, version));
+      serveStdio(() => createServer(root, version, values.exclude));
       return await new Promise<number>(() => {});
 
     default:

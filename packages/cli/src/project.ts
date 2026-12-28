@@ -1,7 +1,7 @@
-import { relative, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Logger } from '@wc-ai/core';
-import { Project, withRegistry } from '@wc-ai/core';
+import { portableExcludes, Project, withRegistry } from '@wc-ai/core';
 import { nodeHost } from './nodeHost.js';
 
 /** Warnings go to stderr: over MCP, stdout carries the protocol. */
@@ -27,8 +27,11 @@ export const registry = { enabled: process.env.WCAI_OFFLINE !== '1' };
 /** One host for the process, so registry responses are fetched once however many calls need them. */
 const host = withRegistry(nodeHost);
 
-export async function openProject(root: string): Promise<OpenProject> {
-  const project = await Project.open(host, [pathToFileURL(`${root}/`).href], {
+/** Opens the project at `root` without the manifests in `exclude` or in the project's VS Code settings. */
+export async function openProject(root: string, exclude: readonly string[] = []): Promise<OpenProject> {
+  const folder = pathToFileURL(`${root}/`).href;
+  const project = await Project.open(host, [folder], {
+    exclude: [...exclude, ...portableExcludes(await vscodeExcludes(root), [folder])],
     logger: stderrLogger,
     registry: registry.enabled,
   });
@@ -38,4 +41,30 @@ export async function openProject(root: string): Promise<OpenProject> {
     project,
     displayPath: uri => (uri.startsWith('file:') ? relative(root, fileURLToPath(uri)) || '.' : uri),
   };
+}
+
+/** `wcai.manifests.exclude` from the project's `.vscode/settings.json`, where excludes made in VS Code are shared. */
+async function vscodeExcludes(root: string): Promise<string[]> {
+  const file = join(root, '.vscode', 'settings.json');
+  try {
+    const text = await nodeHost.readText(pathToFileURL(file).href);
+    if (text == null) return [];
+
+    const exclude = (parseJsonc(text) as Record<string, unknown> | null)?.['wcai.manifests.exclude'];
+    return Array.isArray(exclude) ? exclude.filter((e): e is string => typeof e === 'string') : [];
+  } catch (error) {
+    stderrLogger.warn(
+      `Unable to read excludes from ${file}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return [];
+  }
+}
+
+/** Parses JSON with comments and trailing commas, as VS Code allows in its settings. */
+function parseJsonc(text: string): unknown {
+  const json = text
+    .replace(/^\uFEFF/, '')
+    .replace(/("(?:\\.|[^"\\])*")|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, (_, string?: string) => string ?? ' ')
+    .replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_, string?: string) => string ?? '');
+  return json.trim() === '' ? undefined : JSON.parse(json);
 }

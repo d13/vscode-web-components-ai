@@ -1,3 +1,4 @@
+import { findExcluded } from './exclude.js';
 import type { CancellationSignal, Host, Logger } from './host.js';
 import { registryPackageJson, registryUrl } from './registry.js';
 
@@ -19,6 +20,10 @@ export interface Discovery {
   manifests: string[];
   /** Every place each manifest was found from, keyed by manifest URI. */
   sources: Map<string, ManifestSource[]>;
+  /** The other paths a dependency's manifest is linked at, as pnpm does, keyed by manifest URI. */
+  links: Map<string, string[]>;
+  /** Manifests that were found but left out by `DiscoverOptions.exclude`. */
+  excluded: string[];
   /** Folders whose `package.json` declares dependencies but that have no `node_modules`. */
   uninstalledFolders: string[];
 }
@@ -32,6 +37,8 @@ export interface DiscoverOptions {
    * such as one wrapped with `withRegistry`.
    */
   registry?: boolean;
+  /** Manifests to leave out, each by URI, path relative to the project folder, or package name. */
+  exclude?: readonly string[];
 }
 
 interface PackageFile {
@@ -57,6 +64,7 @@ export async function discoverManifests(
   // pnpm links each package's node_modules/<dep> to one store folder, so the same installed
   // package turns up at several paths. Its name, version and manifest path identify it.
   const canonical = new Map<string, Omit<FoundDependency, 'identity'>>();
+  const links = new Map<string, string[]>();
   const uninstalledFolders: string[] = [];
 
   for (const folder of folders.map(f => (f.endsWith('/') ? f : `${f}/`))) {
@@ -85,6 +93,9 @@ export async function discoverManifests(
         const { identity, ...source } = dependency;
         const first = identity != null ? canonical.get(identity) : undefined;
         if (identity != null && first == null) canonical.set(identity, source);
+        if (first != null && first.uri !== source.uri) {
+          links.set(first.uri, [...(links.get(first.uri) ?? []), source.uri]);
+        }
         add({ ...(first ?? source), folder, isLocal: false });
       }
     }
@@ -100,7 +111,10 @@ export async function discoverManifests(
   }
 
   if (signal?.aborted) return undefined;
-  return { manifests: [...sources.keys()], sources, uninstalledFolders };
+
+  const excluded = [...findExcluded({ sources, links }, options?.exclude ?? [])];
+  for (const uri of excluded) sources.delete(uri);
+  return { manifests: [...sources.keys()], sources, links, excluded, uninstalledFolders };
 }
 
 function addSource(sources: Map<string, ManifestSource[]>, source: ManifestSource): void {

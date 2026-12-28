@@ -64,6 +64,22 @@ Add `--json` for machine-readable output. Run without installing with `npx -y @w
 
 The project folder is `--root`, then `$CLAUDE_PROJECT_DIR`, then the working directory.
 
+## Excluding libraries
+
+To keep agents away from a library, pass `--exclude` to any command, `mcp` included, once for each library:
+
+```sh
+wcai list --exclude @shoelace-style/shoelace --exclude docs/custom-elements.json
+```
+
+`wcai` also leaves out the libraries listed in the project's `.vscode/settings.json`:
+
+```json
+{ "wcai.manifests.exclude": ["@shoelace-style/shoelace", "docs/custom-elements.json"] }
+```
+
+Each entry is a package name, a manifest's path relative to the project folder, or a manifest's URI, which is what the VS Code extension writes. A URI from another machine matches by the package it's in. For the project's own manifests, use a relative path in shared settings.
+
 ## Dependencies that aren't installed
 
 When a dependency isn't in `node_modules`, as in a fresh clone or a CI job before install, `wcai` reads its manifest from [jsDelivr](https://www.jsdelivr.com/) at the version in `package-lock.json`, or the range in `package.json`. jsDelivr sees the names of those dependencies. Turn this off with `--offline` or `WCAI_OFFLINE=1`.
