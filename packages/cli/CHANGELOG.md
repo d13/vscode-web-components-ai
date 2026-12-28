@@ -4,7 +4,13 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-## [0.1.0]
+## [0.1.1] - 2026-12-27
+
+### Fixed
+
+- Ships `dist/wcai-third-party-notices.txt` with the license texts of the packages bundled into `wcai.mjs`: the MCP SDK and OpenTelemetry (Apache-2.0), zod and cem-utilities (MIT). 0.1.0 left them out.
+
+## [0.1.0] - 2026-12-27
 
 First release.
 
