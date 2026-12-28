@@ -131,9 +131,9 @@ pnpm run lint && pnpm run format:check && pnpm run bundle && pnpm test
 
 Do not perform any of these without explicit approval:
 
-- Publishing: `pnpm run pub`, `pnpm run pub-pre`, or any `vsce publish` invocation.
+- Publishing: `pnpm run pub`, `pnpm run pub-pre`, their `pub:*` parts, or any `vsce publish`, `ovsx publish` or `pnpm publish` invocation.
 - Version bumps in `package.json`.
-- Git operations: `git push`, `git tag`, rebase/force-push, or branch deletion.
+- Git operations: `git push`, `git tag`, rebase/force-push, or branch deletion. Pushing a `v*` or `cli-v*` tag publishes a release.
 - Editing `pnpm-lock.yaml` by hand (use `pnpm add` / `pnpm update` / `pnpm remove`).
 - Deleting files outside `.work/` or `dist/`.
 - Changing `CHANGELOG.md` release headers or published entries.
@@ -201,17 +201,17 @@ pnpm run format:check        # Prettier check (no writes)
 
 ### Packaging & Publishing
 
-Publishing requires approval (see "Hands-Off Actions").
+Publishing requires approval (see "Hands-Off Actions"). Releases go out from `.github/workflows/release.yml` and `release-cli.yml` when a version tag is pushed; `docs/releasing.md` has the steps. The registries trust those file names and the `release` environment, so don't rename them. The scripts below are for packaging, and for publishing by hand.
 
 ```
 pnpm run package             # Produce a .vsix
 pnpm run package-pre         # Pre-release .vsix
-pnpm run pub                 # Publish to marketplace (restricted)
-pnpm run pub-pre             # Publish pre-release (restricted)
+pnpm run pub                 # Package once, publish to the Marketplace and Open VSX (restricted)
+pnpm run pub-pre             # The same for a pre-release (restricted)
 pnpm run generate:licenses   # Regenerate ThirdPartyNotices.txt
 ```
 
-The `@wc-ai/cli` package publishes on its own, also only with approval. Bump `version` in `packages/cli/package.json` and add a `packages/cli/CHANGELOG.md` entry, then publish with pnpm, never npm, so the `workspace:` link is rewritten and `prepack` bundles `dist/wcai.mjs`:
+The `@wc-ai/cli` package publishes on its own, also only with approval. Bump `version` in `packages/cli/package.json` and add a `packages/cli/CHANGELOG.md` entry, then push a `cli-v*` tag. By hand, publish with pnpm, never npm, so the `workspace:` link is rewritten, the README is embedded and `prepack` bundles `dist/wcai.mjs`:
 
 ```
 pnpm --filter @wc-ai/cli publish --dry-run   # check the tarball first

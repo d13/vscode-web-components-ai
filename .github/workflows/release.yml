@@ -1,0 +1,156 @@
+name: Release extension
+
+# An odd minor version (v1.3.0) is published as a pre-release, an even one (v2.0.0) as stable.
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Package the extension without publishing it
+        type: boolean
+        default: true
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    name: Package
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      file: ${{ steps.version.outputs.file }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+      - uses: pnpm/setup@v3
+        with:
+          install: false
+      - name: Read and check the version
+        id: version
+        env:
+          PUBLISH: ${{ github.event_name == 'push' || !inputs.dry_run }}
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          if [ "$PUBLISH" = true ] && [ "$GITHUB_REF" != "refs/tags/v$version" ]; then
+            echo "::error::package.json is at $version, so the tag must be v$version, not $GITHUB_REF."
+            exit 1
+          fi
+
+          minor=$(echo "$version" | cut -d. -f2)
+          {
+            echo "version=$version"
+            echo "file=$name-$version.vsix"
+            echo "prerelease=$([ $((minor % 2)) -eq 1 ] && echo true || echo false)"
+            echo "publish=$PUBLISH"
+          } >> "$GITHUB_OUTPUT"
+      - name: Take the release notes from the changelog
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PUBLISH: ${{ steps.version.outputs.publish }}
+        run: |
+          awk -v heading="## [$VERSION]" '
+            index($0, heading) == 1 { found = 1; next }
+            /^## / || /^\[[^]]+\]: / { found = 0 }
+            found
+          ' CHANGELOG.md > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            if [ "$PUBLISH" = true ]; then
+              echo "::error::CHANGELOG.md has no notes under ## [$VERSION]."
+              exit 1
+            fi
+            echo "::warning::CHANGELOG.md has no notes under ## [$VERSION] yet."
+          fi
+      - run: pnpm install --frozen-lockfile
+      - name: Package
+        env:
+          SCRIPT: ${{ steps.version.outputs.prerelease == 'true' && 'package-pre' || 'package' }}
+        run: pnpm run "$SCRIPT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: extension
+          path: |
+            ${{ steps.version.outputs.file }}
+            release-notes.md
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: package
+    if: needs.package.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The registries trust this workflow file, job environment and repository, so there are no tokens to store.
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+      - uses: pnpm/setup@v3
+        with:
+          install: false
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v8
+        with:
+          name: extension
+      # --skip-duplicate lets a rerun finish a release that reached only one registry.
+      - name: Publish to the VS Code Marketplace
+        env:
+          PRERELEASE: ${{ needs.package.outputs.prerelease }}
+        run: |
+          args=(--oidc --skip-duplicate)
+          if [ "$PRERELEASE" = true ]; then args+=(--pre-release); fi
+
+          # Each attempt asks GitHub for a new ID token, because one can be exchanged only once.
+          for attempt in 1 2 3 4 5; do
+            if pnpm run pub:marketplace "${args[@]}"; then exit 0; fi
+            if [ "$attempt" -lt 5 ]; then
+              delay=$((30 * 2 ** (attempt - 1)))
+              echo "::warning::Marketplace publish attempt $attempt of 5 failed; retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          echo "::error::Marketplace publish failed after 5 attempts."
+          exit 1
+      # ovsx reads whether it's a pre-release from the file, and ignores --pre-release for one already packaged.
+      - name: Publish to Open VSX
+        run: pnpm run pub:ovsx --trusted-publishing --skip-duplicate
+
+  github-release:
+    name: GitHub release
+    needs: [package, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: extension
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.package.outputs.version }}
+          FILE: ${{ needs.package.outputs.file }}
+          PRERELEASE: ${{ needs.package.outputs.prerelease }}
+        run: gh release create "$TAG" "$FILE" --verify-tag --title "$TAG" --notes-file release-notes.md --prerelease="$PRERELEASE"

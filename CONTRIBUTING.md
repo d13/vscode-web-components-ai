@@ -81,3 +81,7 @@ node packages/cli/dist/wcai.mjs search dialog --root /path/to/a/project
 ### Checking the extension in a running VS Code
 
 `scripts/mcp-vscode-server.mjs` is an MCP server, copied unchanged from GitLens (MIT), that launches VS Code with the extension loaded and lets an agent drive it. Claude Code started in this repo picks it up from `.mcp.json`. See `.claude/skills/live-inspect/SKILL.md` for how to use it.
+
+## Releasing
+
+Pushing a version tag publishes a release from GitHub Actions. See [Releasing](docs/releasing.md) for the steps, the one-time setup and publishing by hand.
