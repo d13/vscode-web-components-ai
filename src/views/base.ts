@@ -80,9 +80,15 @@ export abstract class ViewBase<T extends TreeItem> implements TreeDataProvider<T
 
         const retry = { title: 'Retry' };
         const cancel = { title: 'Cancel', isCloseAffordance: true };
-        void window.showErrorMessage(`Failed to refresh tree view: ${error}`, retry, cancel).then(choice => {
-          if (choice === retry) void this.refresh(element);
-        });
+        void window
+          .showErrorMessage(
+            `Couldn't refresh the view: ${error instanceof Error ? error.message : String(error)}`,
+            retry,
+            cancel,
+          )
+          .then(choice => {
+            if (choice === retry) void this.refresh(element);
+          });
       }
     } while (this._refreshAgain);
   }

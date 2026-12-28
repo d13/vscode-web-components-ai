@@ -63,7 +63,7 @@ export async function showManifestPicker(
   items.push(createQuickPickSeparator());
 
   const locateManifestsItem = {
-    label: `${hasManifests ? 'Locate' : 'Update located'} manifests`,
+    label: `${hasManifests ? 'Update located' : 'Locate'} manifests`,
     detail: 'Locate manifests in workspace and dependencies',
     alwaysShow: true,
   };

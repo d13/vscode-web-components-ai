@@ -19,7 +19,7 @@ Web Component AI Tools gives AI agents the web components your project uses, thr
 
 No setup needed. The extension registers the server for each project folder, running on VS Code's own Node.js. VS Code starts it when a chat first needs it. Run `MCP: List Servers` from the command palette to see it, and choose it, then _Show Output_, for its log.
 
-With Copilot's permissions set to manual, it asks before each tool call. The tools only read your project.
+With Copilot's permissions set to manual, it asks before each tool call. The tools change nothing. **Chat: Manage Tool Approval** can [allow them all](#allow-the-tools-without-asking).
 
 ## Upgrading from 1.2.1
 
@@ -43,7 +43,7 @@ From a terminal, in your project folder:
 npx -y @wc-ai/cli init
 ```
 
-With no agents named, `init` sets up the agents your project already uses. Name them to choose: `npx -y @wc-ai/cli init cursor codex`.
+With no agents named, `init` sets up the agents your project already uses, or Claude Code if it finds none. Name them to choose: `npx -y @wc-ai/cli init cursor codex`.
 
 | Agent                                   | Name     | Config written            |
 | --------------------------------------- | -------- | ------------------------- |
@@ -53,13 +53,13 @@ With no agents named, `init` sets up the agents your project already uses. Name 
 | Gemini CLI                              | `gemini` | `.gemini/settings.json`   |
 | Kiro                                    | `kiro`   | `.kiro/settings/mcp.json` |
 
-Both ways merge into existing files and never overwrite an existing `wcai` entry. Cursor and Claude Code ask you to approve a project's MCP servers the first time; in Cursor's agent, `cursor-agent mcp enable wcai` approves it. They also add a short block to `AGENTS.md` telling agents when to use the tools, and point `CLAUDE.md` at it when one exists. Commit the files so everyone on the project gets the server.
+Both ways merge into existing files and never overwrite an existing `wcai` entry. Cursor and Claude Code ask you to approve a project's MCP servers the first time; in Cursor's agent, `cursor-agent mcp enable wcai` approves it. Copilot CLI loads the server once you trust the folder. Configs with comments are left alone for you to edit. They also add a short block to `AGENTS.md` telling agents when to use the tools, and point `CLAUDE.md` at it when one exists. Commit the files so everyone on the project gets the server.
 
 ## Allow the tools without asking
 
 Agents can ask before each tool call. The tools are marked read-only, but that doesn't stop Claude Code, Copilot CLI or VS Code's newer Copilot chat from asking. To allow them all:
 
-- **VS Code**: run **Chat: Manage Tool Approval** and choose _Run any tool without approval_ for _Web Component AI Tools_.
+- **VS Code**: run **Chat: Manage Tool Approval**, expand _Web Component AI Tools_, tick _Run any tool without approval_ and choose _OK_.
 - **Claude Code**: start it with `--allowedTools "mcp__wcai__*"`.
 - **Copilot CLI**: start it with `--allow-tool=wcai`.
 
@@ -169,7 +169,7 @@ Both save in `wcai.manifests.exclude`, and the two lists add up. You can also ed
 
 Each entry is a package name, a manifest's path relative to the project folder, or a manifest's URI. A URI from another machine matches by the package it's in. For the project's own manifests, use a relative path in shared settings.
 
-For a server started by hand, `--exclude <manifest>` does the same. Repeat it for more.
+For a server started by hand, `--exclude <library>` does the same. Repeat it for more.
 
 ## Dependencies that aren't installed
 

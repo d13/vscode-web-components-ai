@@ -16,6 +16,7 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 - When a component isn't found and the project has no `node_modules` folder, the tools and commands say that libraries may be missing, and say when offline mode stops them being looked up.
 - `get_setup` and `get_usage` say when a library wasn't found in `node_modules`, so its import may not work yet and its examples are missing.
 - When `wcai init` leaves a config alone, it prints the entry to add, and says why it was left alone and where the entry goes.
+- `get_setup` says that the import needs a bundler or an import map, and where to look for a library's stylesheet.
 
 ### Fixed
 

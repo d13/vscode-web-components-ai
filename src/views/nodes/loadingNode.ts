@@ -5,7 +5,7 @@ import { TreeItem, TreeItemCollapsibleState, ThemeIcon } from 'vscode';
  */
 export class LoadingNode extends TreeItem {
   constructor() {
-    super('Loading manifests...', TreeItemCollapsibleState.None);
+    super('Loading components…', TreeItemCollapsibleState.None);
     this.iconPath = new ThemeIcon('loading~spin');
     this.contextValue = 'loading';
   }

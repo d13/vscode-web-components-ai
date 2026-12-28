@@ -5,14 +5,14 @@ description: Use the web components a project actually has installed. Use when w
 
 # Web components
 
-The project's web components are described by Custom Elements Manifests (`custom-elements.json`), in its own code and in its installed dependencies. The `wcai` tools read them at the versions installed. Use them instead of what you remember about a library: APIs change between versions, and similar libraries name things differently.
+The project's web components are described by Custom Elements Manifests (`custom-elements.json`), in its own code and in its dependencies. The `wcai` tools read them at the versions installed. Use them instead of what you remember about a library: APIs change between versions, and similar libraries name things differently.
 
 ## Before writing markup
 
 1. **Find the component.** Call `find_components` with words for the need, such as `"modal dialog"` or `"progress bar"`. If nothing matches, try other words, or an empty query to list everything. Prefer a component the project already has over writing a new element or plain HTML.
 2. **Get its API.** Call `get_component` with the tag name. Ask only for the `sections` you need, such as `["attributes", "slots"]`.
 3. **See how it's used.** Call `get_usage` for the library's own examples, the components it expects inside it, and where this project already uses it. Follow the project's existing patterns.
-4. **Load it.** If the page doesn't load the component yet, call `get_setup` for the import. Add it the way the project loads its other modules. Act on any warnings, and tell the user rather than guessing a path.
+4. **Load it.** If the page doesn't load the component yet, call `get_setup` for the import. Add it the way the project loads its other modules. Act on any warnings, and tell the user rather than guessing a path. The import needs a bundler or an import map. If the library needs a stylesheet, find it in the guides `get_usage` lists.
 
 ## Rules
 

@@ -236,8 +236,8 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
     const names = folders.map(uri => workspace.getWorkspaceFolder(uri)?.name ?? workspace.asRelativePath(uri, false));
     const message =
       folders.length === 1
-        ? `Dependencies are not installed in "${names[0]}". Some web component manifests may not be discovered until you install them.`
-        : `Dependencies are not installed in ${folders.length} workspace folders: ${names.join(', ')}. Some web component manifests may not be discovered until you install them.`;
+        ? `Dependencies aren't installed in "${names[0]}". Install them to see their components here.`
+        : `Dependencies aren't installed in ${folders.length} workspace folders: ${names.join(', ')}. Install them to see their components here.`;
 
     void window.showWarningMessage(message);
   }

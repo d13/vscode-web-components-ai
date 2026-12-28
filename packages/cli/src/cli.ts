@@ -29,7 +29,7 @@ Options:
   --root <path>        Project folder (default: $CLAUDE_PROJECT_DIR, then the working directory)
   --json               Print JSON instead of text
   --offline            Don't fetch manifests of uninstalled dependencies (also WCAI_OFFLINE=1)
-  --exclude <manifest> Leave out a library, by package name or by its manifest's path or URI.
+  --exclude <library>  Leave out a library, by package name or by its manifest's path or URI.
                        Repeat for more; adds to wcai.manifests.exclude in .vscode/settings.json
   --limit <n>          Most search results to show (default: 10)
   --sections <list>    Comma-separated sections for get: ${componentSections.join(', ')}
