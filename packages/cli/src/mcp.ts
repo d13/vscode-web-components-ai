@@ -42,7 +42,7 @@ export function createServer(root: string, version: string, exclude: readonly st
     {
       title: 'List web component libraries',
       description:
-        'Lists the web component libraries this project can use: its own Custom Elements Manifests and those of its installed dependencies, with how many components each has.',
+        'Lists the web component libraries this project can use: its own Custom Elements Manifests and those of its dependencies, with how many components each has.',
       inputSchema: z.object({}),
       outputSchema: z.object({ libraries: z.array(library), uninstalledFolders: z.array(z.string()) }),
       annotations: readOnly,
@@ -117,7 +117,7 @@ export function createServer(root: string, version: string, exclude: readonly st
     {
       title: 'Get how to load a web component',
       description:
-        "Gets the import that loads and registers a web component, checked against the installed package and its exports, plus the installed version. Call it before adding a component the page doesn't load yet; follow any warnings rather than guessing a path.",
+        "Gets the import that loads and registers a web component, checked against the installed package and its exports, plus the installed version. Call it before adding a component the page doesn't load yet; follow any warnings rather than guessing a path. The import uses the package's name, so it needs a bundler or an import map. It doesn't cover stylesheets; `get_usage` lists the library's guides.",
       inputSchema: z.object({
         tagName: z.string().describe('The custom element tag name, such as "wa-dialog".'),
       }),

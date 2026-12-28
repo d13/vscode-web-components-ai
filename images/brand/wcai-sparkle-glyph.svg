@@ -1,7 +1,5 @@
 <!--
-  fantasticon (svgicons2svgfont) input glyph: one fill-only path, nonzero rule.
-  Sparkle as the slash: the bracket strokes are outlined so the font keeps them.
-  Used for both wcai-logo and wcai-logo-outline: the mark has no container to outline, and a ring sparkle blurs at 16 px.
+  The mark on its own: one fill-only path, nonzero rule. Sparkle as the slash, with the bracket strokes outlined.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#231f20">
   <path d="M6.222 6.722L0.944 12L6.222 17.278A1.1 1.1 0 0 0 7.778 15.722L4.056 12L7.778 8.278A1.1 1.1 0 0 0 6.222 6.722ZM17.778 6.722L23.056 12L17.778 17.278A1.1 1.1 0 0 1 16.222 15.722L19.944 12L16.222 8.278A1.1 1.1 0 0 1 17.778 6.722ZM12 6.6Q12.9 11.1 17.4 12Q12.9 12.9 12 17.4Q11.1 12.9 6.6 12Q11.1 11.1 12 6.6Z"/>

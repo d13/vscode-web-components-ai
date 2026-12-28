@@ -57,7 +57,7 @@ describe('refreshing a view', () => {
     const failed = view.refresh();
     view.finish?.(new Error('no'));
     await failed;
-    assert.match(state.messages[0], /Failed to refresh/);
+    assert.match(state.messages[0], /^Couldn't refresh the view: no$/);
 
     const refreshed = view.refresh();
     view.finish?.();

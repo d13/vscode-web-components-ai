@@ -16,9 +16,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 - Chat finds components by other common names, such as "modal" for a dialog and "alert" for a callout, and ranks a component that matches every word first.
 - Chat is told when libraries may be missing because the project has no `node_modules` folder, and when a library must be installed before its import works.
+- Clearer messages, tooltips and settings, and the view menu's commands are named in full in the command palette.
+- `get_setup` says that the import needs a bundler or an import map, and where to look for a library's stylesheet.
 
 ### Fixed
 
+- The manifest picker's _Locate manifests_ and _Update located manifests_ labels were the wrong way round.
 - _Set Up Agents…_ no longer deletes text from an `AGENTS.md` where the `wcai` block's end marker is missing, or that quotes the markers in its text or a code block.
 - _Set Up Agents…_ and _Clean Up Old Setup…_ leave files that aren't saved as UTF-8 alone, such as ones Windows PowerShell writes, instead of corrupting them. The Agents view shows the old entries in them.
 - _Set Up Agents…_ and _Clean Up Old Setup…_ leave JSON configs with repeated keys, or numbers that editing would change, for you to edit, and keep mixed line endings in `AGENTS.md` and Codex's config.

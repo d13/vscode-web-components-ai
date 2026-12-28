@@ -14,7 +14,7 @@ In your project folder:
 npx -y @wc-ai/cli init
 ```
 
-This adds the `wcai` MCP server to the configs of the agents your project already uses, and an instructions block to `AGENTS.md`. It merges into existing files and never overwrites an existing entry, except that it removes `mcp-wcai-http` and `mcp-wcai-sse`, which version 1.2.1 of the VS Code extension had people add, because the server they point at is gone. Name agents to choose them yourself:
+This adds the `wcai` MCP server to the configs of the agents your project already uses, or Claude Code if it finds none, and an instructions block to `AGENTS.md`. It merges into existing files and never overwrites an existing entry, except that it removes `mcp-wcai-http` and `mcp-wcai-sse`, which version 1.2.1 of the VS Code extension had people add, because the server they point at is gone. Name agents to choose them yourself:
 
 ```sh
 npx -y @wc-ai/cli init claude cursor codex gemini kiro
@@ -42,11 +42,11 @@ After `init`, your agent asks you to approve the `wcai` server, or to trust the 
 
 Agents can also ask before each tool call. The tools are marked read-only, but that doesn't stop Claude Code, Copilot CLI or VS Code's newer Copilot chat from asking. To allow them all:
 
-| Agent       | How                                                                                                      |
-| ----------- | -------------------------------------------------------------------------------------------------------- |
-| Claude Code | Start it with `--allowedTools "mcp__wcai__*"`                                                            |
-| Copilot CLI | Start it with `--allow-tool=wcai`                                                                        |
-| VS Code     | Run _Chat: Manage Tool Approval_ and choose _Run any tool without approval_ for _Web Component AI Tools_ |
+| Agent       | How                                                                                                                     |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Claude Code | Start it with `--allowedTools "mcp__wcai__*"`                                                                           |
+| Copilot CLI | Start it with `--allow-tool=wcai`                                                                                       |
+| VS Code     | Run _Chat: Manage Tool Approval_, expand _Web Component AI Tools_, tick _Run any tool without approval_ and choose _OK_ |
 
 ## MCP tools
 

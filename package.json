@@ -104,7 +104,7 @@
           "wcai.mcp.offline": {
             "type": "boolean",
             "default": false,
-            "markdownDescription": "Stops the MCP server VS Code runs from reading the manifests of dependencies that aren't installed from [jsDelivr](https://www.jsdelivr.com/), which sees those dependencies' names. For servers other agents run, add `--offline` to their arguments.",
+            "markdownDescription": "Keeps the MCP server VS Code runs off [jsDelivr](https://www.jsdelivr.com/). Without this, it looks up dependencies that aren't installed there, so jsDelivr sees their names. For servers other agents run, add `--offline` to their arguments.",
             "scope": "resource",
             "order": 10
           }
@@ -146,21 +146,25 @@
       {
         "command": "wcai.views.cemList.refresh",
         "title": "Refresh",
+        "category": "Web Component AI Tools",
         "icon": "$(refresh)"
       },
       {
         "command": "wcai.views.cemList.helpMcpConfig",
         "title": "MCP Integration Help",
+        "category": "Web Component AI Tools",
         "icon": "$(question)"
       },
       {
         "command": "wcai.views.cemList.issues",
         "title": "Open Issues",
+        "category": "Web Component AI Tools",
         "icon": "$(feedback)"
       },
       {
         "command": "wcai.views.cemList.discussions",
         "title": "Open Discussions",
+        "category": "Web Component AI Tools",
         "icon": "$(comment-discussion)"
       },
       {
@@ -416,6 +420,10 @@
         },
         {
           "command": "wcai.views.agents.refresh",
+          "when": "false"
+        },
+        {
+          "command": "wcai.views.cemList.refresh",
           "when": "false"
         },
         {

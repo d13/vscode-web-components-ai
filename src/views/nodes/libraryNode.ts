@@ -86,7 +86,7 @@ export class LibraryNode extends TreeItem {
           ? "Excluded only for you, in your user settings. VS Code's MCP server leaves it out, but agents started outside VS Code still see it."
           : "Excluded for the project, in its settings. Every agent's MCP server leaves it out.",
         '',
-        'Include it again from its inline action.',
+        'Click the eye to include it again.',
       );
     }
     if (this.missingModules.length > 0) {
