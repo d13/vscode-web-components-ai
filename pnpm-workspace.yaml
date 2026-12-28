@@ -4,9 +4,7 @@ packages:
 embedReadme: true
 allowBuilds:
   '@vscode/vsce-sign': false
-  es5-ext: false
   keytar: false
-  ttf2woff2: false
   unrs-resolver: false
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:

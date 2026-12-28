@@ -15,10 +15,9 @@
 !dist/wcai.mjs.LICENSE.txt
 !dist/wcai-third-party-notices.txt
 
-# Marketplace icon, view container icon and the icon font
+# Marketplace icon and view container icon
 !images/wcai-icon.png
 !images/wcai-icon.svg
-!images/wcai-icons.woff
 
 # The skill contributed through chatSkills
 !packages/plugin/skills/**
