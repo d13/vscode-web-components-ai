@@ -126,6 +126,7 @@ export class UsagesNode extends TreeItem {
     if (total === 0) this.description = 'not used yet';
     else if (total > usages.length) this.description = `${total} uses`;
     else this.description = `${plural(total, 'use')} in ${plural(files, 'file')}`;
+    this.accessibilityInformation = { label: `Used In, ${this.description}` };
     if (total > usages.length) {
       this.tooltip = `Showing the first ${usages.length} of ${total}. Find Usages searches them all.`;
     }
