@@ -39,7 +39,7 @@ importers:
       '@vscode/vsce':
         specifier: ^3.9.1
         version: 3.9.1
-      '@wcai/core':
+      '@wc-ai/core':
         specifier: workspace:*
         version: link:packages/core
       copy-webpack-plugin:
@@ -87,7 +87,7 @@ importers:
       '@modelcontextprotocol/server':
         specifier: ^2.6.0
         version: 2.6.0
-      '@wcai/core':
+      '@wc-ai/core':
         specifier: workspace:*
         version: link:../core
       zod:

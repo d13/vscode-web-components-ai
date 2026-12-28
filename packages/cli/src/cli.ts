@@ -2,8 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
-import type { ComponentDescription, ComponentSection } from '@wcai/core';
-import { componentSections } from '@wcai/core';
+import type { ComponentDescription, ComponentSection } from '@wc-ai/core';
+import { componentSections } from '@wc-ai/core';
 import type { AgentId } from './init.js';
 import { agentIds, init } from './init.js';
 import { createServer } from './mcp.js';

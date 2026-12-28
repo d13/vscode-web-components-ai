@@ -1,6 +1,6 @@
 import type { Disposable, Event, WorkspaceFolder } from 'vscode';
 import { CancellationTokenSource, EventEmitter, RelativePattern, Uri, workspace } from 'vscode';
-import { discoverManifests } from '@wcai/core';
+import { discoverManifests } from '@wc-ai/core';
 import type { Container } from '../container';
 import { areEqual } from '../system/set';
 import { coreLogger, vscodeHost } from './host';

@@ -1,7 +1,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { Host } from '@wcai/core';
+import type { Host } from '@wc-ai/core';
 
 const skippedFolders = new Set(['node_modules', '.git']);
 

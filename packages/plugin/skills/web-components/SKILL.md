@@ -27,10 +27,10 @@ The project's web components are described by Custom Elements Manifests (`custom
 The same answers come from the command line, run in the project folder:
 
 ```sh
-npx -y @wcai/cli search modal dialog
-npx -y @wcai/cli get wa-dialog --sections attributes,slots
-npx -y @wcai/cli usage wa-dialog
-npx -y @wcai/cli setup wa-dialog
+npx -y @wc-ai/cli search modal dialog
+npx -y @wc-ai/cli get wa-dialog --sections attributes,slots
+npx -y @wc-ai/cli usage wa-dialog
+npx -y @wc-ai/cli setup wa-dialog
 ```
 
 Add `--json` for machine-readable output.

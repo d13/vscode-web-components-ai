@@ -1,13 +1,13 @@
 import type { Component } from '@wc-toolkit/cem-utilities';
 import type { Disposable, Event, FileSystemWatcher, Uri } from 'vscode';
 import { EventEmitter, workspace } from 'vscode';
-import { ManifestReader as CoreManifestReader } from '@wcai/core';
+import { ManifestReader as CoreManifestReader } from '@wc-ai/core';
 import type { Container } from '../container';
 import { configuration } from '../system/configuration';
 import { Logger } from '../system/logger';
 import { coreLogger, vscodeHost } from './host';
 
-export { getComponentDetails } from '@wcai/core';
+export { getComponentDetails } from '@wc-ai/core';
 
 export interface CustomElementsManifestReader extends Disposable {
   readonly onDidChange: Event<void>;

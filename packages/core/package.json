@@ -1,5 +1,5 @@
 {
-  "name": "@wcai/core",
+  "name": "@wc-ai/core",
   "version": "0.0.0",
   "private": true,
   "description": "Finds and reads the Custom Elements Manifests a project depends on, in Node and in the browser",

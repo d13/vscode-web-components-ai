@@ -1,6 +1,6 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { McpServer } from '@modelcontextprotocol/server';
-import { componentSections } from '@wcai/core';
+import { componentSections } from '@wc-ai/core';
 import { z } from 'zod';
 import { openProject } from './project.js';
 

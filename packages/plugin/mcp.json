@@ -4,7 +4,7 @@
     "wcai": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "@wcai/cli", "mcp"]
+      "args": ["-y", "@wc-ai/cli", "mcp"]
     }
   }
 }

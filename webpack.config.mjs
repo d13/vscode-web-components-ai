@@ -59,7 +59,7 @@ function getExtensionConfig(target = 'node', mode = 'none', env) {
     resolve: {
       alias: {
         '@env': path.join(__dirname, 'src', 'env', 'node'),
-        '@wcai/core$': path.join(__dirname, 'packages', 'core', 'src', 'index.ts'),
+        '@wc-ai/core$': path.join(__dirname, 'packages', 'core', 'src', 'index.ts'),
       },
       extensionAlias: {
         '.js': ['.ts', '.js'],
@@ -121,7 +121,7 @@ function getCliConfig(mode = 'none') {
     },
     resolve: {
       alias: {
-        '@wcai/core$': path.join(__dirname, 'packages', 'core', 'src', 'index.ts'),
+        '@wc-ai/core$': path.join(__dirname, 'packages', 'core', 'src', 'index.ts'),
       },
       extensionAlias: {
         '.js': ['.ts', '.js'],

@@ -4,9 +4,9 @@ import { dirname, join } from 'node:path';
 /**
  * How agents start the server. Configs are committed, so this must work on any machine: no
  * absolute paths, and no `--root`, since agents start servers from the project folder.
- * TODO: publish before release; `@wcai/cli` is not on npm yet, so this command fails until it is.
+ * TODO: publish `@wc-ai/cli` before release; this command fails until it is on npm.
  */
-export const serverCommand = { command: 'npx', args: ['-y', '@wcai/cli', 'mcp'] } as const;
+export const serverCommand = { command: 'npx', args: ['-y', '@wc-ai/cli', 'mcp'] } as const;
 
 const serverName = 'wcai';
 const blockStart = '<!-- wcai:start -->';
