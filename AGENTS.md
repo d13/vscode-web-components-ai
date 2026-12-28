@@ -36,7 +36,7 @@ Behavioral rules for any agent or contributor editing this repo. These bias towa
 - No features, options, or config flags beyond what was asked.
 - No abstractions for single-use code. No interfaces with one implementer.
 - No error handling for impossible scenarios; let TypeScript and the existing `Logger.error` patterns do their job.
-- No new runtime dependencies without asking. This repo currently ships four (`@modelcontextprotocol/sdk`, `@wc-toolkit/cem-utilities`, `custom-elements-manifest`, `zod`). Keep it lean.
+- No new runtime dependencies without asking. The extension currently ships two (`@wc-toolkit/cem-utilities`, `custom-elements-manifest`), and the published CLI has none, because its dependencies are bundled. Keep it lean.
 - If the diff is 200 lines and could be 50, rewrite it.
 
 Self-check: "Would a senior engineer call this overcomplicated?"
@@ -125,7 +125,7 @@ The one-liner to verify before handing off:
 pnpm run lint && pnpm run format:check && pnpm run bundle && pnpm test
 ```
 
-`packages/core` has unit tests on Node's built-in test runner (`pnpm test`); the extension has none. To check the extension in a running VS Code, use the `vscode-inspector` MCP server registered in `.mcp.json` (see the `live-inspect` skill in `.claude/skills/`). Otherwise verify extension behavior manually via the Extension Development Host (F5) and, for MCP changes, `@modelcontextprotocol/inspector` against the local server.
+`packages/core` and `packages/cli` have tests on Node's built-in test runner (`pnpm test`); the CLI's drive the bundled MCP server with the SDK client. The extension itself has none. To check the extension in a running VS Code, use the `vscode-inspector` MCP server registered in `.mcp.json` (see the `live-inspect` skill in `.claude/skills/`). Otherwise verify extension behavior manually via the Extension Development Host (F5) and, for MCP changes, `@modelcontextprotocol/inspector` against the local server.
 
 ## Hands-Off Actions
 
@@ -172,7 +172,8 @@ pnpm install
 
 - Build — `Ctrl+Shift+P` → "Tasks: Run Task" → "npm: watch".
 - Debug — `F5` to launch the Extension Development Host.
-- MCP logs — surface in VS Code's Output panel; verbosity controlled by `wcai.outputLevel`.
+- Extension logs — VS Code's Output panel, _Web Component AI Tools_; verbosity controlled by `wcai.outputLevel`.
+- MCP server logs — **MCP: List Servers** → _Web Component AI Tools_ → _Show Output_. VS Code starts the server when a chat first needs it.
 
 ## Development Commands
 
@@ -182,7 +183,10 @@ pnpm install
 pnpm run build               # Development build (webpack --mode development)
 pnpm run bundle              # Production bundle (webpack --mode production)
 pnpm run bundle:extension    # Bundle only the extension entry
+pnpm run bundle:cli          # Bundle only the published CLI (packages/cli/dist/wcai.mjs)
+pnpm run build:e2e-runner    # Build the vscode-inspector's extension-host bridge
 pnpm run watch               # Watch mode for development
+pnpm test                    # Tests for packages/core and packages/cli
 pnpm run clean               # Remove dist/, out/, caches, tsbuildinfo
 ```
 
