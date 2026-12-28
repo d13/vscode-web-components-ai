@@ -1,5 +1,5 @@
 import type { QuickPickItem } from 'vscode';
-import { env, QuickPickItemKind, Uri, window } from 'vscode';
+import { env, QuickPickItemKind, Uri, window, workspace } from 'vscode';
 import type { AgentId } from '@wc-ai/cli/init';
 import type { Container } from '../container';
 import type { OldItem } from '../mcp/legacy';
@@ -100,7 +100,12 @@ async function offerNextSteps(removed: OldItem[], backup: string) {
   const servers = removed.filter(i => i.agent !== 'Old setting');
   const agentIds = [...new Set(servers.map(i => i.agentId).filter((id): id is AgentId => id != null))];
   // VS Code needs no setup: the extension registers the server itself.
-  const others = [...new Set(servers.filter(i => i.agentId == null && i.agent !== 'VS Code').map(i => i.agent))];
+  const byConfig = servers.filter(i => i.agentId == null && i.agent !== 'VS Code');
+  const others = [...new Set(byConfig.map(i => i.agent))];
+  // An agent starts the servers in its user-level settings outside any project.
+  const userLevel = byConfig.some(i => i.folder == null);
+  const open = (workspace.workspaceFolders ?? []).filter(f => f.uri.scheme === 'file');
+  const root = open.length === 1 ? open[0].uri.fsPath : '<project folder>';
 
   const setUp = { title: 'Set Up Agents…' };
   const copy = { title: 'Copy Config' };
@@ -108,6 +113,7 @@ async function offerNextSteps(removed: OldItem[], backup: string) {
   const message = [
     `Removed ${removed.length} old ${removed.length === 1 ? 'entry' : 'entries'}.`,
     others.length > 0 ? `To set up ${others.join(', ')} again, copy the config into its MCP settings.` : '',
+    userLevel ? `Settings that apply to every project need --root ${root}, which the copied config includes.` : '',
     `The originals are in ${backup}.`,
     remoteNote().trim(),
   ]
@@ -125,7 +131,7 @@ async function offerNextSteps(removed: OldItem[], backup: string) {
     const args: InstallCommandArgs = { agents: agentIds, folder: folders.size === 1 ? [...folders][0] : undefined };
     void executeCommand('wcai.mcp.install', args);
   } else if (choice === copy) {
-    void copyMcpConfig();
+    void copyMcpConfig(userLevel ? root : undefined);
   } else if (choice === showBackup) {
     void executeCoreCommand('revealFileInOS', Uri.file(backup));
   }

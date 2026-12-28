@@ -17,7 +17,7 @@ This release replaces the in-process HTTP and SSE MCP server with a stdio server
 - The MCP server reads the manifests of dependencies that aren't installed from jsDelivr, at the version in `package-lock.json` or the declared range. `--offline` or `WCAI_OFFLINE=1` turns this off.
 - Adds an _Agents_ view showing which agents each folder has set up to use the server, flagging old 1.2.1 entries left in their configs, with _Set Up_ for the rest.
 - Adds _Clean Up Old Setup…_, which finds the entries 1.2.1 had people add to their agents' configs, in the project and in the home folder, and the old `wcai.mcp.*` settings. It lists them, removes the ones left ticked, and keeps a copy of each file it edits. After an upgrade from 1.2.1, a message offers it once, if there are entries to remove.
-- _Set Up Agents…_ removes old 1.2.1 entries from the project configs it writes.
+- _Set Up Agents…_ removes entries named `mcp-wcai-http` or `mcp-wcai-sse`, which 1.2.1 had people add, from the project configs it writes, and says so.
 - Adds a welcome view to the Components view when no Custom Elements Manifests are discovered, with a `Locate Manifests` action and a link to documentation.
 - Adds a _Dependencies Not Installed_ section to the Components view, plus a single aggregated warning, when a workspace folder declares dependencies but has no `node_modules`, surfacing missing installs without per-dependency toast spam.
 
@@ -42,7 +42,7 @@ This release replaces the in-process HTTP and SSE MCP server with a stdio server
 
 - Leaves libraries excluded in the Components view out of the MCP server's tools, and restarts the server when `wcai.manifests.exclude` changes. The setting now also takes package names and paths relative to the project folder, and excludes in `.vscode/settings.json` work on other machines and for agents outside VS Code.
 - Finds dependency manifests hoisted to a parent `node_modules`, as in npm, Yarn and pnpm workspaces.
-- Lists a manifest once, however many packages depend on it or however many paths pnpm links it to.
+- Lists an installed dependency's manifest once, however many packages depend on it or however many paths pnpm links it to. A workspace package that another package depends on can still be listed twice.
 - Keeps local `custom-elements.json` files that no `package.json` points to when dependencies have manifests too.
 - Finds a package's manifest at `custom-elements.json` or `dist/custom-elements.json` when its `customElements` field is missing or names a file that doesn't exist.
 - Rediscovers manifests after dependencies are installed or removed, and when `package.json` or `custom-elements.json` files change.

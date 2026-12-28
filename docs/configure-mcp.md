@@ -1,5 +1,7 @@
 # Integrating with the MCP Server
 
+> Using version 1.2.1 of the extension? Read [its guide](https://github.com/d13/vscode-web-components-ai/blob/v1.2.1/docs/configure-mcp.md) instead.
+
 Web Component AI Tools gives AI agents the web components your project uses, through an MCP server that reads the project's Custom Elements Manifests. The server is the `wcai` command from [`@wc-ai/cli`](https://www.npmjs.com/package/@wc-ai/cli). It runs over stdio, so each agent starts its own server in the project it's working in. There's nothing to start, stop or keep running.
 
 ## MCP tools
@@ -163,4 +165,4 @@ For a server started by hand, `--exclude <manifest>` does the same. Repeat it fo
 
 ## Dependencies that aren't installed
 
-When a dependency isn't in `node_modules`, as in a fresh clone, the server reads its manifest from [jsDelivr](https://www.jsdelivr.com/) at the version in `package-lock.json`, or the range in `package.json`. jsDelivr sees the names of those dependencies. Add `--offline` to the server's arguments, or set `WCAI_OFFLINE=1`, to turn this off.
+When a dependency isn't in `node_modules`, as in a fresh clone, the server reads its manifest from [jsDelivr](https://www.jsdelivr.com/) at the version in `package-lock.json`, or the range in `package.json`. jsDelivr sees the names of those dependencies. To turn this off for an agent you set up, add `--offline` to the server's arguments, or set `WCAI_OFFLINE=1` in its environment. The server the extension runs in VS Code doesn't have a setting for this yet.
