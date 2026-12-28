@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
-const cli = fileURLToPath(new URL('../../dist/cli.js', import.meta.url));
+const cli = fileURLToPath(new URL('../../dist/wcai.mjs', import.meta.url));
 
 const files: Record<string, object | string> = {
   'package.json': { name: 'app', dependencies: { '@awesome/ui': '^3.0.0' } },

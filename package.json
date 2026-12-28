@@ -331,6 +331,7 @@
     "build": "webpack --mode development",
     "bundle": "webpack --mode production",
     "bundle:extension": "webpack --mode production --config-name extension:node",
+    "bundle:cli": "webpack --mode production --config-name cli:package",
     "clean": "pnpx rimraf dist out .vscode-test .vscode-test-web .eslintcache* tsconfig*.tsbuildinfo",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

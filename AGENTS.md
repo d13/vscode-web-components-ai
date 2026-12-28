@@ -207,6 +207,13 @@ pnpm run pub-pre             # Publish pre-release (restricted)
 pnpm run generate:licenses   # Regenerate ThirdPartyNotices.txt
 ```
 
+The `@wc-ai/cli` package publishes on its own, also only with approval. Bump `version` in `packages/cli/package.json` and add a `packages/cli/CHANGELOG.md` entry, then publish with pnpm, never npm, so the `workspace:` link is rewritten and `prepack` bundles `dist/wcai.mjs`:
+
+```
+pnpm --filter @wc-ai/cli publish --dry-run   # check the tarball first
+pnpm --filter @wc-ai/cli publish             # restricted
+```
+
 ## Architecture Overview
 
 ### Core Components
