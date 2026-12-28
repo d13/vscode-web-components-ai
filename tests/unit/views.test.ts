@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, it } from 'node:test';
 import type { TreeItem } from 'vscode';
+import { McpCleanUpCommand } from '../../src/commands/mcp-clean-up';
 import type { Container } from '../../src/container';
+import type { UserConfigsNode } from '../../src/views/agentsView';
 import { AgentsView } from '../../src/views/agentsView';
 import { ViewBase } from '../../src/views/base';
 import type { Scratch } from './support/project';
@@ -98,6 +100,45 @@ describe('the Agents view', () => {
     // What the trash icon's `when` clause looks for.
     assert.equal(windsurf.contextValue, 'agent-legacy');
     assert.match(String(byHand.tooltip), /by hand/);
+    view.dispose();
+  });
+
+  it('cleans up the file of the row whose trash icon is clicked', async () => {
+    const servers = { mcpServers: { 'mcp-wcai-http': oldServer, other } };
+    project = await scratch({
+      'app/.cursor/mcp.json': servers,
+      'home/.codeium/windsurf/mcp_config.json': servers,
+      'home/.cursor/mcp.json': servers,
+    });
+    openFolders(project.path('app'));
+    const view = new AgentsView(project.container);
+    Object.assign(project.container, { agentsView: view });
+    await view.refresh();
+
+    const [, windsurf] = (view.getChildren() as UserConfigsNode[]).at(-1)!.children;
+    assert.equal(windsurf.label, 'Windsurf');
+    await new McpCleanUpCommand(project.container).execute(windsurf);
+    assert.match(state.messages[0], /^Removed 1 old entry/);
+    assert.deepEqual(await project.read('home/.codeium/windsurf/mcp_config.json'), { mcpServers: { other } });
+    assert.deepEqual(await project.read('home/.cursor/mcp.json'), servers);
+
+    await view.refresh();
+    assert.deepEqual(show(view).slice(-2), ['Home folder: old 1.2.1 entries', '  Cursor: mcp-wcai-http in mcp.json']);
+    view.dispose();
+  });
+
+  it('gives each row its own id when a file has the same old server twice', async () => {
+    const twice = { mcpServers: { 'mcp-wcai-http': oldServer }, servers: { 'mcp-wcai-http': oldServer } };
+    project = await scratch({ 'app/.cursor/mcp.json': twice, 'home/.cursor/mcp.json': twice });
+    openFolders(project.path('app'));
+    const view = new AgentsView(project.container);
+    await view.refresh();
+
+    const ids = (view.getChildren() as TreeItem[])
+      .flatMap(row => view.getChildren(row as never) as TreeItem[])
+      .map(row => row.id);
+    assert.equal(ids.length, 4);
+    assert.equal(new Set(ids).size, 4);
     view.dispose();
   });
 
