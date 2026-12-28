@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 ### Added
 
 - Adds screenshots to the README.
+- _Set Up Agents…_ says that agents will ask you to approve the server before it loads, and can open files that aren't saved as UTF-8.
 - Documents how to allow the MCP tools without being asked each time.
 
 ### Changed
