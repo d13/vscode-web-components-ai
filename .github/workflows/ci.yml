@@ -37,3 +37,22 @@ jobs:
         run: pnpm run bundle
       - name: Test
         run: pnpm test
+
+  # Only the tests: git checks files out with CRLF here, which the format check rejects.
+  windows:
+    name: Tests on Windows
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json # engines.node
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          install: false
+      - run: pnpm install --frozen-lockfile
+      - name: Build core
+        run: pnpm --filter @wc-ai/core build
+      - name: Test
+        run: pnpm test
