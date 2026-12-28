@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
@@ -93,11 +93,12 @@ describe('init', () => {
     assert.deepEqual(outcomes(second), { '.mcp.json': 'kept', 'AGENTS.md': 'unchanged', 'CLAUDE.md': 'unchanged' });
   });
 
-  it("replaces 1.2.1's servers, by name or by the port it saved to settings", async () => {
+  it("replaces 1.2.1's servers by name, and leaves others on the port it used", async () => {
+    const figma = { url: 'http://127.0.0.1:4321/mcp' };
     await project({
-      '.vscode/settings.json': '{\n  // saved by 1.2.1\n  "wcai.mcp.port": 4321,\n}\n',
-      '.mcp.json': JSON.stringify({ mcpServers: { 'sse-server': { url: 'http://127.0.0.1:4321/sse' }, other: {} } }),
-      '.cursor/mcp.json': JSON.stringify({ mcpServers: { wcai: serverCommand, 'mcp-wcai-http': {} } }),
+      '.vscode/settings.json': '{ "wcai.mcp.port": 4321 }',
+      '.mcp.json': JSON.stringify({ mcpServers: { figma } }),
+      '.cursor/mcp.json': JSON.stringify({ mcpServers: { wcai: serverCommand, 'mcp-wcai-http': figma } }),
       '.codex/config.toml': '[mcp_servers.mcp-wcai-sse]\nurl = "http://127.0.0.1:4321/sse"\n',
     });
     const changes = await init(root, ['claude', 'cursor', 'codex']);
@@ -108,11 +109,62 @@ describe('init', () => {
       '.codex/config.toml': 'added',
       'AGENTS.md': 'added',
     });
-    assert.match(changes[0].note, /removed sse-server/);
+    assert.deepEqual(
+      changes.map(c => c.removed),
+      [undefined, ['mcp-wcai-http'], ['mcp-wcai-sse'], undefined],
+    );
     assert.match(changes[1].note, /removed mcp-wcai-http/);
-    assert.deepEqual(JSON.parse(await read('.mcp.json')), { mcpServers: { other: {}, wcai: serverCommand } });
+    assert.deepEqual(JSON.parse(await read('.mcp.json')), { mcpServers: { figma, wcai: serverCommand } });
     assert.deepEqual(JSON.parse(await read('.cursor/mcp.json')), { mcpServers: { wcai: serverCommand } });
     assert.doesNotMatch(await read('.codex/config.toml'), /mcp-wcai/);
+  });
+
+  it('leaves a CLAUDE.md that is AGENTS.md, or imports it anywhere, alone', async () => {
+    await project({ 'AGENTS.md': '# Rules\n' });
+    await symlink('AGENTS.md', join(root, 'CLAUDE.md'));
+    assert.equal(outcomes(await init(root, ['claude']))['CLAUDE.md'], 'unchanged');
+    assert.doesNotMatch(await read('AGENTS.md'), /@AGENTS\.md/);
+    await rm(root, { recursive: true });
+
+    await project({ 'CLAUDE.md': 'x' });
+    for (const text of ['See @AGENTS.md for rules\n', '- @./AGENTS.md\n']) {
+      await writeFile(join(root, 'CLAUDE.md'), text);
+      assert.equal(outcomes(await init(root, ['claude']))['CLAUDE.md'], 'unchanged', text);
+      assert.equal(await read('CLAUDE.md'), text);
+    }
+    for (const text of ['Write to `@AGENTS.md`\n', '@AGENTS.md.bak\n', 'me@AGENTS.md\n']) {
+      await writeFile(join(root, 'CLAUDE.md'), text);
+      assert.equal(outcomes(await init(root, ['claude']))['CLAUDE.md'], 'added', text);
+    }
+  });
+
+  it('recognises a Codex server however it is written, and never writes a second one', async () => {
+    const kept = [
+      '[mcp_servers."wcai"]\ncommand = "x"\n',
+      '[ mcp_servers . \'wcai\' ]\ncommand = "x"\n',
+      '["mcp_servers".wcai]\ncommand = "x"\n',
+      '[mcp_servers]\nwcai = { command = "x" }\n',
+      '[mcp_servers]\nwcai.command = "x"\n',
+      'mcp_servers.wcai = { command = "x" }\n',
+    ];
+    await project();
+    await mkdir(join(root, '.codex'));
+    for (const text of kept) {
+      await writeFile(join(root, '.codex/config.toml'), text);
+      assert.equal(outcomes(await init(root, ['codex']))['.codex/config.toml'], 'kept', text);
+      assert.equal(await read('.codex/config.toml'), text);
+      assert.equal((await agentStatus(root)).find(s => s.id === 'codex')?.configured, true, text);
+    }
+
+    const inline = 'mcp_servers = { other = { command = "x" } }\n';
+    await writeFile(join(root, '.codex/config.toml'), inline);
+    assert.equal(outcomes(await init(root, ['codex']))['.codex/config.toml'], 'skipped');
+    assert.equal(await read('.codex/config.toml'), inline);
+
+    const others = '[mcp_servers]\nother = { command = "x" }\n\n[tools]\nwcai = true\n';
+    await writeFile(join(root, '.codex/config.toml'), others);
+    assert.equal(outcomes(await init(root, ['codex']))['.codex/config.toml'], 'added');
+    assert.match(await read('.codex/config.toml'), /\[mcp_servers\.wcai\]/);
   });
 
   it("reports each agent's setup and old 1.2.1 servers", async () => {

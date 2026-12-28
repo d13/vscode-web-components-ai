@@ -11,7 +11,7 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 
 ### Changed
 
-- `wcai init` removes the entries that version 1.2.1 of the VS Code extension had people add (`mcp-wcai-http`, `mcp-wcai-sse`, or any at the address in the project's `wcai.mcp.port` and `wcai.mcp.host` settings) from the configs it writes, and says so. The server they point at is gone.
+- `wcai init` removes the entries that version 1.2.1 of the VS Code extension had people add (`mcp-wcai-http` and `mcp-wcai-sse`) from the configs it writes, and says so. The server they point at is gone.
 
 ### Fixed
 
@@ -20,6 +20,7 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 - `customElements` and module paths are used only when they stay inside their package, so a package can't make `wcai` read or request anything else, and `--offline` always holds.
 - `get_setup` gives the built file when a package ships its source too, and finds the file that matches the package's `exports`.
 - A failed request to jsDelivr is tried again on the next call, instead of making every later call fail.
+- `wcai init` recognises a Codex server however its TOML is written, instead of adding a second one that makes the file invalid. It leaves `CLAUDE.md` alone when it's a link to `AGENTS.md`, or imports it in the middle of a line.
 - `find_usages` and `get_usage` skip folders they can't read, and Nuxt's `.output`.
 - `get_usage` gives the full address of guides read from jsDelivr.
 

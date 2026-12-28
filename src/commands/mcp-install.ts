@@ -3,7 +3,6 @@ import { window, workspace } from 'vscode';
 import type { AgentId } from '@wc-ai/cli/init';
 import { agentIds, agents, detectAgents, init } from '@wc-ai/cli/init';
 import type { Container } from '../container';
-import { oldServerAddress } from '../mcp/legacy';
 import { command } from '../system/decorators/command';
 import { AgentNode } from '../views/agentsView';
 import { CommandBase } from './base';
@@ -52,15 +51,17 @@ export class McpInstallCommand extends CommandBase {
     const changes = await init(
       root,
       picked.map(p => p.id),
-      oldServerAddress(),
     );
     const skipped = changes.filter(c => c.outcome === 'skipped');
     const written = changes.filter(c => c.outcome === 'added' || c.outcome === 'updated').map(c => c.file);
 
+    const removed = [...new Set(changes.flatMap(c => c.removed ?? []))];
+    const removedNote = removed.length > 0 ? ` Removed the old ${removed.join(' and ')}.` : '';
+
     if (skipped.length > 0) {
       const copy = { title: 'Copy Config' };
       const choice = await window.showWarningMessage(
-        `Couldn't update ${skipped.map(c => c.file).join(', ')}, which isn't plain JSON. Copy the config and add the wcai server by hand.`,
+        `Couldn't update ${skipped.map(c => c.file).join(', ')}, which can't be edited safely. Copy the config and add the wcai server by hand.${removedNote}`,
         copy,
       );
       if (choice === copy) void copyMcpConfig();
@@ -70,7 +71,7 @@ export class McpInstallCommand extends CommandBase {
     const names = picked.map(p => p.label).join(', ');
     void window.showInformationMessage(
       written.length > 0
-        ? `Set up ${names} to use the Web Component AI Tools MCP server. Updated ${written.join(', ')}.`
+        ? `Set up ${names} to use the Web Component AI Tools MCP server. Updated ${written.join(', ')}.${removedNote}`
         : `${names} already use the Web Component AI Tools MCP server.`,
     );
   }

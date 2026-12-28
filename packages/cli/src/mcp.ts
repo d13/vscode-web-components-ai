@@ -63,7 +63,11 @@ export function createServer(root: string, version: string, exclude: readonly st
       description:
         "Finds web components available in this project that match a need, such as 'dialog' or 'date picker', best matches first. Use the tag names it returns with get_component and get_setup before writing markup.",
       inputSchema: z.object({
-        query: z.string().describe('Words describing the component, such as "modal dialog". Empty lists everything.'),
+        query: z
+          .string()
+          .describe(
+            'Words describing the component, such as "modal dialog". Empty lists every component, up to the limit.',
+          ),
         limit: z.number().int().min(1).max(50).default(10).describe('Most results to return.'),
       }),
       outputSchema: z.object({ total: z.number(), components: z.array(componentSummary) }),
