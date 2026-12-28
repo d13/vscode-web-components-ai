@@ -1,351 +1,137 @@
 # Integrating with the MCP Server
 
-The Web Component AI Tools extension provides a local Model Context Protocol (MCP) server that exposes information about the web components in your workspace. This server can be integrated with various AI assistants and tools that support the MCP protocol.
+Web Component AI Tools gives AI agents the web components your project uses, through an MCP server that reads the project's Custom Elements Manifests. The server is the `wcai` command from [`@wc-ai/cli`](https://www.npmjs.com/package/@wc-ai/cli). It runs over stdio, so each agent starts its own server in the project it's working in. There's nothing to start, stop or keep running.
 
-## MCP Server Overview
+## MCP tools
 
-The MCP server provided by this extension supports the following transports:
+| Tool              | Returns                                                                                               |
+| ----------------- | ----------------------------------------------------------------------------------------------------- |
+| `find_components` | Components matching a need, such as "modal dialog", best matches first                                |
+| `get_component`   | A component's attributes, properties, methods, events, slots and CSS API, only the sections asked for |
+| `get_setup`       | The import that loads the component, checked against the installed package, and its version           |
+| `get_usage`       | The library's own examples, the components it uses, its docs link, and where the project uses it      |
+| `find_usages`     | Every place the project uses a component, by file and line                                            |
+| `list_libraries`  | The libraries the project can use, with their component counts                                        |
 
-- HTTP
-- SSE
-- STDIO (coming soon)
+## VS Code (including Copilot)
 
-### Host & Port Settings
+No setup needed. The extension registers the server for each project folder, running on VS Code's own Node.js. Run `MCP: List Servers` from the command palette to see it.
 
-The MCP Server's hostname by default is `127.0.0.1` and the port is randomly assigned by the OS, but these can be customized through the `settings.json` file:
+## Set up other agents
 
-```json
-{
-  "wcai.mcp.host": "localhost",
-  "wcai.mcp.port": 3000
-}
+In VS Code, open the Manifests view and run **Set Up Agents…**, or run `Web Components AI: Set Up Agents…` from the command palette. Pick your agents, and the extension adds the server to their project configs.
+
+From a terminal, in your project folder:
+
+```sh
+npx -y @wc-ai/cli init
 ```
 
-### JSON Configuration Information
+With no agents named, `init` sets up the agents your project already uses. Name them to choose: `npx -y @wc-ai/cli init cursor codex`.
 
-1. If the MCP server is not already running, start the MCP server in VS Code by opening the command palette (`Ctrl+Shift+P` or `Cmd+Shift+P`) and running the `Web Components AI: Start MCP Server` command.
-2. Copy the server configuration by running the `Web Components AI: MCP Server Information` command and clicking the "Copy Config" button.
-3. Paste the configuration into the settings for your AI assistant or tool.
+| Agent                                   | Name     | Config written            |
+| --------------------------------------- | -------- | ------------------------- |
+| Claude Code (also Copilot CLI and Qwen) | `claude` | `.mcp.json`               |
+| Cursor                                  | `cursor` | `.cursor/mcp.json`        |
+| Codex                                   | `codex`  | `.codex/config.toml`      |
+| Gemini CLI                              | `gemini` | `.gemini/settings.json`   |
+| Kiro                                    | `kiro`   | `.kiro/settings/mcp.json` |
 
-<details>
-<summary>🗒️ Format for almost all IDEs and AI assistants</summary>
-  
-```json
-{
-  "mcpServers": {
-    "mcp-wcai-http": {
-      "type": "http",
-      "url": "http://<host>:<port>/mcp"
-    },
-    "mcp-wcai-sse": {
-      "type": "sse",
-      "url": "http://<host>:<port>/sse"
-    }
-  }
-}
-```
+Both ways merge into existing files and never overwrite an existing `wcai` entry. They also add a short block to `AGENTS.md` telling agents when to use the tools, and point `CLAUDE.md` at it when one exists. Commit the files so everyone on the project gets the server.
 
-</details>
+## Manual configuration
 
-## Integrating with AI Assistants
-
-- [VS Code (including Copilot)](#vs-code-including-copilot)
-- [Cursor](#cursor)
-- [Claude Desktop](#claude-desktop)
-- [Claude Code](#claude-code)
-- [Trae](#trae)
-- [Windsurf](#windsurf)
-- [Void](#void)
-- [Cline](#cline)
-- [Augment](#augment)
-- [AMP](#amp)
-- [Kiro](#kiro)
-
-### VS Code (including Copilot)
-
-#### Automatically installation
-
-The extension will automatically register the MCP server with VS Code, so no additional configuration is required. Run `MCP: List Servers` in the command palette to see the server listed.
-
-#### Older versions (`<1.101.0`)
-
-Using the copied configuration, manually add the MCP server into your `.vscode/mcp.json`:
-
-<details>
-<summary>🗒️ Config Example</summary>
-  
-```json
-{
-  "servers": {
-    "mcp-wcai-http": {
-      "type": "http",
-      "url": "http://<host>:<port>/mcp"
-    },
-    "mcp-wcai-sse": {
-      "type": "sse",
-      "url": "http://<host>:<port>/sse"
-    }
-  }
-}
-```
-
-> NOTE: VS Code's format is slightly different from the standard MCP format, so ensure you use the correct keys.
-
-</details>
-
-### Cursor
-
-Copy the MCP server configuration from the VS Code notification and paste it into your `.cursor/mcp.json`:
-
-<details>
-<summary>🗒️ Config Example</summary>
+Most agents take this configuration in their MCP settings:
 
 ```json
 {
   "mcpServers": {
-    "mcp-wcai-http": {
-      "type": "http",
-      "url": "http://<host>:<port>/mcp"
-    },
-    "mcp-wcai-sse": {
-      "type": "sse",
-      "url": "http://<host>:<port>/sse"
+    "wcai": {
+      "command": "npx",
+      "args": ["-y", "@wc-ai/cli", "mcp"]
     }
   }
 }
 ```
 
-</details>
+`Web Components AI: MCP Server Information` → **Copy Config** copies it.
 
-### Claude Desktop
+The server finds the project from `--root`, then the `CLAUDE_PROJECT_DIR` variable, then the folder the agent starts it in. Project-level configs need nothing more. A config that applies to all your projects, such as a user-level settings file, starts the server outside any project, so add `--root` with the project's path: `"args": ["-y", "@wc-ai/cli", "mcp", "--root", "/path/to/project"]`.
 
-- Click _Connected Apps_.
-- Click _+ Add Integration_.
-- In the _Integration URL_ field, paste the SSE URL `http://<host>:<port>/sse`.
-- Click the _Add_ button.
+The server needs Node.js 22 or later.
 
 ### Claude Code
 
-Use a project-scoped server configuration adding a `.mcp.json` file into the root of your project.
+`init` writes `.mcp.json`. To add the server with Claude Code's own command instead:
 
-#### Generate file using the CLI:
-
-```bash
-claude mcp add --transport sse sse-server http://<host>:<port>/sse --scope project /path/to/your/project
+```sh
+claude mcp add --scope project wcai -- npx -y @wc-ai/cli mcp
 ```
 
-#### Creating the file manually
+### Codex
 
-Add a `.mcp.json` file in the the root of your project:
+`init` writes `.codex/config.toml`. Codex can also add it:
 
-<details>
-<summary>🗒️ Config Example</summary>
-
-```json
-{
-  "mcpServers": {
-    "mcp-wcai-http": {
-      "type": "http",
-      "url": "http://<host>:<port>/mcp"
-    },
-    "mcp-wcai-sse": {
-      "type": "sse",
-      "url": "http://<host>:<port>/sse"
-    }
-  }
-}
+```sh
+codex mcp add wcai -- npx -y @wc-ai/cli mcp
 ```
 
-</details>
+### Gemini CLI
 
-### Trae
+`init` writes `.gemini/settings.json`. Gemini CLI can also add it:
 
-- At the top right of the side chat box, click the _Settings_ icon, and select _MCP_ from the menu. The MCP tab appears.
-- Click the _+ Add_ button and select _Add Manually_ from the menu. The Configure Manually window appears.
-
-<details>
-<summary>🗒️ Config Example</summary>
-
-```json
-{
-  "mcpServers": {
-    "mcp-wcai-http": {
-      "type": "http",
-      "url": "http://localhost:3000/mcp"
-    }
-  }
-}
+```sh
+gemini mcp add wcai npx -y @wc-ai/cli mcp
 ```
 
-</details>
+### Windsurf and Devin Desktop
 
-> NOTE: Only one MCP server entry is allowed at a time.
-
-### Windsurf
-
-You can add an MCP server to Cascade by adding the following configuration to your `~/.codeium/windsurf/mcp_config.json` file:
-
-<details>
-<summary>🗒️ Config Example</summary>
-
-```json
-{
-  "mcpServers": {
-    "mcp-wcai-http": {
-      "type": "http",
-      "url": "http://<host>:<port>/mcp"
-    },
-    "mcp-wcai-sse": {
-      "type": "sse",
-      "url": "http://<host>:<port>/sse"
-    }
-  }
-}
-```
-
-</details>
-
-### Void
-
-Copy the MCP server configuration from the VS Code notification and paste it into your `.void-editor/mcp.json`:
-
-<details>
-<summary>🗒️ Config Example</summary>
-
-```json
-{
-  "mcpServers": {
-    "mcp-wcai-http": {
-      "type": "http",
-      "url": "http://<host>:<port>/mcp"
-    },
-    "mcp-wcai-sse": {
-      "type": "sse",
-      "url": "http://<host>:<port>/sse"
-    }
-  }
-}
-```
-
-</details>
+Add the configuration above, with `--root`, to `~/.codeium/windsurf/mcp_config.json`.
 
 ### Cline
 
-- Click the _MCP Servers_ icon in the top navigation bar of the Cline extension.
-- Click the _Installed_ tab.
-- Click the _Configure MCP Servers_ button and enter the configuration into the `cline_mcp_settings.json` file:
+Click the _MCP Servers_ icon in Cline's top bar, open _Installed_, click _Configure MCP Servers_, and add the configuration above, with `--root`, to `cline_mcp_settings.json`.
 
-<details>
-<summary>🗒️ Config Example</summary>
+### Claude Desktop
 
-```json
-{
-  "mcpServers": {
-    "mcp-wcai-http": {
-      "type": "http",
-      "url": "http://<host>:<port>/mcp"
-    },
-    "mcp-wcai-sse": {
-      "type": "sse",
-      "url": "http://<host>:<port>/sse"
-    }
-  }
-}
-```
+Add the configuration above, with `--root`, to Claude Desktop's MCP server settings.
 
-</details>
+### Void
+
+Add the configuration above to `.void-editor/mcp.json`.
+
+### Trae
+
+In the side chat, click the _Settings_ icon and choose _MCP_. Click _+ Add_, choose _Add Manually_, and paste the configuration above.
 
 ### Augment
 
-> Product release support coming soon once STDIO transport is added!
-
-#### HTTP & SSE Support in `>0.491.0` Pre-Release.
-
-Using the _Augment Settings_ view:
-
-HTTP streaming:
-
-- Click "Add HTTP MCP"
-- Name, add `mcp-wcai-http`
-- URL add `http://<host>:<port>/mcp`
-
-SSE:
-
-- Click "Add SSE MCP"
-- Name, add `mcp-wcai-sse`
-- URL add `http://<host>:<port>/sse`
-
-Using `settings.json`:
-
-<details>
-<summary>🗒️ Config Example</summary>
+Add the server under `augment.advanced` in VS Code's `settings.json`:
 
 ```json
 "augment.advanced": {
   "mcpServers": {
-    "mcp-wcai-http": {
-      "type": "http",
-      "url": "http://<host>:<port>/mcp"
-    },
-    "mcp-wcai-sse": {
-      "type": "sse",
-      "url": "http://<host>:<port>/sse"
+    "wcai": {
+      "command": "npx",
+      "args": ["-y", "@wc-ai/cli", "mcp", "--root", "/path/to/project"]
     }
   }
 }
 ```
 
-</details>
+### Amp
 
-### AMP
-
-Using `settings.json`:
-
-<details>
-<summary>🗒️ Config Example</summary>
+Add the server to `amp.mcpServers` in `.amp/settings.json` in your project, or in `settings.json`:
 
 ```json
 "amp.mcpServers": {
-  "mcp-wcai-http": {
-    "type": "http",
-    "url": "http://<host>:<port>/mcp"
-  },
-  "mcp-wcai-sse": {
-    "type": "sse",
-    "url": "http://<host>:<port>/sse"
+  "wcai": {
+    "command": "npx",
+    "args": ["-y", "@wc-ai/cli", "mcp"]
   }
 }
 ```
 
-</details>
+## Dependencies that aren't installed
 
-### Kiro
-
-> Kiro doesn't support http-based MCP servers, however you can use the [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) NPM package to make requests through `stdio`.
-
-Copy the MCP server configuration from the VS Code notification and paste it into:
-
-- Workspace-level `.kiro/settings/mcp.json`
-- User-level `~/.kiro/settings/mcp.json`
-
-<details>
-<summary>🗒️ Config Example</summary>
-
-```json
-{
-  "mcpServers": {
-    "mcp-wcai-http": {
-      "command": "npx",
-      "args": ["mcp-remote", "http://<host>:<port>/mcp", "--transport", "http"]
-    },
-    "mcp-wcai-sse": {
-      "command": "npx",
-      "args": ["mcp-remote", "http://<host>:<port>/sse", "--transport", "sse"]
-    }
-  }
-}
-```
-
-> NOTE: Kiro's format is very different from the standard MCP format, so ensure you use the correct formatting.
-
-</details>
+When a dependency isn't in `node_modules`, as in a fresh clone, the server reads its manifest from [jsDelivr](https://www.jsdelivr.com/) at the version in `package-lock.json`, or the range in `package.json`. jsDelivr sees the names of those dependencies. Add `--offline` to the server's arguments, or set `WCAI_OFFLINE=1`, to turn this off.

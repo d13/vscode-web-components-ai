@@ -17,9 +17,9 @@ Supercharge your AI coding assistants with web component information from your w
 
 ### 📡 **Model Context Protocol Server**
 
-- Starts a local MCP server with multiple transport options (HTTP and SSE)
-- Provides real-time access to component information for AI assistants
-- Automatically generates configuration for easy AI assistant integration
+- Registers an MCP server for each project folder with VS Code's AI chat, with nothing to start or configure
+- Sets up other agents, such as Claude Code, Cursor, Codex, Gemini CLI and Kiro, with **Set Up Agents…**
+- Reads manifests at the versions you have installed, and from the npm registry for dependencies that aren't installed yet
 
 ### 🤖 **AI Assistant Integration**
 
@@ -29,10 +29,10 @@ Supercharge your AI coding assistants with web component information from your w
 
 ### 🛠️ **Powerful Component Tools**
 
-- **Search Components**: Find components by name, tag, or description
-- **Get Component Details**: Retrieve complete component metadata including attributes, properties, methods, and events
-- **List All Components**: Browse all available components in your workspace
-- **Component Resources**: Access structured component data via MCP resources
+- **Find components** for a need, such as a modal dialog, best matches first
+- **Get a component's API**: attributes, properties, methods, events, slots and CSS, only the parts needed
+- **Get the import** that loads a component, checked against the installed package
+- **See how it's used**: the library's own examples and where your project already uses it
 
 ## 🚀 Getting Started
 
@@ -46,25 +46,24 @@ Install this extension by clicking `Install` on the banner above, or from the Ex
 
 ### AI Assistant Integration
 
-See the **[Integrating with the MCP Server](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md)** guide on how to integrate with your preferred AI assistants including Copilot, Cursor, Windsurf, Claude Code, and many more.
+VS Code registers the MCP server automatically with AI chat. Run `MCP: List Servers` in the command palette to see it.
 
-VS Code `>=1.101.0` registers the MCP server automatically with AI chat, run `MCP: List Servers` in the command palette to see the server listed.
+To use it with other agents, run **Set Up Agents…** from the Manifests view or the command palette, or run `npx -y @wc-ai/cli init` in your project. See the **[Integrating with the MCP Server](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md)** guide for Claude Code, Cursor, Codex, Gemini CLI, Kiro, Windsurf, Cline and more.
 
 > Have questions or concerns? Let's talk directly through the [GitHub Discussions page](https://github.com/d13/vscode-web-components-ai/discussions). Having a positive experience? Feel free to [write a review](https://marketplace.visualstudio.com/items?itemName=d13.vscode-web-components-ai&ssr=false#review-details).
 
-## 🛠️ Available Tools & Resources
+## 🛠️ Available Tools
 
 ### MCP Tools
 
-- **`search-components`**: Search for components by class name, tag name, or description
-- **`get-component-details-by-tag-name`**: Get detailed information about a specific component by tag name
-- **`get-component-details-by-class-name`**: Get detailed information about a specific component by class name
-- **`list-all-components`**: List all available components with optional detailed information
+- **`find_components`**: Components matching a need, such as "modal dialog", best matches first
+- **`get_component`**: A component's attributes, properties, methods, events, slots and CSS API, only the sections asked for
+- **`get_setup`**: The import that loads the component, checked against the installed package, and its version
+- **`get_usage`**: The library's own examples, the components it uses, its docs link, and where the project uses it
+- **`find_usages`**: Every place the project uses a component, by file and line
+- **`list_libraries`**: The libraries the project can use, with their component counts
 
-### MCP Resources
-
-- **`manifest://components`**: Access to all component data in JSON format
-- **`manifest://components/{tag}`**: Access to specific component data by tag name
+The extension also gives Copilot a `web-components` skill that tells it when to use these tools.
 
 ## 🤝 Community
 
