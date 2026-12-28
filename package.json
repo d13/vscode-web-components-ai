@@ -39,6 +39,11 @@
     "workspaceContains:**/package.json"
   ],
   "contributes": {
+    "chatSkills": [
+      {
+        "path": "./packages/plugin/skills/web-components/SKILL.md"
+      }
+    ],
     "mcpServerDefinitionProviders": [
       {
         "id": "wcai.McpDefinitionProvider",
