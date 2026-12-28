@@ -226,6 +226,43 @@ describe('init', () => {
     assert.equal(outcomes(await init(root, ['claude']))['AGENTS.md'], 'unchanged');
   });
 
+  it('updates its block below fences it cannot follow, instead of adding another', async () => {
+    const above = [
+      '1. ```bash\n   npm test\n   ```\n',
+      '- ```sh\r\n  npm test\r\n  ```\r\n',
+      '```md\n```js\ncode\n```\n```\n',
+      '```sh\nnever closed\n',
+    ];
+    const old = '<!-- wcai:start -->\n## Web components\n\nold text\n<!-- wcai:end -->\n';
+    for (const text of above) {
+      await project({ 'AGENTS.md': `${text}\n${old}\n\`\`\`sh\nnpm start\n\`\`\`\n` });
+      assert.equal(outcomes(await init(root, ['claude']))['AGENTS.md'], 'updated', text);
+      const updated = await read('AGENTS.md');
+      assert.equal(updated.split('<!-- wcai:start -->').length, 2, text);
+      assert.ok(updated.startsWith(text) && updated.endsWith('npm start\n```\n'), text);
+      assert.doesNotMatch(updated, /old text/);
+      assert.equal(outcomes(await init(root, ['claude']))['AGENTS.md'], 'unchanged', text);
+      await rm(root, { recursive: true });
+    }
+
+    const quoted = '```sh\nnever closed\n\n<!-- wcai:start -->\nmy example\n<!-- wcai:end -->\n';
+    await project({ 'AGENTS.md': quoted });
+    await init(root, ['claude']);
+    const text = await read('AGENTS.md');
+    assert.ok(text.startsWith(quoted));
+    assert.equal(outcomes(await init(root, ['claude']))['AGENTS.md'], 'unchanged');
+    assert.equal(await read('AGENTS.md'), text);
+  });
+
+  it("doesn't say it left a config alone when it removed an old server from it", async () => {
+    await project({ '.mcp.json': '{ "mcpServers": [], "servers": { "mcp-wcai-http": {} } }' });
+    const [claude] = await init(root, ['claude']);
+    assert.equal(claude.outcome, 'skipped');
+    assert.deepEqual(claude.removed, ['mcp-wcai-http']);
+    assert.match(claude.note, /wcai wasn't added.*removed mcp-wcai-http/);
+    assert.doesNotMatch(claude.note, /left alone/);
+  });
+
   it('leaves a config alone when writing it back would lose something', async () => {
     const texts = [
       '{ "mcpServers": { "a": {} }, "mcpServers": { "b": {} } }',
