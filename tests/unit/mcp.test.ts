@@ -108,6 +108,33 @@ describe('Set Up Agents…', () => {
     assert.equal(state.messages[1], 'Claude Code already uses the Web Component AI Tools MCP server.');
   });
 
+  it('says to turn the server on in Grok Build, and opens the guide for more', async () => {
+    const guide = 'https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#grok-build';
+    project = await scratch({ 'app/.git/HEAD': '', 'app/packages/a/.cursor/rules.md': '' });
+    openFolders(project.path('app/packages/a'));
+    state.press = ['Open Guide'];
+    await new McpInstallCommand(project.container).execute();
+    assert.match(state.messages[0], /In Grok Build's settings, turn on wcai under Tools & MCPs/);
+    assert.doesNotMatch(state.messages[0], /approve|cursor-agent/);
+    assert.deepEqual(state.opened, [guide]);
+
+    project = await scratch({ 'app/.cursor/mcp.json': '{ // mine\n}' });
+    openFolders(project.path('app'));
+    state.press = ['Open Guide'];
+    await new McpInstallCommand(project.container).execute();
+    assert.match(state.messages[0], /Once you've added wcai to \.cursor\/mcp\.json, turn it on/);
+    assert.deepEqual(state.opened, [guide]);
+  });
+
+  it('names only the agents that will ask for approval', async () => {
+    const configured = { mcpServers: { wcai: other } };
+    project = await scratch({ 'app/.cursor/mcp.json': configured, 'app/.mcp.json': {}, 'app/.codex/config.toml': '' });
+    openFolders(project.path('app'));
+    await new McpInstallCommand(project.container).execute();
+    assert.match(state.messages[0], / Claude Code and Codex will ask you to approve the wcai server/);
+    assert.doesNotMatch(state.messages[0], /turn on/);
+  });
+
   it("opens the files that aren't UTF-8", async () => {
     const text = Buffer.from('\ufeff# Rules\r\n', 'utf16le');
     project = await scratch({ 'app/.mcp.json': '{}', 'app/AGENTS.md': text, 'app/CLAUDE.md': text });

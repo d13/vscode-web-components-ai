@@ -68,7 +68,16 @@ With no agents named, `init` sets up the agents your project already uses, or Cl
 | Gemini CLI                              | `gemini` | `.gemini/settings.json`   |
 | Kiro                                    | `kiro`   | `.kiro/settings/mcp.json` |
 
-Both ways merge into existing files and never overwrite an existing `wcai` entry. Grok Build and Claude Code ask you to approve a project's MCP servers the first time; in the older `cursor-agent` command, `cursor-agent mcp enable wcai` approves it. Grok Build's terminal UI, `grok`, reads `.cursor/mcp.json` too. Copilot CLI loads the server once you trust the folder. Configs with comments are left alone for you to edit. They also add a short block to `AGENTS.md` telling agents when to use the tools, and point `CLAUDE.md` at it when one exists. Commit the files so everyone on the project gets the server.
+Both ways merge into existing files and never overwrite an existing `wcai` entry. Claude Code asks you to approve a project's MCP servers the first time. Copilot CLI loads the server once you trust the folder. Configs with comments are left alone for you to edit. They also add a short block to `AGENTS.md` telling agents when to use the tools, and point `CLAUDE.md` at it when one exists. Commit the files so everyone on the project gets the server.
+
+### Grok Build
+
+Grok Build starts a project's servers switched off, so turn `wcai` on:
+
+- **In the app**: open its settings, then **Tools & MCPs**, and turn on _wcai_.
+- **In the older `cursor-agent` command**: run `cursor-agent mcp enable wcai`.
+
+`cursor-agent` reads `.cursor/mcp.json` only at the root of the git repository. In a monorepo, run `npx -y @wc-ai/cli init cursor` there, not only inside a package. The server finds the libraries your packages use from the root. If the nearest repository is your home folder, make the project its own repository with `git init` instead. Grok Build's terminal UI, `grok`, reads `.cursor/mcp.json` too.
 
 ## Allow the tools without asking
 

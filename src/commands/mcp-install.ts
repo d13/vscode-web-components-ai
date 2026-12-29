@@ -1,10 +1,12 @@
 import type { QuickPickItem, WorkspaceFolder } from 'vscode';
 import { Uri, window, workspace } from 'vscode';
 import type { AgentId, Change } from '@wc-ai/cli/init';
-import { agentIds, agents, detectAgents, init } from '@wc-ai/cli/init';
+import { agentIds, agents, detectAgents, grokBuildSetup, init, nextSteps } from '@wc-ai/cli/init';
+import { mcpGuideUrl } from '../constants';
 import type { Container } from '../container';
 import { executeCoreCommand } from '../system/command';
 import { command } from '../system/decorators/command';
+import { openUrl } from '../system/uris';
 import { AgentNode } from '../views/agentsView';
 import { CommandBase } from './base';
 import { copyMcpConfig } from './mcp-information';
@@ -60,9 +62,11 @@ export class McpInstallCommand extends CommandBase {
     const removedNote = removed.length > 0 ? ` Removed the old ${removed.join(' and ')}.` : '';
 
     const names = picked.map(p => p.label).join(', ');
-    const approvalNote = changes.some(c => c.addedServer)
-      ? ` ${picked.length === 1 ? names : 'Each agent'} will ask you to approve the wcai server, or to trust the folder, before it loads.`
-      : '';
+    const stepsNote = nextSteps(changes)
+      .map(step => ` ${step}`)
+      .join('');
+    const guide = { title: 'Open Guide' };
+    const guideButton = grokBuildSetup(changes) != null ? [guide] : [];
 
     if (skipped.length > 0) {
       const list = (changes: Change[]) => changes.map(c => c.file).join(', ');
@@ -84,12 +88,15 @@ export class McpInstallCommand extends CommandBase {
       const copy = { title: 'Copy Config' };
       const open = { title: notUtf8.length === 1 ? 'Open File' : 'Open Files' };
       const choice = await window.showWarningMessage(
-        message + removedNote + approvalNote,
+        message + removedNote + stepsNote,
         ...(byHand.length > 0 ? [copy] : []),
         ...(notUtf8.length > 0 ? [open] : []),
+        ...guideButton,
       );
       if (choice === copy) {
         void copyMcpConfig();
+      } else if (choice === guide) {
+        openGrokBuildGuide();
       } else if (choice === open) {
         for (const { file } of notUtf8) {
           await executeCoreCommand('vscode.open', Uri.joinPath(folder.uri, file), { preview: false });
@@ -98,12 +105,18 @@ export class McpInstallCommand extends CommandBase {
       return;
     }
 
-    void window.showInformationMessage(
+    const choice = await window.showInformationMessage(
       written.length > 0
-        ? `Set up ${names} to use the Web Component AI Tools MCP server. Updated ${written.join(', ')}.${removedNote}${approvalNote}`
+        ? `Set up ${names} to use the Web Component AI Tools MCP server. Updated ${written.join(', ')}.${removedNote}${stepsNote}`
         : `${names} already ${picked.length === 1 ? 'uses' : 'use'} the Web Component AI Tools MCP server.`,
+      ...guideButton,
     );
+    if (choice === guide) openGrokBuildGuide();
   }
+}
+
+function openGrokBuildGuide() {
+  void openUrl(`${mcpGuideUrl}#grok-build`);
 }
 
 async function pickFolder(): Promise<WorkspaceFolder | undefined> {

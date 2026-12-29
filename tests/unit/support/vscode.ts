@@ -7,6 +7,7 @@ export const state = {
   folders: [] as { name: string; uri: Uri; index: number }[],
   workspaceFile: undefined as Uri | undefined,
   remoteName: undefined as string | undefined,
+  opened: [] as string[],
   /** Settings by their full name, at each level. */
   global: {} as Record<string, unknown>,
   workspace: {} as Record<string, unknown>,
@@ -32,6 +33,7 @@ export function reset(): void {
     messages: [],
     press: [],
     clipboard: '',
+    opened: [],
   });
 }
 
@@ -176,6 +178,10 @@ export const vscode = {
     appName: 'Code',
     get remoteName() {
       return state.remoteName;
+    },
+    openExternal: (url: string) => {
+      state.opened.push(url);
+      return Promise.resolve(true);
     },
     clipboard: {
       writeText: (text: string) => {

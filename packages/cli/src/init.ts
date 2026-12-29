@@ -1,4 +1,5 @@
 import { access, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { isLossless, parseJsonc } from './jsonc.js';
 import type { ConfigFormat, LegacyConfig, OldAddress } from './legacy.js';
@@ -56,6 +57,8 @@ export const agentIds = Object.keys(agents) as AgentId[];
 export type Outcome = 'added' | 'updated' | 'unchanged' | 'kept' | 'skipped';
 export interface Change {
   file: string;
+  /** The agent whose config it is. */
+  agent?: AgentId;
   outcome: Outcome;
   note: string;
   /** The old 1.2.1 servers taken out of the file. */
@@ -99,7 +102,7 @@ export async function init(root: string, requested?: readonly AgentId[]): Promis
       }
       return change;
     });
-    changes.push(change);
+    changes.push({ ...change, agent: id });
   }
 
   const agentsFile = join(root, 'AGENTS.md');
@@ -109,6 +112,58 @@ export async function init(root: string, requested?: readonly AgentId[]): Promis
   if (claude) changes.push(claude);
 
   return changes.map(c => ({ ...c, file: relative(root, c.file) }));
+}
+
+/** What people have to do before their agents use the server. */
+export function nextSteps(changes: readonly Change[]): string[] {
+  const steps: string[] = [];
+  const grokBuild = grokBuildSetup(changes);
+  if (grokBuild != null) {
+    steps.push(
+      grokBuild.addedServer
+        ? `In Grok Build's settings, turn on ${serverName} under Tools & MCPs.`
+        : `Once you've added ${serverName} to ${agents.cursor.file}, turn it on in Grok Build's settings, under Tools & MCPs.`,
+    );
+  }
+
+  const asking = changes.flatMap(c =>
+    c.addedServer && c.agent != null && c.agent !== 'cursor' ? [agents[c.agent].name] : [],
+  );
+  if (asking.length > 0) {
+    const names = new Intl.ListFormat('en-GB').format(asking);
+    steps.push(`${names} will ask you to approve the ${serverName} server, or to trust this folder, before it loads.`);
+  }
+  return steps;
+}
+
+/** Grok Build's change, when its server was added or is left to add by hand. Grok Build starts servers switched off. */
+export function grokBuildSetup(changes: readonly Change[]): Change | undefined {
+  return changes.find(c => c.agent === 'cursor' && (c.addedServer || c.entry != null));
+}
+
+/** What to do when `cursor-agent` won't find the config, because the folder isn't the root of its git repository. */
+export async function cursorAgentStep(root: string): Promise<string | undefined> {
+  try {
+    const folder = await realpath(root);
+    const gitRoot = await findGitRoot(folder);
+    if (gitRoot == null || gitRoot === folder) return undefined;
+
+    // Some people keep their home folder in git. A server set up there would look through the wrong project.
+    const inHome = gitRoot === (await realpath(homedir()));
+    return `cursor-agent reads ${agents.cursor.file} only at the root of a git repository. To use ${serverName} there, ${
+      inHome ? 'make this folder its own repository with git init' : `set it up in ${gitRoot} too`
+    }.`;
+  } catch {
+    // It's only advice, and the config is already written.
+    return undefined;
+  }
+}
+
+async function findGitRoot(folder: string): Promise<string | undefined> {
+  // A worktree's or submodule's .git is a file.
+  if (await exists(join(folder, '.git'))) return folder;
+  const parent = dirname(folder);
+  return parent === folder ? undefined : findGitRoot(parent);
 }
 
 async function skipOnError<T>(file: string, change: () => Promise<T>): Promise<T | Change> {

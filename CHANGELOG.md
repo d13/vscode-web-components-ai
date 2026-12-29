@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+### Changed
+
+- After setting up Grok Build, _Set Up Agents…_ says to turn the server on in the app's settings, because Grok Build starts it switched off. The guide covers [turning it on](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#grok-build), and where `cursor-agent` looks for the config in a monorepo.
+
 ### Fixed
 
 - The log names the editor instead of saying "undefined".

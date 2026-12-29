@@ -5,7 +5,7 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import type { ComponentDescription, ComponentSection } from '@wc-ai/core';
 import { componentSections } from '@wc-ai/core';
 import type { AgentId } from './init.js';
-import { agentIds, init } from './init.js';
+import { agentIds, cursorAgentStep, grokBuildSetup, init, nextSteps } from './init.js';
 import { createServer } from './mcp.js';
 import type { OpenProject } from './project.js';
 import { openProject, registry, resolveRoot } from './project.js';
@@ -178,17 +178,15 @@ async function main(argv: string[]): Promise<number> {
       if (unknown.length) return fail(`Unknown agents: ${unknown.join(', ')}. Choose from ${agentIds.join(', ')}.`);
 
       const changes = await init(root, args as AgentId[]);
+      const cursorAgent = grokBuildSetup(changes) && (await cursorAgentStep(root));
       print(changes, () => {
         const lines = changes.map(c => {
           const mark = c.outcome === 'skipped' ? '!' : c.outcome === 'added' || c.outcome === 'updated' ? '+' : '·';
           return `${mark} ${c.file}  ${c.note}${c.entry ? `:\n\n${c.entry.replace(/^/gm, '    ')}\n` : ''}`;
         });
-        if (changes.some(c => c.addedServer)) {
-          lines.push(
-            '',
-            'Your agent will ask you to approve the wcai server, or to trust this folder, before it loads.',
-          );
-        }
+        const steps = nextSteps(changes);
+        if (cursorAgent) steps.push(cursorAgent);
+        if (steps.length > 0) lines.push('', ...steps);
         return lines.join('\n');
       });
       return changes.some(c => c.outcome === 'skipped') ? 1 : 0;

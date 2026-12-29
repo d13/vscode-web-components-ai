@@ -1,15 +1,20 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
+import os, { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
-import { afterEach, describe, it } from 'node:test';
+import { afterEach, describe, it, mock } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { agentStatus, init, serverCommand } from '../src/init.js';
+import { agentStatus, cursorAgentStep, init, nextSteps, serverCommand } from '../src/init.js';
 
 describe('init', () => {
   let root: string;
-  afterEach(() => rm(root, { recursive: true, force: true }));
+  afterEach(async () => {
+    mock.restoreAll();
+    syncBuiltinESMExports();
+    await rm(root, { recursive: true, force: true });
+  });
 
   async function project(files: Record<string, string | Buffer> = {}) {
     root = await mkdtemp(join(tmpdir(), 'wcai-init-'));
@@ -19,6 +24,10 @@ describe('init', () => {
     }
   }
   const read = (path: string) => readFile(join(root, path), 'utf8');
+  const homeIs = (home: () => string) => {
+    mock.method(os, 'homedir', home);
+    syncBuiltinESMExports();
+  };
   const outcomes = (changes: { file: string; outcome: string }[]) =>
     Object.fromEntries(changes.map(c => [c.file.replaceAll('\\', '/'), c.outcome]));
 
@@ -109,6 +118,60 @@ describe('init', () => {
     assert.equal(status, 1);
     assert.match(stdout, /"wcai": \{/);
     assert.doesNotMatch(stdout, /approve/);
+  });
+
+  it('says what each agent needs before it uses the server', async () => {
+    await project({ '.gemini/settings.json': JSON.stringify({ mcpServers: { wcai: serverCommand } }) });
+    const steps = nextSteps(await init(root, ['claude', 'cursor', 'codex', 'gemini']));
+    assert.equal(steps.length, 2);
+    assert.match(steps[0], /^In Grok Build's settings, turn on wcai under Tools & MCPs/);
+    assert.match(steps[1], /^Claude Code and Codex will ask you to approve/);
+    assert.deepEqual(nextSteps(await init(root, ['claude', 'cursor'])), []);
+  });
+
+  it('says to turn the server on in Grok Build after adding it by hand', async () => {
+    await project({ '.cursor/mcp.json': '{ // ours\n}' });
+    const [step, ...others] = nextSteps(await init(root, ['cursor']));
+    assert.match(step, /^Once you've added wcai to \.cursor\/mcp\.json, turn it on/);
+    assert.deepEqual(others, []);
+  });
+
+  describe('for cursor-agent, which reads the config only at the root of a git repository', () => {
+    it('says where to set it up in a folder below the root', async () => {
+      await project({ '.git/HEAD': '', 'packages/a/package.json': '{}', 'packages/b/.git': 'gitdir: elsewhere' });
+      await symlink(join(root, 'packages', 'a'), join(root, 'packages', 'b', 'link'), 'junction');
+
+      const expected = `set it up in ${await realpath(root)} too.`;
+      assert.ok((await cursorAgentStep(join(root, 'packages/a')))?.endsWith(expected));
+      assert.ok((await cursorAgentStep(join(root, 'packages/b/link')))?.endsWith(expected));
+      assert.equal(await cursorAgentStep(root), undefined);
+      assert.equal(await cursorAgentStep(join(root, 'packages/b')), undefined);
+    });
+
+    it("doesn't suggest a home folder that's a git repository", async () => {
+      await project({ 'home/.git/HEAD': '', 'home/app/package.json': '{}' });
+      await symlink(join(root, 'home'), join(root, 'link'), 'junction');
+      homeIs(() => join(root, 'link'));
+      assert.match((await cursorAgentStep(join(root, 'home/app')))!, /make this folder its own repository/);
+    });
+
+    it('says nothing when the folders cannot be checked', async () => {
+      await project({ '.git/HEAD': '', 'app/package.json': '{}' });
+      homeIs(() => {
+        throw new Error('no home folder');
+      });
+      assert.equal(await cursorAgentStep(join(root, 'app')), undefined);
+    });
+
+    it('is told on the command line, only when Grok Build was set up', async () => {
+      await project({ '.git/HEAD': '', 'app/package.json': '{}' });
+      const cli = fileURLToPath(new URL('../../dist/wcai.mjs', import.meta.url));
+      const run = (agent: string) =>
+        spawnSync(process.execPath, [cli, 'init', agent, '--root', join(root, 'app')], { encoding: 'utf8' }).stdout;
+      assert.doesNotMatch(run('claude'), /cursor-agent/);
+      assert.match(run('cursor'), /turn on wcai under Tools & MCPs\.\ncursor-agent reads/);
+      assert.doesNotMatch(run('cursor'), /cursor-agent/);
+    });
   });
 
   it('merges into an existing config and keeps an existing wcai entry', async () => {

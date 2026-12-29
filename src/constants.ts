@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-empty-object-type */
 export const extensionPrefix = 'wcai';
 
+export const mcpGuideUrl = 'https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md';
+
 export type SecretKeys = string;
 
 export type DeprecatedGlobalStorage = {

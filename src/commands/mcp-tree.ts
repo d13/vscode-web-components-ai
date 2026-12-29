@@ -1,3 +1,4 @@
+import { mcpGuideUrl } from '../constants';
 import type { Container } from '../container';
 import { command } from '../system/decorators/command';
 import { openUrl } from '../system/uris';
@@ -10,7 +11,7 @@ export class OpenMcpHelpCommand extends CommandBase {
   }
 
   execute() {
-    void openUrl('https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md');
+    void openUrl(mcpGuideUrl);
   }
 }
 
