@@ -86,6 +86,16 @@ export type ComponentDescription = ComponentSummary & {
   note?: string;
 } & Partial<Record<ComponentSection, ApiEntry[]>>;
 
+interface PackageData {
+  name?: string;
+  version?: unknown;
+  exports?: unknown;
+  dependencies?: object;
+  devDependencies?: object;
+  peerDependencies?: object;
+  optionalDependencies?: object;
+}
+
 /** Where a class was found, for finding the parents it names. */
 interface ClassLocation {
   reader: ManifestReader;
@@ -363,14 +373,15 @@ export class Project {
     // A base class left out of its own package's manifest is the library's plumbing.
     if (packageName == null || packageName === from.packageName) return { component: inherited.component };
 
-    // Another library's own dependencies aren't the project's to install, and may only be out of reach, as with pnpm.
+    // Another library's own dependencies aren't the project's to install. A name the project doesn't
+    // declare may be a path alias, and someone else's package on npm.
     const canInstall =
       from.isLocal &&
-      !this._readers.some(r => this.locate(r).packageName === packageName) &&
-      (await this.findInstalled(packageName, from)) === null;
+      (await this.isDeclared(packageName, from)) &&
+      (await this.findPackage(packageName, from)) === null;
     const reason = canInstall
       ? "which wasn't found in this project's `node_modules`. If it isn't installed, install it to see the rest."
-      : 'which no manifest found here describes.';
+      : "but what it adds couldn't be found.";
     return {
       component: inherited.component,
       note: `This list may be incomplete: the component inherits from ${reference.name} in ${packageName}, ${reason}`,
@@ -405,13 +416,33 @@ export class Project {
     };
     if (packageName == null || packageName === from.location.packageName) return find(from.location);
 
-    const installed = await this.findInstalled(packageName, from.location);
-    if (installed !== null) return installed != null ? find(installed) : undefined;
+    const location = await this.findPackage(packageName, from.location);
+    if (location != null) return find(location);
+
+    // Path aliases can look like packages, such as `@components/base.js`.
+    const isAlias = location === null && !(await this.isDeclared(packageName, from.location));
+    return isAlias ? find(from.location) : undefined;
+  }
+
+  /** Whether the class's own package, or the project folder's, depends on this one. */
+  private async isDeclared(packageName: string, { packageJson, folder }: ClassLocation): Promise<boolean> {
+    for (const uri of new Set([packageJson, new URL('package.json', folder).href])) {
+      const { dependencies, devDependencies, peerDependencies, optionalDependencies } =
+        (await this.readPackage(uri)) ?? {};
+      const declared = { ...dependencies, ...devDependencies, ...peerDependencies, ...optionalDependencies };
+      if (Object.hasOwn(declared, packageName)) return true;
+    }
+    return false;
+  }
+
+  /** Where an installed package is, or one that discovery found. `null` when there's neither, `undefined` when it has no manifest. */
+  private async findPackage(packageName: string, from: ClassLocation): Promise<ClassLocation | undefined | null> {
+    const installed = await this.findInstalled(packageName, from);
+    if (installed !== null) return installed;
 
     const discovered = this._readers.map(r => this.locate(r)).filter(l => l.packageName === packageName);
-    if (discovered.length === 1) return find(discovered[0]);
-    // Path aliases can look like packages, such as `@components/base.js`.
-    return discovered.length === 0 ? find(from.location) : undefined;
+    if (discovered.length === 0) return null;
+    return discovered.length === 1 ? discovered[0] : undefined;
   }
 
   /** `undefined` when the package is installed without a manifest, and `null` when it isn't installed. */
@@ -440,10 +471,10 @@ export class Project {
     return undefined;
   }
 
-  private async readPackage(uri: string): Promise<{ name?: string; version?: unknown; exports?: unknown } | undefined> {
+  private async readPackage(uri: string): Promise<PackageData | undefined> {
     try {
       const text = await this._host.readText(uri);
-      return text != null ? (JSON.parse(text) as { name?: string; version?: unknown; exports?: unknown }) : undefined;
+      return text != null ? (JSON.parse(text) as PackageData) : undefined;
     } catch {
       return undefined;
     }

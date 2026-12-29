@@ -119,7 +119,11 @@ describe('inherited API', () => {
           members: [field('label'), field('hidden', { privacy: 'private' }), field('shared', { static: true })],
         }),
         cls('Parent', {
-          attributes: [{ name: 'label', fieldName: 'label' }],
+          attributes: [
+            { name: 'label', fieldName: 'label' },
+            { name: 'secret', privacy: 'private' },
+            { name: 'guarded', privacy: 'protected' },
+          ],
           members: [
             field('hidden'),
             field('shared'),
@@ -128,6 +132,10 @@ describe('inherited API', () => {
             field('styles', { static: true }),
             field('#count'),
             method('[createValidator]'),
+            method('connectedCallback'),
+            method('formResetCallback'),
+            method('render'),
+            method('update', { parameters: [{ name: 'changedProperties' }] }),
             method('focus'),
           ],
         }),
@@ -144,11 +152,17 @@ describe('inherited API', () => {
           superclass: { name: 'Parent' },
           members: [field('open', { inheritedFrom: { name: 'Parent' } })],
         }),
+        element('x-named', 'Named', {
+          superclass: { name: 'Parent', package: 'app/index.js' },
+          members: [field('open', { inheritedFrom: { name: 'Another' } })],
+        }),
         cls('Parent', { members: [field('open')], cssParts: [{ name: 'base' }], superclass: { name: 'Base' } }),
         cls('Base', { slots: [{ name: 'extra' }] }),
       );
       const child = await project.getComponent('x-child');
       assert.deepEqual(names(child, 'properties'), ['open']);
+      assert.deepEqual(names(await project.getComponent('x-named'), 'properties'), ['open']);
+      assert.equal((await project.getComponent('x-named'))?.cssParts, undefined);
       assert.equal(child?.cssParts, undefined);
       assert.equal(child?.slots, undefined);
     });
@@ -161,6 +175,11 @@ describe('inherited API', () => {
           omitMethods: [{ name: 'show' }],
           omitSlots: [{ name: 'footer' }],
         }),
+        element('x-other', 'Other', {
+          superclass: { name: 'Parent' },
+          attributes: [{ name: 'size', description: 'own' }],
+          omitInherited: { attributes: ['size', 'open'], members: ['show', 'size'], slots: 'footer' },
+        }),
         cls('Parent', {
           attributes: [{ name: 'size' }, { name: 'open' }],
           members: [field('size'), field('open'), method('show')],
@@ -172,6 +191,71 @@ describe('inherited API', () => {
       assert.deepEqual(names(child, 'properties'), ['open']);
       assert.equal(child?.methods, undefined);
       assert.equal(child?.slots, undefined);
+
+      const other = await project.getComponent('x-other');
+      assert.deepEqual(other?.attributes, [{ name: 'size', description: 'own' }]);
+      assert.deepEqual(names(other, 'properties'), ['open']);
+      assert.equal(other?.methods, undefined);
+      assert.deepEqual(other?.slots, [{ name: 'footer' }]);
+    });
+
+    it("keeps a component's own update method and any for the page to call", async () => {
+      const project = await openManifest(
+        element('x-own', 'Own', { members: [method('update', { parameters: [{ name: 'changed' }] })] }),
+        element('x-chart', 'Chart', { superclass: { name: 'Base' } }),
+        cls('Base', { members: [method('update', { parameters: [{ name: 'data' }] }), field('render')] }),
+      );
+      assert.deepEqual(names(await project.getComponent('x-own'), 'methods'), ['update']);
+      const chart = await project.getComponent('x-chart');
+      assert.deepEqual(names(chart, 'methods'), ['update']);
+      assert.deepEqual(names(chart, 'properties'), ['render']);
+    });
+
+    it('reads past omit lists that are malformed', async () => {
+      const omit = {
+        omit: [null, 'open', 5],
+        omitEvents: null,
+        omitSlots: [undefined],
+        omitInherited: { events: [null] },
+      };
+      const project = await openManifest(
+        element('x-child', 'Child', { superclass: { name: 'Parent' }, ...omit }),
+        cls('Parent', { attributes: [{ name: 'open' }], ...omit }),
+        element('x-none', 'None', { superclass: { name: 'Parent' }, omitInherited: null }),
+      );
+      for (const tag of ['x-child', 'x-none']) {
+        assert.deepEqual(names(await project.getComponent(tag), 'attributes'), ['open'], tag);
+      }
+    });
+
+    it('takes a class over a variable, and the module a reference names over others with that class', async () => {
+      const project = await open({
+        'custom-elements.json': cem(
+          module(
+            'radio.js',
+            element('x-radio', 'Radio', { superclass: { name: 'radioBase' } }),
+            { kind: 'variable', name: 'radioBase' },
+            cls('radioBase', { attributes: [{ name: 'checked' }] }),
+          ),
+          module('a/base.js', cls('Base', { attributes: [{ name: 'a' }] })),
+          module(
+            'b.js',
+            element('x-b', 'B', { superclass: { name: 'Base', module: '/src/b/base.ts' } }),
+            element('x-unknown', 'Unknown', { superclass: { name: 'Base', module: 'c/base.js' } }),
+          ),
+          module('b/base.ts', cls('Base', { attributes: [{ name: 'b' }] })),
+          module('dist/c.js', cls('Copy', { attributes: [{ name: 'built' }] })),
+          module('c.js', cls('Copy', { attributes: [{ name: 'exact' }] })),
+          module('d.js', element('x-copy', 'XCopy', { superclass: { name: 'Copy', module: 'c.js' } })),
+          module('e.js', element('x-twin', 'Twin', { superclass: { name: 'Twin' } })),
+          module('f.js', cls('Twin', { attributes: [{ name: 'other' }] })),
+        ),
+      });
+      assert.deepEqual(names(await project.getComponent('x-radio'), 'attributes'), ['checked']);
+      assert.deepEqual(names(await project.getComponent('x-b'), 'attributes'), ['b']);
+      assert.deepEqual(names(await project.getComponent('x-unknown'), 'attributes'), []);
+      assert.deepEqual(names(await project.getComponent('x-copy'), 'attributes'), ['exact']);
+      assert.deepEqual(names(await project.getComponent('x-twin'), 'attributes'), ['other']);
     });
 
     it('stops at cycles, malformed references and names it cannot tell apart', async () => {
@@ -254,6 +338,111 @@ describe('inherited API', () => {
       assert.equal(component?.slots, undefined);
     });
 
+    it('uses the module given beside the package, and adds nothing the component already lists', async () => {
+      const listed = { attributes: [{ name: 'size', inheritedFrom: { name: 'UiButton', package: '@acme/ui' } }] };
+      const superclass = { name: 'UiButton', package: '@acme/ui', module: 'b.js' };
+      const project = await open(
+        {
+          'custom-elements.json': cem(
+            module('x.js', element('my-button', 'MyButton', { superclass })),
+            module('y.js', element('my-listed', 'MyListed', { superclass, ...listed })),
+          ),
+          ...library(
+            '@acme/ui',
+            cem(
+              module('a.js', cls('UiButton', { attributes: [{ name: 'a' }] })),
+              module('b.js', cls('UiButton', { attributes: [{ name: 'b' }] })),
+            ),
+          ),
+        },
+        { dependencies: ['@acme/ui'] },
+      );
+      assert.deepEqual(names(await project.getComponent('my-button'), 'attributes'), ['b']);
+      assert.deepEqual(names(await project.getComponent('my-listed'), 'attributes'), ['size']);
+    });
+
+    it('does not take a module with a similar path for the one imported', async () => {
+      const icon = {
+        ...module('icon/button.js', cls('IconButton', { attributes: [{ name: 'icon' }] })),
+        exports: [{ kind: 'js', name: 'default', declaration: { name: 'IconButton' } }],
+      };
+      const project = await open(
+        { ...wrapper({ name: 'Button', package: '@acme/ui/button.js' }), ...library('@acme/ui', cem(icon)) },
+        { dependencies: ['@acme/ui'] },
+      );
+      const component = await project.getComponent('my-button');
+      assert.equal(component?.attributes, undefined);
+      assert.match(component?.note ?? '', /Button in @acme\/ui, but what it adds couldn't be found/);
+    });
+
+    it("finds an outer base class with the same name as the project's own", async () => {
+      const base = { name: 'Base', package: '@acme/ui' };
+      const tree = {
+        'custom-elements.json': cem(
+          module(
+            'index.js',
+            element('my-card', 'MyCard', {
+              superclass: { name: 'Base', module: 'base.js' },
+              members: [field('tone', { inheritedFrom: { name: 'Base', module: 'base.js' } })],
+            }),
+          ),
+          module('base.js', cls('Base', { superclass: base, members: [field('tone')] })),
+        ),
+      };
+      const project = await open(
+        { ...tree, ...library('@acme/ui', cem(module('b.js', cls('Base', { attributes: [{ name: 'size' }] })))) },
+        { dependencies: ['@acme/ui'] },
+      );
+      assert.deepEqual(names(await project.getComponent('my-card'), 'attributes'), ['size']);
+      await remove?.();
+
+      const missing = await open(tree, { dependencies: ['@acme/ui'] });
+      assert.match((await missing.getComponent('my-card'))?.note ?? '', /Base in @acme\/ui/);
+    });
+
+    it("adds a library's own parents even when the component lists some of its own", async () => {
+      const project = await open(
+        {
+          ...wrapper(button, { members: [field('tone', { inheritedFrom: { name: 'Tone' } })] }),
+          ...library(
+            '@acme/ui',
+            cem(
+              module(
+                'b.js',
+                cls('UiButton', { superclass: { name: 'Core' }, attributes: [{ name: 'variant' }] }),
+                cls('Core', { attributes: [{ name: 'core' }] }),
+              ),
+            ),
+          ),
+        },
+        { dependencies: ['@acme/ui'] },
+      );
+      assert.deepEqual(names(await project.getComponent('my-button'), 'attributes'), ['variant', 'core']);
+    });
+
+    it('takes an import for a path alias only when no package.json declares it', async () => {
+      const tree = (from: string): Tree => ({
+        'custom-elements.json': cem(
+          module('a.js', element('my-button', 'MyButton', { superclass: { name: 'Button', package: from } })),
+          module('b.js', cls('Button', { attributes: [{ name: 'unrelated' }] })),
+        ),
+      });
+      const alias = await open(tree('@components/b.js'));
+      const aliased = await alias.getComponent('my-button');
+      assert.deepEqual(names(aliased, 'attributes'), ['unrelated']);
+      assert.equal(aliased?.note, undefined);
+      await remove?.();
+
+      const installed = await open({ ...tree('extra'), 'node_modules/extra/package.json': { name: 'extra' } });
+      assert.equal((await installed.getComponent('my-button'))?.attributes, undefined);
+      await remove?.();
+
+      const declared = await open(tree('@acme/ui'), { dependencies: ['@acme/ui'] });
+      const component = await declared.getComponent('my-button');
+      assert.equal(component?.attributes, undefined);
+      assert.match(component?.note ?? '', /Button in @acme\/ui.*install it/);
+    });
+
     it("uses the version the component's own package installs, and packages only a library depends on", async () => {
       const project = await open(
         {
@@ -325,7 +514,7 @@ describe('inherited API', () => {
     });
 
     it('says when the list may be incomplete, and how to complete it', async () => {
-      const notInstalled = await open(wrapper(button));
+      const notInstalled = await open(wrapper(button), { dependencies: ['@acme/ui'] });
       assert.equal(
         (await notInstalled.getComponent('my-button', ['slots']))?.note,
         "This list may be incomplete: the component inherits from UiButton in @acme/ui, which wasn't found in this project's `node_modules`. If it isn't installed, install it to see the rest.",
@@ -335,8 +524,45 @@ describe('inherited API', () => {
       const notDescribed = await open({ ...wrapper(button), ...library('@acme/ui', cem()) });
       assert.equal(
         (await notDescribed.getComponent('my-button'))?.note,
-        'This list may be incomplete: the component inherits from UiButton in @acme/ui, which no manifest found here describes.',
+        "This list may be incomplete: the component inherits from UiButton in @acme/ui, but what it adds couldn't be found.",
       );
+    });
+
+    it("suggests installing only what the project's own package.json files declare", async () => {
+      const note = async (project: Project, tag = 'my-button') => (await project.getComponent(tag))?.note ?? '';
+      for (const from of ['@app/base.js', 'src/base.js']) {
+        const alias = await note(await open(wrapper({ name: 'AppBase', package: from })));
+        assert.match(alias, /AppBase in/);
+        assert.doesNotMatch(alias, /install/, from);
+        await remove?.();
+      }
+
+      const docs = await open(
+        { 'docs/custom-elements.json': wrapper(button)['custom-elements.json'], 'custom-elements.json': cem() },
+        { dependencies: ['@acme/ui'] },
+      );
+      assert.match(await note(docs), /install it/);
+      await remove?.();
+
+      const nested = await open({
+        'custom-elements.json': cem(),
+        'packages/a/package.json': { name: 'a', peerDependencies: { '@acme/ui': '*' } },
+        'packages/a/custom-elements.json': wrapper(button)['custom-elements.json'],
+      });
+      assert.match(await note(nested), /install it/);
+      await remove?.();
+
+      const core = { name: 'Core', package: 'core' };
+      const library1 = library('@acme/ui', cem(module('b.js', element('ui-button', 'UiButton', { superclass: core }))));
+      const library2 = {
+        ...library1,
+        'node_modules/@acme/ui/package.json': {
+          ...(library1['node_modules/@acme/ui/package.json'] as Json),
+          dependencies: { core: '^1.0.0' },
+        },
+      };
+      const transitive = await open(library2, { dependencies: ['@acme/ui'] });
+      assert.match(await note(transitive, 'ui-button'), /Core in core, but/);
     });
 
     it("says nothing for framework bases, mixins, a library's own base or parents already listed", async () => {

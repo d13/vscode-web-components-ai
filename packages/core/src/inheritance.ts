@@ -1,5 +1,5 @@
 import type { Component } from '@wc-toolkit/cem-utilities';
-import type { Declaration, Package } from 'custom-elements-manifest';
+import type { Declaration, Module, Package } from 'custom-elements-manifest';
 
 /** A superclass or mixin as a manifest names it. */
 export interface ClassReference {
@@ -22,9 +22,16 @@ type Entry = {
   fieldName?: string;
   privacy?: string;
   static?: boolean;
+  kind?: string;
+  parameters?: { name?: string }[];
   inheritedFrom?: { name?: string };
 };
-type ClassLike = { superclass?: ClassReference; mixins?: ClassReference[] } & Record<string, unknown>;
+type ClassLike = {
+  superclass?: ClassReference;
+  mixins?: ClassReference[];
+  /** Where wc-toolkit's manifest generator records what a class leaves out of what it inherits. */
+  omitInherited?: Record<string, unknown>;
+} & Record<string, unknown>;
 
 /** The lists a class passes on, each with where wc-toolkit's analyzer plugin records what to leave out of it. */
 const inheritedLists: Record<string, string[]> = {
@@ -39,6 +46,10 @@ const inheritedLists: Record<string, string[]> = {
 
 /** Classes a library's components are built on, which have nothing for a page to use. */
 const frameworkBase = /^(HTML\w*Element|LitElement|ReactiveElement|FASTElement|UI5Element|SpectrumElement)$/;
+
+/** Methods the browser or Lit calls, not the page. */
+const lifecycleMethod =
+  /^((connected|disconnected|connectedMove|adopted|attributeChanged|form(Associated|Disabled|Reset|StateRestore))Callback|constructor|createRenderRoot|render|shouldUpdate|willUpdate|updated|firstUpdated|performUpdate|scheduleUpdate|getUpdateComplete)$/;
 
 /**
  * The component with the public API of its superclasses and mixins added, nearest first, where it
@@ -66,7 +77,7 @@ export async function withInherited<Location>(
       const entries = entriesOf(declaration, list).filter(e => !e.static);
       if (!isComponent) {
         const added = entries.filter(
-          e => isPublic(e) && !names.has(e.name ?? '') && !(e.fieldName && takenFields.has(e.fieldName)),
+          e => isUsable(e) && !names.has(e.name ?? '') && !(e.fieldName && takenFields.has(e.fieldName)),
         );
         lists.set(list, [...(lists.get(list) ?? []), ...added]);
       }
@@ -75,6 +86,8 @@ export async function withInherited<Location>(
         names.add(e.name ?? '');
         if (e.fieldName) takenFields.add(e.fieldName);
       }
+      const omitted = declaration.omitInherited?.[list];
+      if (Array.isArray(omitted)) for (const name of omitted) names.add(String(name));
     }
   };
 
@@ -100,6 +113,8 @@ export async function withInherited<Location>(
       if (visited.has(parent.declaration)) continue;
 
       const isSameManifest = parent.location === from.location;
+      // The entries name this parent, not one of the same name that it may extend from another package.
+      if (isSameManifest) alreadyListed.delete(reference.name);
       if (!isListed && !(isSameManifest && isFlattened)) add(parent.declaration as unknown as ClassLike, false);
       await visit(parent, isSameManifest && isFlattened);
     }
@@ -126,24 +141,23 @@ export function findDeclaration(
   path: string | undefined,
   self: Declaration,
 ): Declaration | undefined {
+  const classesIn = (module: Module) =>
+    (module.declarations ?? []).filter(d => (d.kind === 'class' || d.kind === 'mixin') && d !== self);
+
   if (path) {
     const wanted = withoutExtension(path);
-    const paths = manifest.modules.map(m => withoutExtension(m.path ?? ''));
-    let matches = manifest.modules.filter((_, i) => paths[i] === wanted);
-    if (matches.length === 0) {
-      matches = manifest.modules.filter(
-        (_, i) => paths[i] && (wanted.endsWith(`/${paths[i]}`) || paths[i].endsWith(`/${wanted}`)),
-      );
-    }
-    if (matches.length === 1) {
-      const declarations = (matches[0].declarations ?? []).filter(d => d !== self);
-      const defaultName = matches[0].exports?.find(e => e.kind === 'js' && e.name === 'default')?.declaration.name;
-      const found = declarations.find(d => d.name === name) ?? declarations.find(d => d.name === defaultName);
+    const module =
+      manifest.modules.find(m => withoutExtension(m.path ?? '') === wanted) ??
+      manifest.modules.find(m => withoutBuildFolder(m.path ?? '') === withoutBuildFolder(path));
+    if (module != null) {
+      const classes = classesIn(module);
+      const defaultName = module.exports?.find(e => e.kind === 'js' && e.name === 'default')?.declaration.name;
+      const found = classes.find(d => d.name === name) ?? classes.find(d => d.name === defaultName);
       if (found != null) return found;
     }
   }
 
-  const named = manifest.modules.flatMap(m => (m.declarations ?? []).filter(d => d.name === name && d !== self));
+  const named = manifest.modules.flatMap(classesIn).filter(d => d.name === name);
   return named.length === 1 ? named[0] : undefined;
 }
 
@@ -156,18 +170,26 @@ export function parseReference(reference: ClassReference): { packageName?: strin
   if (specifier == null) return { path: reference.module };
 
   const [, packageName, subpath] = /^((?:@[\w.-]+\/)?[\w-][\w.-]*)(?:\/(.+))?$/.exec(specifier) ?? [];
-  if (packageName == null) return { path: reference.module ?? specifier.slice(specifier.indexOf('/') + 1) };
+  if (packageName == null) return { path: specifier.slice(specifier.indexOf('/') + 1) };
   return { packageName, path: reference.module ?? subpath };
 }
 
 function entriesOf(declaration: ClassLike, list: string): Entry[] {
   const entries = declaration[list];
-  return Array.isArray(entries) ? (entries as Entry[]) : [];
+  return Array.isArray(entries) ? (entries as (Entry | null)[]).filter(e => e != null && typeof e === 'object') : [];
 }
 
-/** Names in brackets are symbols, which only the library's own code can use. */
-function isPublic({ name, privacy }: Entry): boolean {
-  return privacy !== 'private' && privacy !== 'protected' && !/^[#[]/.test(name ?? '');
+/** Whether a page can use it. Names in brackets are symbols, which only the library's own code has. */
+function isUsable({ name = '', privacy, kind, parameters }: Entry): boolean {
+  if (privacy === 'private' || privacy === 'protected' || /^[#[]/.test(name)) return false;
+  if (kind !== 'method') return true;
+  // Lit's `update` takes the changed properties. A component can have another for the page to call.
+  return !lifecycleMethod.test(name) && !(name === 'update' && /chang/i.test(parameters?.[0]?.name ?? ''));
+}
+
+/** A manifest and an import can name the source and the built file of the same module. */
+function withoutBuildFolder(path: string): string {
+  return withoutExtension(path).replace(/^((src|dist|cdn)\/)+/, '');
 }
 
 function withoutExtension(path: string): string {
