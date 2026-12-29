@@ -20,7 +20,7 @@ import {
  */
 export const serverCommand = { command: 'npx', args: ['-y', '@wc-ai/cli', 'mcp'] } as const;
 
-const serverName = 'wcai';
+export const serverName = 'wcai';
 const serverJson = { [serverName]: serverCommand };
 const commandToml = `command = ${JSON.stringify(serverCommand.command)}`;
 const argsToml = `args = [${serverCommand.args.map(a => JSON.stringify(a)).join(', ')}]`;

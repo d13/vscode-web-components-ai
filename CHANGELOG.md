@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Changed
 
+- The MCP server is named `wcai` in VS Code, the name _Set Up Agents…_ gives it. In a project with a `wcai` server in `.mcp.json`, VS Code now uses one of the two, so chat doesn't get every tool twice. The guide says [which one, and how to switch](docs/configure-mcp.md#when-the-project-also-has-mcpjson). VS Code's own chat uses the one in `.mcp.json`, which doesn't read your user settings, so if you turned on `wcai.mcp.offline` there, turn it on in the project's settings too, or switch to the extension's server. If you had allowed or turned off the tools, you may need to do that again.
 - `wcai.mcp.offline` in a project's `.vscode/settings.json` applies to every agent, once they run the next version of `@wc-ai/cli`.
 
 ## [1.3.2] - 2026-12-28

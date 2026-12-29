@@ -18,6 +18,20 @@ beforeEach(async () => {
 afterEach(() => project.remove());
 
 describe("VS Code's MCP server", () => {
+  it('has the name Set Up Agents… gives it, so VS Code runs only one of them', () => {
+    const provider = new McpDefinitionProvider(project.container);
+    const labels = () => (provider.provideMcpServerDefinitions() as McpStdioServerDefinition[]).map(d => d.label);
+    openFolders(project.path('one'));
+    assert.deepEqual(labels(), ['wcai']);
+
+    openFolders(project.path('one'), project.path('two'));
+    assert.deepEqual(labels(), ['wcai (one)', 'wcai (two)']);
+
+    openFolders(project.path('one/app'), project.path('two/App'), project.path('web'));
+    assert.deepEqual(labels(), ['wcai (one/app)', 'wcai (two/App)', 'wcai (web)']);
+    provider.dispose();
+  });
+
   it('stays off jsDelivr in the folders whose settings say so', async () => {
     Configuration.configure({ subscriptions: [] } as unknown as ExtensionContext);
     openFolders(project.path('one'), project.path('two'));

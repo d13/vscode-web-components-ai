@@ -173,7 +173,7 @@ pnpm install
 - Build — `Ctrl+Shift+P` → "Tasks: Run Task" → "npm: watch".
 - Debug — `F5` to launch the Extension Development Host.
 - Extension logs — VS Code's Output panel, _Web Component AI Tools_; verbosity controlled by `wcai.outputLevel`.
-- MCP server logs — **MCP: List Servers** → _Web Component AI Tools_ → _Show Output_. VS Code starts the server when a chat first needs it.
+- MCP server logs — **MCP: List Servers** → _wcai_ → _Show Output_. VS Code starts the server when a chat first needs it.
 
 ## Development Commands
 
