@@ -110,6 +110,8 @@ Most agents take this configuration in their MCP settings:
 
 The server finds the project from `--root`, then the `CLAUDE_PROJECT_DIR` variable, then the folder the agent starts it in. Project-level configs need nothing more. A config that applies to all your projects, such as a user-level settings file, starts the server outside any project, so add `--root` with the project's path: `"args": ["-y", "@wc-ai/cli", "mcp", "--root", "/path/to/project"]`.
 
+Set agents up in your project, not in your home folder. `init --root ~`, or _Set Up Agents…_ with your home folder open, writes configs without `--root`. When an agent starts the server in your home folder from one of them, every tool only answers that it needs a project folder.
+
 The server needs Node.js 22 or later.
 
 ### Claude Code

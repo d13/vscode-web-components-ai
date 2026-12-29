@@ -79,7 +79,7 @@ wcai mcp                           # run the MCP server on stdio
 
 Add `--json` for machine-readable output. Run without installing with `npx -y @wc-ai/cli <command>`.
 
-The project folder is `--root`, then `$CLAUDE_PROJECT_DIR`, then the working directory.
+The project folder is `--root`, then `$CLAUDE_PROJECT_DIR`, then the working directory. To use your home folder or the top of a disk, name it with `--root`.
 
 ## Excluding libraries
 

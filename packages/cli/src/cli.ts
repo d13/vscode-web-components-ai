@@ -8,7 +8,7 @@ import type { AgentId } from './init.js';
 import { agentIds, cursorAgentStep, grokBuildSetup, init, nextSteps } from './init.js';
 import { createServer } from './mcp.js';
 import type { OpenProject } from './project.js';
-import { openProject, registry, resolveRoot } from './project.js';
+import { notAProject, openProject, registry, resolveRoot } from './project.js';
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
   version: string;
@@ -28,7 +28,8 @@ Commands:
                        cursor is now called Grok Build)
 
 Options:
-  --root <path>        Project folder (default: $CLAUDE_PROJECT_DIR, then the working directory)
+  --root <path>        Project folder (default: $CLAUDE_PROJECT_DIR, then the working directory,
+                       unless that's your home folder or the top of a disk)
   --json               Print JSON instead of text
   --offline            Don't fetch manifests of uninstalled dependencies (also WCAI_OFFLINE=1)
   --exclude <library>  Leave out a library, by package name or by its manifest's path or URI.
@@ -69,6 +70,10 @@ async function main(argv: string[]): Promise<number> {
   }
 
   const root = resolveRoot(values.root);
+  const problem = values.root ? undefined : await notAProject(root);
+  // The MCP server starts anyway, so that its tools can tell the agent.
+  if (problem != null && command !== 'mcp') return fail(problem);
+
   if (values.offline) registry.enabled = false;
   const print = (data: unknown, text: () => string) =>
     console.log(values.json ? JSON.stringify(data, null, 2) : text());
@@ -193,7 +198,7 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case 'mcp':
-      serveStdio(() => createServer(root, version, values.exclude));
+      serveStdio(() => createServer(root, version, values.exclude, problem));
       return await new Promise<number>(() => {});
 
     default:

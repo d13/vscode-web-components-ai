@@ -1,4 +1,6 @@
-import { join, relative, resolve } from 'node:path';
+import { realpath } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join, parse, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Logger } from '@wc-ai/core';
 import { portableExcludes, Project, withRegistry } from '@wc-ai/core';
@@ -11,6 +13,33 @@ export const stderrLogger: Logger = { warn: message => console.error(`wcai: ${me
 /** The project folder: `--root`, then `CLAUDE_PROJECT_DIR`, then the working directory. */
 export function resolveRoot(root?: string): string {
   return resolve(root ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+}
+
+/**
+ * Why `root` can't be the project when `--root` didn't name it: searching the home folder or a whole
+ * disk reads everything on it, and sends the names of unrelated projects' dependencies to jsDelivr.
+ */
+export async function notAProject(root: string): Promise<string | undefined> {
+  // A drive letter can stand for a project's folder, so its real path decides.
+  const folder = (await realPath(() => root)) ?? root;
+  const reason =
+    parse(folder).root === folder
+      ? 'the top of a disk'
+      : folder === (await realPath(homedir))
+        ? 'your home folder'
+        : undefined;
+  if (reason == null) return undefined;
+
+  return `wcai needs a project folder, but it started in ${root}, ${reason}. Start it in your project folder instead. If it always starts here, add --root with the project's full path.`;
+}
+
+/** The path without links, or `undefined` when there's no such folder. Not every system has a home folder. */
+async function realPath(path: () => string): Promise<string | undefined> {
+  try {
+    return await realpath(path());
+  } catch {
+    return undefined;
+  }
 }
 
 export interface OpenProject {

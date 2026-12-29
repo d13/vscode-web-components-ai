@@ -4,6 +4,10 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Without `--root`, the MCP server and the other commands no longer search your home folder or a whole disk when they start there, which could be slow and send the names of unrelated projects' dependencies to jsDelivr. They say to start in a project folder, or to add `--root`, instead.
+
 ## [0.3.2] - 2026-12-29
 
 ### Changed

@@ -35,8 +35,20 @@ const stylesheetNote = "This doesn't check whether the library also needs a styl
 
 const readOnly = { readOnlyHint: true, openWorldHint: false };
 
-/** An MCP server answering from the project at `root`, without the manifests in `exclude`, read fresh on every call. */
-export function createServer(root: string, version: string, exclude: readonly string[] = []): McpServer {
+/**
+ * An MCP server answering from the project at `root`, without the manifests in `exclude`, read fresh on every call.
+ * With a `problem`, every call fails with it instead.
+ */
+export function createServer(
+  root: string,
+  version: string,
+  exclude: readonly string[] = [],
+  problem?: string,
+): McpServer {
+  const open = async (): Promise<OpenProject> => {
+    if (problem != null) throw new Error(problem);
+    return openProject(root, exclude);
+  };
   const server = new McpServer({ name: 'wcai', version }, { capabilities: { tools: {} } });
 
   server.registerTool(
@@ -50,7 +62,7 @@ export function createServer(root: string, version: string, exclude: readonly st
       annotations: readOnly,
     },
     async () => {
-      const { project, displayPath } = await openProject(root, exclude);
+      const { project, displayPath } = await open();
       const libraries = (await project.libraries()).map(l => ({ ...l, manifest: displayPath(l.manifest) }));
       return result({
         libraries,
@@ -81,7 +93,7 @@ export function createServer(root: string, version: string, exclude: readonly st
       annotations: readOnly,
     },
     async ({ query, limit }) => {
-      const { project, withMissingNote } = await openProject(root, exclude);
+      const { project, withMissingNote } = await open();
       const found = await project.findComponents(query, limit);
       if (found.total > 0) return result(found);
 
@@ -107,7 +119,7 @@ export function createServer(root: string, version: string, exclude: readonly st
       annotations: readOnly,
     },
     async ({ tagName, sections }): Promise<CallToolResult> => {
-      const { project, withMissingNote } = await openProject(root, exclude);
+      const { project, withMissingNote } = await open();
       const component = await project.getComponent(tagName, sections);
       if (component == null) return notFound(tagName, withMissingNote);
       return result(component);
@@ -135,7 +147,7 @@ export function createServer(root: string, version: string, exclude: readonly st
       annotations: readOnly,
     },
     async ({ tagName }): Promise<CallToolResult> => {
-      const { project, withMissingNote } = await openProject(root, exclude);
+      const { project, withMissingNote } = await open();
       const setup = await project.getSetup(tagName);
       if (setup == null) return notFound(tagName, withMissingNote);
       return result(setup.import ? { ...setup, note: stylesheetNote } : setup);
@@ -168,7 +180,7 @@ export function createServer(root: string, version: string, exclude: readonly st
       annotations: readOnly,
     },
     async ({ tagName }): Promise<CallToolResult> => {
-      const { project, withMissingNote } = await openProject(root, exclude);
+      const { project, withMissingNote } = await open();
       const found = await project.getUsage(tagName);
       if (found == null) return notFound(tagName, withMissingNote);
       return result(found);
@@ -189,7 +201,7 @@ export function createServer(root: string, version: string, exclude: readonly st
       annotations: readOnly,
     },
     async ({ tagName, limit }): Promise<CallToolResult> => {
-      const { project, withMissingNote } = await openProject(root, exclude);
+      const { project, withMissingNote } = await open();
       if (await project.isExcluded(tagName)) return notFound(tagName, withMissingNote);
       return result(await project.findUsages(tagName, limit));
     },
