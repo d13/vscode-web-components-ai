@@ -207,7 +207,8 @@ For a server started by hand, `--exclude <library>` does the same. Repeat it for
 
 - **When a superclass can't be found**, a note says that the list may be incomplete and names it.
 - **A library you exclude** still completes the components that extend its own, so you can hide a library and offer only your wrappers.
-- **A manifest that already lists inherited members** is used as it is.
+- **A component whose manifest entry already lists inherited members** keeps that list for parents in the same manifest. Some analyzers leave inherited slots and CSS parts out of it.
+- **With pnpm**, a library's own superclass in another package may not be found.
 - **A component that renders another one inside it** doesn't inherit its API, so its manifest has to list the attributes and slots it passes on.
 
 ## Dependencies that aren't installed
