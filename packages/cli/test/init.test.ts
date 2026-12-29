@@ -37,7 +37,9 @@ describe('init', () => {
 
     assert.deepEqual(outcomes(changes), { '.mcp.json': 'added', 'AGENTS.md': 'added' });
     assert.deepEqual(JSON.parse(await read('.mcp.json')), { mcpServers: { wcai: serverCommand } });
-    assert.match(await read('AGENTS.md'), /find_components/);
+    const instructions = await read('AGENTS.md');
+    assert.match(instructions, /find_components/);
+    assert.match(instructions, /They don't say whether a library also needs a stylesheet or theme, so check its docs/);
   });
 
   it('configures the agents the project already uses', async () => {

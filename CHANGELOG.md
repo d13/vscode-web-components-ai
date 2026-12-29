@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Changed
 
-- `get_setup` reminds agents to check whether the library also needs a stylesheet or theme.
+- `get_setup`, and the block _Set Up Agents…_ adds to AGENTS.md, remind agents to check whether a library also needs a stylesheet or theme. Run _Set Up Agents…_ again to update your block.
 - After setting up Grok Build, _Set Up Agents…_ says to turn the server on under _Customize > MCPs_ in the app, because Grok Build starts it switched off. The guide covers [turning it on](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#grok-build), [allowing the tools without asking](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#allow-the-tools-without-asking), and where `cursor-agent` looks for the config in a monorepo.
 - _Set Up Agents…_ says when a project's configs still have 1.2.1 entries that it left alone, and offers to clean them up.
 

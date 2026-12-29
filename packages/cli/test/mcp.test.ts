@@ -86,6 +86,25 @@ it('sets a project up and serves it from its own folder, as an agent starts it',
   }
 });
 
+it('says nothing about stylesheets when it has no import to give', async () => {
+  const root = await writeProject();
+  const client = new Client({ name: 'wcai-test', version: '0.0.0' });
+  try {
+    await rm(join(root, 'node_modules/@awesome/ui/dialog.js'));
+    await client.connect(
+      new StdioClientTransport({ command: process.execPath, args: [cli, 'mcp', '--root', root, '--offline'] }),
+    );
+    const { structuredContent } = await client.callTool({ name: 'get_setup', arguments: { tagName: 'wa-dialog' } });
+    const setup = structuredContent as Record<string, unknown>;
+    assert.equal(setup.tagName, 'wa-dialog');
+    assert.equal(setup.import, undefined);
+    assert.equal(setup.note, undefined);
+  } finally {
+    await client.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 for (const era of ['modern', 'legacy'] as const) {
   describe(`wcai mcp (${era} client)`, () => {
     let root: string;
