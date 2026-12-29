@@ -1,6 +1,13 @@
+import './support/setup';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { describe, it } from 'node:test';
+import { Uri } from 'vscode';
+import type { Container } from '../../src/container';
+import { trackVersion } from '../../src/upgrade';
 import { getUpgrade, nextMessage } from '../../src/upgrade.utils';
+import { scratch } from './support/project';
+import { state } from './support/vscode';
 
 const nothing = { serverRan: false, hasSettings: false };
 
@@ -64,4 +71,34 @@ describe('nextMessage', () => {
   it('says nothing when nothing is pending', () => {
     assert.equal(nextMessage({ cleanUp: false, whatsNew: false }, true), undefined);
   });
+});
+
+describe("What's New", () => {
+  // vsce packages CHANGELOG.md as changelog.md, and where case matters only one of the names opens.
+  for (const name of ['changelog.md', 'CHANGELOG.md']) {
+    it(`opens ${name}`, async () => {
+      const project = await scratch({ [`extension/${name}`]: '# Change Log' });
+      const stored = new Map<string, unknown>([['version', '1.2.1']]);
+      state.press = ["What's New"];
+      await trackVersion({
+        context: {
+          ...project.container.context,
+          extension: { packageJSON: { version: '2.0.0' } },
+          extensionUri: Uri.file(project.path('extension')),
+          globalState: { setKeysForSync: () => {} },
+        },
+        prerelease: false,
+        storage: {
+          get: (key: string) => stored.get(key),
+          store: (key: string, value: unknown) => Promise.resolve(stored.set(key, value)),
+          delete: (key: string) => Promise.resolve(stored.delete(key)),
+        },
+        version: '2.0.0',
+      } as unknown as Container);
+
+      const preview = state.commands.find(c => c.command === 'markdown.showPreview');
+      assert.equal(await readFile((preview?.args[0] as Uri).fsPath, 'utf8'), '# Change Log');
+      await project.remove();
+    });
+  }
 });

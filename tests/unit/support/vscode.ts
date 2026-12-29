@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -8,6 +8,7 @@ export const state = {
   workspaceFile: undefined as Uri | undefined,
   remoteName: undefined as string | undefined,
   opened: [] as string[],
+  commands: [] as { command: string; args: unknown[] }[],
   /** Settings by their full name, at each level. */
   global: {} as Record<string, unknown>,
   workspace: {} as Record<string, unknown>,
@@ -34,6 +35,7 @@ export function reset(): void {
     press: [],
     clipboard: '',
     opened: [],
+    commands: [],
   });
 }
 
@@ -173,7 +175,13 @@ export const vscode = {
   TreeItem,
   TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
   Uri,
-  commands: { executeCommand: () => Promise.resolve(), registerCommand: noEvent },
+  commands: {
+    executeCommand: (command: string, ...args: unknown[]) => {
+      state.commands.push({ command, args });
+      return Promise.resolve();
+    },
+    registerCommand: noEvent,
+  },
   env: {
     appName: 'Code',
     get remoteName() {
@@ -198,6 +206,7 @@ export const vscode = {
     /** Accepts what's ticked to start with. */
     showQuickPick: (items: { picked?: boolean }[]) => Promise.resolve(items.filter(i => i.picked)),
     showWarningMessage: showMessage,
+    state: { focused: true },
   },
   workspace: {
     get workspaceFolders() {
@@ -212,7 +221,7 @@ export const vscode = {
       onDidDelete: noEvent,
       dispose: () => {},
     }),
-    fs: { readFile: (uri: Uri) => readFile(uri.fsPath) },
+    fs: { readFile: (uri: Uri) => readFile(uri.fsPath), stat: (uri: Uri) => stat(uri.fsPath) },
     getConfiguration,
     onDidChangeConfiguration: configurationChanged.event,
     onDidChangeWorkspaceFolders: noEvent,

@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 ### Fixed
 
 - The log names the editor instead of saying "undefined".
+- _What's New_, in the message after an upgrade, opens the changelog on Linux too.
 
 ## [1.3.3] - 2026-12-28
 

@@ -3,6 +3,7 @@ import type { Container } from './container';
 import { hasOldServers, hasOldServerSettings } from './mcp/legacy';
 import { executeCommand, executeCoreCommand } from './system/command';
 import { Logger } from './system/logger';
+import { exists } from './system/uris';
 import { compare } from './system/version';
 import { getUpgrade, nextMessage } from './upgrade.utils';
 
@@ -88,7 +89,7 @@ async function showCleanUpMessage(context: Container['context']): Promise<void> 
   );
 
   if (choice === cleanUp) void executeCommand('wcai.mcp.cleanUp');
-  else if (choice === whatsNew) showWhatsNew(context);
+  else if (choice === whatsNew) await showWhatsNew(context);
 }
 
 async function showWhatsNewMessage(context: Container['context']): Promise<void> {
@@ -97,9 +98,12 @@ async function showWhatsNewMessage(context: Container['context']): Promise<void>
     `Web Component AI Tools was updated to ${context.extension.packageJSON.version}.`,
     whatsNew,
   );
-  if (choice === whatsNew) showWhatsNew(context);
+  if (choice === whatsNew) await showWhatsNew(context);
 }
 
-function showWhatsNew(context: Container['context']): void {
-  void executeCoreCommand('markdown.showPreview', Uri.joinPath(context.extensionUri, 'CHANGELOG.md'));
+async function showWhatsNew(context: Container['context']): Promise<void> {
+  // vsce gives the file a lower-case name in the package, and case matters on Linux.
+  const packaged = Uri.joinPath(context.extensionUri, 'changelog.md');
+  const changelog = (await exists(packaged)) ? packaged : Uri.joinPath(context.extensionUri, 'CHANGELOG.md');
+  void executeCoreCommand('markdown.showPreview', changelog);
 }
