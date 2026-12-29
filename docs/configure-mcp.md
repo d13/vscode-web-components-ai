@@ -188,7 +188,7 @@ For a server started by hand, `--exclude <library>` does the same. Repeat it for
 
 ## Dependencies that aren't installed
 
-When a dependency isn't in `node_modules`, as in a fresh clone, the server reads its manifest from [jsDelivr](https://www.jsdelivr.com/) at the version in `package-lock.json`, or the range in `package.json`. jsDelivr sees the names of those dependencies. To turn this off for everyone on the project, and every agent, turn on `wcai.mcp.offline` in the project's `.vscode/settings.json`. This needs a version of `@wc-ai/cli` after 0.3.0, which ignores it:
+When a dependency isn't in `node_modules`, as in a fresh clone, the server reads its manifest from [jsDelivr](https://www.jsdelivr.com/) at the version in `package-lock.json`, or the range in `package.json`. jsDelivr sees the names of those dependencies. To turn this off for everyone on the project, and every agent, turn on `wcai.mcp.offline` in the project's `.vscode/settings.json`. This needs `@wc-ai/cli` 0.3.1 or later:
 
 ```json
 { "wcai.mcp.offline": true }

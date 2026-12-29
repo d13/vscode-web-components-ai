@@ -6,10 +6,14 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-12-28
+
+This pre-release stops VS Code listing the MCP server twice in projects set up for Claude Code, and lets a project turn off jsDelivr lookups for every agent.
+
 ### Changed
 
-- The MCP server is named `wcai` in VS Code, the name _Set Up Agents…_ gives it. In a project with a `wcai` server in `.mcp.json`, VS Code now uses one of the two, so chat doesn't get every tool twice. The guide says [which one, and how to switch](docs/configure-mcp.md#when-the-project-also-has-mcpjson). VS Code's own chat uses the one in `.mcp.json`, which doesn't read your user settings, so if you turned on `wcai.mcp.offline` there, turn it on in the project's settings too, or switch to the extension's server. If you had allowed or turned off the tools, you may need to do that again.
-- `wcai.mcp.offline` in a project's `.vscode/settings.json` applies to every agent, once they run the next version of `@wc-ai/cli`.
+- The MCP server is named `wcai` in VS Code, the name _Set Up Agents…_ gives it. In a project with a `wcai` server in `.mcp.json`, VS Code now uses one of the two, so chat doesn't get every tool twice. The guide says [which one, and how to switch](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#when-the-project-also-has-mcpjson). VS Code's own chat uses the one in `.mcp.json`, which doesn't read your user settings, so if you turned on `wcai.mcp.offline` there, turn it on in the project's settings too, or switch to the extension's server. If you had allowed or turned off the tools, you may need to do that again.
+- `wcai.mcp.offline` in a project's `.vscode/settings.json` applies to every agent. This needs `@wc-ai/cli` 0.3.1 or later.
 
 ## [1.3.2] - 2026-12-28
 
@@ -174,7 +178,8 @@ This pre-release is a preview of 2.0. It replaces the in-process HTTP and SSE MC
 
 - Initial development of the project, super basic functionality.
 
-[unreleased]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.2...HEAD
+[unreleased]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.3...HEAD
+[1.3.3]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/d13/vscode-web-components-ai/compare/v1.2.1...v1.3.0
