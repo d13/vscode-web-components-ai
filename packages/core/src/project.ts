@@ -1,9 +1,11 @@
 import type { Component } from '@wc-toolkit/cem-utilities';
 import { getComponentPublicMethods, getComponentPublicProperties } from '@wc-toolkit/cem-utilities';
 import type { DiscoverOptions, Discovery } from './discovery.js';
-import { discoverManifests } from './discovery.js';
+import { discoverManifests, findDependencyManifest } from './discovery.js';
 import type { Host, Logger } from './host.js';
 import { resolveInPackage } from './host.js';
+import type { ClassReference, Parent } from './inheritance.js';
+import { parseReference, withInherited } from './inheritance.js';
 import { ManifestReader } from './reader.js';
 import { registryUrl } from './registry.js';
 import { builtFirst, exportedSubpath, modulePathCandidates } from './setup.js';
@@ -82,8 +84,21 @@ export type ComponentDescription = ComponentSummary & {
   modulePath?: string;
 } & Partial<Record<ComponentSection, ApiEntry[]>>;
 
+/** Where a class was found, for finding the parents it names. */
+interface ClassLocation {
+  reader: ManifestReader;
+  packageName?: string;
+  /** Its package's `package.json`, or the manifest when no package points to it. */
+  packageJson: string;
+  /** The project folder it was found from. */
+  folder: string;
+}
+
 /** The components a project can use: its own manifests and its dependencies'. */
 export class Project {
+  /** Readers for packages that only a component's parents are in, by manifest URI. */
+  private readonly _parentReaders = new Map<string, ManifestReader>();
+
   private constructor(
     private readonly _host: Host,
     private readonly _folders: string[],
@@ -184,16 +199,22 @@ export class Project {
     return undefined;
   }
 
-  /** The component with this tag name, with only the requested sections (all by default). With `manifest`, looks only there. */
+  /**
+   * The component with this tag name and what it inherits, with only the requested sections (all by
+   * default). With `manifest`, looks only there.
+   */
   async getComponent(
     tagName: string,
     sections: readonly ComponentSection[] = componentSections,
     manifest?: string,
   ): Promise<ComponentDescription | undefined> {
     for (const reader of this.readersFor(manifest)) {
-      const component = await reader.getComponentByTagName(tagName);
-      if (component == null) continue;
+      const declared = await reader.getComponentByTagName(tagName);
+      if (declared == null) continue;
 
+      const { component } = await withInherited(declared, this.locate(reader), (reference, from) =>
+        this.findParent(reference, from),
+      );
       const description: ComponentDescription = {
         tagName,
         name: component.name,
@@ -324,6 +345,56 @@ export class Project {
       return usage;
     }
     return undefined;
+  }
+
+  private locate(reader: ManifestReader): ClassLocation {
+    const sources = this.discovery.sources.get(reader.uri) ?? [];
+    const source = sources.find(s => !s.isLocal && s.packageJson != null) ?? sources.find(s => s.isLocal);
+    return {
+      reader,
+      packageName: source?.packageName,
+      packageJson: source?.packageJson ?? reader.uri,
+      folder: source?.folder ?? new URL('./', reader.uri).href,
+    };
+  }
+
+  /**
+   * The class a manifest names as a parent: in the same manifest, or in the package it's imported
+   * from, even one that's excluded, since only its own components are left out. Looks up nothing
+   * on the registry that discovery didn't.
+   */
+  private async findParent(
+    reference: ClassReference,
+    from: Parent<ClassLocation>,
+  ): Promise<Parent<ClassLocation> | undefined> {
+    const { packageName, path } = parseReference(reference);
+    const find = async (location: ClassLocation) => {
+      const declaration = await location.reader.findClass(reference.name ?? '', path, from.declaration);
+      return declaration != null ? { declaration, location } : undefined;
+    };
+    if (packageName == null || packageName === from.location.packageName) return find(from.location);
+
+    const installed = await this.findInstalled(packageName, from.location);
+    if (installed !== null) return installed != null ? find(installed) : undefined;
+
+    const discovered = this._readers.map(r => this.locate(r)).filter(l => l.packageName === packageName);
+    if (discovered.length === 1) return find(discovered[0]);
+    // Path aliases can look like packages, such as `@components/base.js`.
+    return discovered.length === 0 ? find(from.location) : undefined;
+  }
+
+  /** `undefined` when the package is installed without a manifest, and `null` when it isn't installed. */
+  private async findInstalled(packageName: string, from: ClassLocation): Promise<ClassLocation | undefined | null> {
+    const found = await findDependencyManifest(this._host, from.packageJson, packageName, from.folder);
+    if (found == null) return found;
+
+    const { uri, packageJson } = found;
+    let reader = this._readers.find(r => r.uri === uri) ?? this._parentReaders.get(uri);
+    if (reader == null) {
+      reader = new ManifestReader(this._host, uri);
+      this._parentReaders.set(uri, reader);
+    }
+    return { reader, packageName: found.packageName, packageJson, folder: from.folder };
   }
 
   private readersFor(manifest: string | undefined): ManifestReader[] {

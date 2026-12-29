@@ -4,6 +4,10 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `get_component` and `wcai get` include what a component inherits from its superclasses and mixins, in the same manifest or in another package's, such as your own button extending a library's. Material Web's components now have their attributes, properties, methods and events. A manifest that already lists inherited members gives the same result as before.
+
 ### Fixed
 
 - Without `--root`, the MCP server and the other commands no longer search your home folder or a whole disk when they start there, which could be slow and send the names of unrelated projects' dependencies to jsDelivr. They say to start in a project folder, or to add `--root`, instead.

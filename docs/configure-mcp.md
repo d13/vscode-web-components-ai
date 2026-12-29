@@ -201,6 +201,14 @@ Each entry is a package name, a manifest's path relative to the project folder, 
 
 For a server started by hand, `--exclude <library>` does the same. Repeat it for more.
 
+## Components that extend another one
+
+`get_component` includes the public API a component inherits from its superclasses and mixins, such as your own button extending Web Awesome's. It follows the ones each manifest names, in the same manifest or in another package's. This needs the next version of `@wc-ai/cli`, after 0.3.2.
+
+- **A library you exclude** still completes the components that extend its own, so you can hide a library and offer only your wrappers.
+- **A manifest that already lists inherited members** is used as it is.
+- **A component that renders another one inside it** doesn't inherit its API, so its manifest has to list the attributes and slots it passes on.
+
 ## Dependencies that aren't installed
 
 When a dependency isn't in `node_modules`, as in a fresh clone, the server reads its manifest from [jsDelivr](https://www.jsdelivr.com/) at the version in `package-lock.json`, or the range in `package.json`. jsDelivr sees the names of those dependencies.

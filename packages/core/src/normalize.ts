@@ -37,7 +37,13 @@ function normalizeDeclaration(declaration: JsonObject): JsonObject[] {
       'parameters' in m ? { ...m, parameters: objects(m.parameters) } : m,
     );
   }
+  if ('superclass' in result) result.superclass = objects([result.superclass]).map(normalizeReference)[0];
+  if ('mixins' in result) result.mixins = objects(result.mixins).map(normalizeReference);
   return [result];
+}
+
+function normalizeReference(reference: JsonObject): JsonObject {
+  return withText(reference, ['name', 'package', 'module']);
 }
 
 /** A copy without the given properties that aren't text. */

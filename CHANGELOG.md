@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+### Added
+
+- The Components view and `get_component` include what a component inherits from its superclasses and mixins, in the same manifest or in another package's, such as your own button extending a library's. Material Web's components now have their attributes, properties, methods and events. The guide has [the details](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#components-that-extend-another-one). Agents that start the server with `npx` need the next version of `@wc-ai/cli`.
+
 ### Fixed
 
 - In Positron, the extension no longer registers its MCP server or says that the editor's chat can use it, because Positron 2026.12 removed that chat. Use _Set Up Agents…_ for Claude Code or Codex.

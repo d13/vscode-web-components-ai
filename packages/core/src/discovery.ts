@@ -208,12 +208,12 @@ interface FoundDependency extends DependencySource {
  * Returns `undefined` when the dependency is installed without a manifest, and `null` when it
  * isn't installed.
  */
-async function findDependencyManifest(
+export async function findDependencyManifest(
   host: Host,
   fromPackageJson: string,
   name: string,
   folder: string,
-  logger: Logger | undefined,
+  logger?: Logger,
 ): Promise<FoundDependency | undefined | null> {
   let dir = new URL('./', fromPackageJson).href;
   while (dir.startsWith(folder)) {

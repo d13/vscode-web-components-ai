@@ -6,8 +6,9 @@ import {
   getComponentPublicMethods,
   getPropertyOnlyFields,
 } from '@wc-toolkit/cem-utilities';
-import type { Package } from 'custom-elements-manifest';
+import type { Declaration, Package } from 'custom-elements-manifest';
 import type { Host, Logger } from './host.js';
+import { findDeclaration } from './inheritance.js';
 import { normalizeManifest } from './normalize.js';
 
 export type SearchMatching = 'strict' | 'all' | 'any';
@@ -82,6 +83,12 @@ export class ManifestReader {
     const component = getComponentByClassName(this.manifest, className);
     if (component !== undefined) this._cachedComponentsByClass.set(className, component);
     return component;
+  }
+
+  /** The class or mixin with this name, from the module at `path` when that's known, other than `self`. */
+  async findClass(name: string, path: string | undefined, self: Declaration): Promise<Declaration | undefined> {
+    if (!(await this.ensureManifest()) || this.manifest === undefined) return undefined;
+    return findDeclaration(this.manifest, name, path, self);
   }
 
   async searchComponents(query: string, matching?: SearchMatching): Promise<Component[]> {

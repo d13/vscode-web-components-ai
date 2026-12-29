@@ -64,6 +64,8 @@ Agents can also ask before each tool call. The tools are marked read-only, but t
 
 The server speaks MCP 2026-07-28 and the 2025 revisions over stdio, and reads the project fresh on every call.
 
+`get_component` and `wcai get` include the public API a component inherits from the superclasses and mixins its manifest names, in the same manifest or in another package's.
+
 ## Commands
 
 ```sh
