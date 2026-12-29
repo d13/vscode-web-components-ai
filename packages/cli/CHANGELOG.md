@@ -4,6 +4,10 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `wcai.mcp.offline` in a project's `.vscode/settings.json` turns off looking up dependencies on jsDelivr, as `--offline` does. They aren't looked up either while that file can't be read.
+
 ## [0.3.0] - 2026-12-28
 
 ### Added

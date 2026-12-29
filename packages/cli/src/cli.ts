@@ -2,12 +2,13 @@
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
-import type { ComponentDescription, ComponentSection, Project } from '@wc-ai/core';
+import type { ComponentDescription, ComponentSection } from '@wc-ai/core';
 import { componentSections } from '@wc-ai/core';
 import type { AgentId } from './init.js';
 import { agentIds, init } from './init.js';
 import { createServer } from './mcp.js';
-import { openProject, registry, resolveRoot, withMissingNote } from './project.js';
+import type { OpenProject } from './project.js';
+import { openProject, registry, resolveRoot } from './project.js';
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
   version: string;
@@ -92,11 +93,11 @@ async function main(argv: string[]): Promise<number> {
       const limit = values.limit != null ? Number.parseInt(values.limit, 10) : 10;
       if (!Number.isInteger(limit) || limit < 1) return fail(`--limit must be a positive whole number`);
 
-      const { project } = await openProject(root, values.exclude);
+      const { project, withMissingNote } = await openProject(root, values.exclude);
       const found = await project.findComponents(args.join(' '), limit);
       print(found, () => {
         if (found.total === 0) {
-          const next = withMissingNote('Try other words, or run wcai search on its own to list components.', project);
+          const next = withMissingNote('Try other words, or run wcai search on its own to list components.');
           return `No matching components. ${next}`;
         }
         const lines = found.components.map(
@@ -119,9 +120,9 @@ async function main(argv: string[]): Promise<number> {
       if (unknown?.length) return fail(`Unknown sections: ${unknown.join(', ')}`);
       const sections = requested as ComponentSection[] | undefined;
 
-      const { project } = await openProject(root, values.exclude);
+      const { project, withMissingNote } = await openProject(root, values.exclude);
       const component = await project.getComponent(tagName, sections);
-      if (component == null) return failNotFound(tagName, project);
+      if (component == null) return failNotFound(tagName, withMissingNote);
 
       print(component, () => formatComponent(component));
       return 0;
@@ -131,9 +132,9 @@ async function main(argv: string[]): Promise<number> {
       const [tagName] = args;
       if (!tagName) return fail('setup needs a tag name, such as wcai setup wa-dialog');
 
-      const { project } = await openProject(root, values.exclude);
+      const { project, withMissingNote } = await openProject(root, values.exclude);
       const setup = await project.getSetup(tagName);
-      if (setup == null) return failNotFound(tagName, project);
+      if (setup == null) return failNotFound(tagName, withMissingNote);
 
       print(setup, () =>
         [
@@ -150,9 +151,9 @@ async function main(argv: string[]): Promise<number> {
       const [tagName] = args;
       if (!tagName) return fail('usage needs a tag name, such as wcai usage wa-dialog');
 
-      const { project } = await openProject(root, values.exclude);
+      const { project, withMissingNote } = await openProject(root, values.exclude);
       const usage = await project.getUsage(tagName);
-      if (usage == null) return failNotFound(tagName, project);
+      if (usage == null) return failNotFound(tagName, withMissingNote);
 
       print(usage, () => {
         const lines = [`<${usage.tagName}> from ${usage.library}`];
@@ -219,8 +220,8 @@ function formatComponent(component: ComponentDescription): string {
   return lines.join('\n');
 }
 
-function failNotFound(tagName: string, project: Project): number {
-  return fail(`No component with the tag name ${tagName}. ${withMissingNote('Try wcai search.', project)}`);
+function failNotFound(tagName: string, withMissingNote: OpenProject['withMissingNote']): number {
+  return fail(`No component with the tag name ${tagName}. ${withMissingNote('Try wcai search.')}`);
 }
 
 function fail(message: string): number {

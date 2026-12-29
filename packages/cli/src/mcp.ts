@@ -1,9 +1,9 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { McpServer } from '@modelcontextprotocol/server';
-import type { Project } from '@wc-ai/core';
 import { componentSections } from '@wc-ai/core';
 import { z } from 'zod';
-import { openProject, withMissingNote } from './project.js';
+import type { OpenProject } from './project.js';
+import { openProject } from './project.js';
 
 const apiEntry = z.object({
   name: z.string(),
@@ -79,12 +79,12 @@ export function createServer(root: string, version: string, exclude: readonly st
       annotations: readOnly,
     },
     async ({ query, limit }) => {
-      const { project } = await openProject(root, exclude);
+      const { project, withMissingNote } = await openProject(root, exclude);
       const found = await project.findComponents(query, limit);
       if (found.total > 0) return result(found);
 
       const advice = query.trim() ? 'Try other words for it, or an empty query to list every component.' : '';
-      return result({ ...found, hint: withMissingNote(advice, project).trim() || undefined });
+      return result({ ...found, hint: withMissingNote(advice).trim() || undefined });
     },
   );
 
@@ -105,9 +105,9 @@ export function createServer(root: string, version: string, exclude: readonly st
       annotations: readOnly,
     },
     async ({ tagName, sections }): Promise<CallToolResult> => {
-      const { project } = await openProject(root, exclude);
+      const { project, withMissingNote } = await openProject(root, exclude);
       const component = await project.getComponent(tagName, sections);
-      if (component == null) return notFound(tagName, project);
+      if (component == null) return notFound(tagName, withMissingNote);
       return result(component);
     },
   );
@@ -132,9 +132,9 @@ export function createServer(root: string, version: string, exclude: readonly st
       annotations: readOnly,
     },
     async ({ tagName }): Promise<CallToolResult> => {
-      const { project } = await openProject(root, exclude);
+      const { project, withMissingNote } = await openProject(root, exclude);
       const setup = await project.getSetup(tagName);
-      if (setup == null) return notFound(tagName, project);
+      if (setup == null) return notFound(tagName, withMissingNote);
       return result(setup);
     },
   );
@@ -165,9 +165,9 @@ export function createServer(root: string, version: string, exclude: readonly st
       annotations: readOnly,
     },
     async ({ tagName }): Promise<CallToolResult> => {
-      const { project } = await openProject(root, exclude);
+      const { project, withMissingNote } = await openProject(root, exclude);
       const found = await project.getUsage(tagName);
-      if (found == null) return notFound(tagName, project);
+      if (found == null) return notFound(tagName, withMissingNote);
       return result(found);
     },
   );
@@ -186,8 +186,8 @@ export function createServer(root: string, version: string, exclude: readonly st
       annotations: readOnly,
     },
     async ({ tagName, limit }): Promise<CallToolResult> => {
-      const { project } = await openProject(root, exclude);
-      if (await project.isExcluded(tagName)) return notFound(tagName, project);
+      const { project, withMissingNote } = await openProject(root, exclude);
+      if (await project.isExcluded(tagName)) return notFound(tagName, withMissingNote);
       return result(await project.findUsages(tagName, limit));
     },
   );
@@ -195,8 +195,8 @@ export function createServer(root: string, version: string, exclude: readonly st
   return server;
 }
 
-function notFound(tagName: string, project: Project): CallToolResult {
-  const next = withMissingNote('Use find_components to search.', project);
+function notFound(tagName: string, withMissingNote: OpenProject['withMissingNote']): CallToolResult {
+  const next = withMissingNote('Use find_components to search.');
   return { isError: true, content: [{ type: 'text', text: `No component with the tag name ${tagName}. ${next}` }] };
 }
 

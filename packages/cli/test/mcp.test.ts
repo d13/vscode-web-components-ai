@@ -319,6 +319,6 @@ describe('excluded libraries', () => {
     await writeSettings('{ "wcai.manifests.exclude": [');
     const { stdout, stderr } = run('list');
     assert.match(stdout, /@awesome\/ui/);
-    assert.match(stderr, /Unable to read excludes/);
+    assert.match(stderr, /Unable to read settings/);
   });
 });
