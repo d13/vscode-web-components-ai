@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "description": "Gives agents the web components a project depends on, from its Custom Elements Manifests: what exists, each component's API, examples and the import to load it.",
   "author": { "name": "Keith Daulton" },
-  "homepage": "https://github.com/d13/vscode-web-components-ai",
+  "homepage": "https://d13.github.io/projects/web-component-ai-tools/",
   "repository": "https://github.com/d13/vscode-web-components-ai",
   "license": "SEE LICENSE IN LICENSE",
   "keywords": ["web-components", "custom-elements", "custom-elements-manifest", "mcp"]
