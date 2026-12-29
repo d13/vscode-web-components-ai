@@ -7,6 +7,8 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 ### Fixed
 
 - Without `--root`, the MCP server and the other commands no longer search your home folder or a whole disk when they start there, which could be slow and send the names of unrelated projects' dependencies to jsDelivr. They say to start in a project folder, or to add `--root`, instead.
+- Fewer private package names are sent to jsDelivr. In a project with a `package-lock.json`, dependencies that aren't installed are looked up there only when that file shows they come from npm's public registry. Excluded libraries aren't looked up either. Without a `package-lock.json`, or for private packages hosted on npmjs.org itself, exclude them or use `--offline` to keep their names private. When this leaves libraries out, the note about missing ones says so.
+- A project in a subfolder uses its own `package-lock.json` for the versions it looks up.
 
 ## [0.3.2] - 2026-12-29
 

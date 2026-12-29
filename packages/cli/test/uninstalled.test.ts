@@ -130,6 +130,27 @@ describe("dependencies that aren't installed", () => {
     }
   });
 
+  it("are said not to be looked up when package-lock.json doesn't show they're public", async () => {
+    const lockfile = join(root, 'package-lock.json');
+    const write = (resolved: string) =>
+      writeFile(lockfile, JSON.stringify({ packages: { 'node_modules/ui': { version: '1.0.0', resolved } } }));
+    const unconfirmed = /no `node_modules` folder.*`package-lock\.json` doesn't show as public aren't looked up/;
+    try {
+      await write('https://npm.acme.example/ui/-/ui-1.0.0.tgz');
+      assert.match(JSON.stringify((await call('get_component', { tagName: 'ui-card' })).content), unconfirmed);
+      assert.match(run('get', 'ui-card').stderr, unconfirmed);
+      assert.doesNotMatch(run('get', 'ui-card', '--offline').stderr, /doesn't show as public/);
+
+      await write('https://registry.npmjs.org/ui/-/ui-1.0.0.tgz');
+      assert.equal(run('get', 'ui-card').status, 0);
+      const other = run('get', 'ui-other').stderr;
+      assert.match(other, /no `node_modules` folder/);
+      assert.doesNotMatch(other, /doesn't show as public/);
+    } finally {
+      await rm(lockfile);
+    }
+  });
+
   it('are given as the reason a search finds nothing', async () => {
     const found = (await call('find_components', { query: 'card' }, '--offline')).structuredContent;
     assert.match((found as { hint: string }).hint, /other words.*no `node_modules` folder.*offline mode/i);

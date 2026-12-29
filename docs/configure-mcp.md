@@ -203,7 +203,16 @@ For a server started by hand, `--exclude <library>` does the same. Repeat it for
 
 ## Dependencies that aren't installed
 
-When a dependency isn't in `node_modules`, as in a fresh clone, the server reads its manifest from [jsDelivr](https://www.jsdelivr.com/) at the version in `package-lock.json`, or the range in `package.json`. jsDelivr sees the names of those dependencies. To turn this off for everyone on the project, and every agent, turn on `wcai.mcp.offline` in the project's `.vscode/settings.json`. This needs `@wc-ai/cli` 0.3.1 or later:
+When a dependency isn't in `node_modules`, as in a fresh clone, the server reads its manifest from [jsDelivr](https://www.jsdelivr.com/) at the version in `package-lock.json`, or the range in `package.json`. jsDelivr sees the names of those dependencies.
+
+The names of private packages stay private in most npm projects:
+
+- **With a `package-lock.json` in the project folder:** jsDelivr is asked only for packages which that file shows come from npm's public registry. Others, such as those from a private registry or a git repository, or not in the file yet, appear once they're installed. This needs the next version of `@wc-ai/cli`, after 0.3.2.
+- **Excluded libraries:** jsDelivr isn't asked for them. This needs the next version too.
+- **Private packages hosted on npmjs.org:** the server can't tell that they're private, so exclude them or turn on offline mode.
+- **Without a `package-lock.json`, as with pnpm or Yarn:** jsDelivr is asked for every package, so exclude the private ones or turn on offline mode.
+
+To turn off these lookups for everyone on the project, and every agent, turn on `wcai.mcp.offline` in the project's `.vscode/settings.json`. This needs `@wc-ai/cli` 0.3.1 or later:
 
 ```json
 { "wcai.mcp.offline": true }

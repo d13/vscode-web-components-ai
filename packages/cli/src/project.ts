@@ -78,7 +78,11 @@ export async function openProject(root: string, exclude: readonly string[] = [])
       if (project.discovery.uninstalledFolders.length === 0) return advice;
 
       const note = `${advice} This project has no \`node_modules\` folder, so some libraries may be missing.`;
-      if (online) return note;
+      if (online) {
+        return project.discovery.hasUnconfirmed
+          ? `${note} Libraries that \`package-lock.json\` doesn't show as public aren't looked up. Install the dependencies to see them.`
+          : note;
+      }
       return registry.enabled && settings.unreadable
         ? `${note} The project's .vscode/settings.json couldn't be read, so they weren't looked up on jsDelivr, in case it turns on offline mode.`
         : `${note} Offline mode (--offline, WCAI_OFFLINE=1 or the wcai.mcp.offline setting) stops them being looked up on jsDelivr.`;

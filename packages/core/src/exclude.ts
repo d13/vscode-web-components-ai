@@ -40,6 +40,19 @@ export function findExcluded(discovery: Excludable, exclude: readonly string[], 
   return excluded;
 }
 
+/** The packages that `exclude` names for a project folder: by name, or by where they'd be installed in it. */
+export function excludedPackages(exclude: readonly string[], folder: string): Set<string> {
+  const root = comparable(withSlash(folder));
+  return new Set(
+    exclude.map(entry => {
+      if (!isUri(entry)) return installedPackage(normalizePath(entry)) ?? entry;
+
+      const uri = comparable(entry);
+      return (uri.startsWith(root) ? installedPackage(uri) : undefined) ?? entry;
+    }),
+  );
+}
+
 /**
  * What to write to a folder's settings to exclude a manifest: for everyone on the project, its
  * package name, or its path in the folder when it has no package; for one user, its URI there.

@@ -1,4 +1,4 @@
-import { findExcluded } from './exclude.js';
+import { excludedPackages, findExcluded } from './exclude.js';
 import type { CancellationSignal, Host, Logger } from './host.js';
 import { resolveInPackage } from './host.js';
 import { registryPackageJson, registryUrl } from './registry.js';
@@ -27,6 +27,8 @@ export interface Discovery {
   excluded: string[];
   /** Folders whose `package.json` declares dependencies but that have no `node_modules`. */
   uninstalledFolders: string[];
+  /** Whether dependencies weren't looked up because a `package-lock.json` doesn't show they're public. */
+  hasUnconfirmed: boolean;
 }
 
 export interface DiscoverOptions {
@@ -34,8 +36,10 @@ export interface DiscoverOptions {
   signal?: CancellationSignal;
   /**
    * Fetch the manifests of dependencies that aren't installed from the registry CDN, at the
-   * version in `package-lock.json` or the declared range. Needs a host that reads `https:` URIs,
-   * such as one wrapped with `withRegistry`.
+   * version in `package-lock.json` or the declared range. Packages that `exclude` names, or that
+   * a `package-lock.json` doesn't show are from npm's public registry, aren't asked for, so their
+   * names stay private. Needs a host that reads `https:` URIs, such as one wrapped with
+   * `withRegistry`.
    */
   registry?: boolean;
   /** Manifests to leave out, each by URI, path relative to the project folder, or package name. */
@@ -68,11 +72,13 @@ export async function discoverManifests(
   const canonical = new Map<string, DependencySource>();
   const links = new Map<string, string[]>();
   const uninstalledFolders: string[] = [];
+  let hasUnconfirmed = false;
 
   // A workspace links its own packages into node_modules too, and those are found by comparing them.
   const roots = folders.map(f => (f.endsWith('/') ? f : `${f}/`));
   const packages = new Map<string, ProjectPackage[]>();
   const locals = new Map<string, DependencySource[]>();
+  const ownNames = new Set<string>();
   const notOnRegistry = new Set<string>();
   for (const folder of roots) {
     const inFolder: ProjectPackage[] = [];
@@ -88,6 +94,7 @@ export async function discoverManifests(
 
       const { name, version } = packageData;
       if (name == null) continue;
+      ownNames.add(name);
       if (manifest != null || packageData.private === true) notOnRegistry.add(name);
       if (manifest == null) continue;
 
@@ -105,7 +112,8 @@ export async function discoverManifests(
   };
 
   for (const folder of roots) {
-    const locked = options?.registry ? await lockedVersions(host, folder) : undefined;
+    const lockfiles = options?.registry ? await readLockfiles(host, folder, logger) : undefined;
+    const notLookedUp = excludedPackages(options?.exclude ?? [], folder);
     for (const { packageJson, packageData, manifest } of packages.get(folder) ?? []) {
       if (signal?.aborted) return undefined;
 
@@ -117,8 +125,16 @@ export async function discoverManifests(
       const found = await mapWithConcurrency(Object.keys(declared), packageReadConcurrency, async name => {
         if (signal?.aborted) return undefined;
         const installed = await findDependencyManifest(host, packageJson, name, folder, logger);
-        if (installed !== null || locked == null || notOnRegistry.has(name)) return installed ?? undefined;
-        return findRegistryManifest(host, name, locked.get(name) ?? declared[name], logger);
+        if (installed !== null || lockfiles == null) return installed ?? undefined;
+
+        if (notOnRegistry.has(name) || notLookedUp.has(name)) return undefined;
+
+        const lockfile = lockfiles.find(l => packageJson.startsWith(l.folder));
+        if (lockfile != null && !lockfile.isPublic(name)) {
+          if (!ownNames.has(name)) hasUnconfirmed = true;
+          return undefined;
+        }
+        return findRegistryManifest(host, name, lockfile?.versions.get(name) ?? declared[name], logger);
       });
       for (const dependency of found) {
         if (dependency == null) continue;
@@ -147,7 +163,7 @@ export async function discoverManifests(
 
   const excluded = [...findExcluded({ sources, links }, options?.exclude ?? [])];
   for (const uri of excluded) sources.delete(uri);
-  return { manifests: [...sources.keys()], sources, links, excluded, uninstalledFolders };
+  return { manifests: [...sources.keys()], sources, links, excluded, uninstalledFolders, hasUnconfirmed };
 }
 
 function addSource(sources: Map<string, ManifestSource[]>, source: ManifestSource): void {
@@ -263,22 +279,73 @@ function identify(name: string, version: unknown, packageJson: string, manifest:
   return `${name}@${typeof version === 'string' ? version : ''}/${manifest.slice(new URL('./', packageJson).href.length)}`;
 }
 
-/** Exact versions from the folder's `package-lock.json`, keyed by package name. */
-async function lockedVersions(host: Host, folder: string): Promise<Map<string, string>> {
+interface Lockfile {
+  /** The folder it's in, whose packages it locks. */
+  folder: string;
+  /** Exact versions of the packages installed at its top level, by name. */
+  versions: Map<string, string>;
+  /** Whether it has the package from npm's public registry, and from nowhere else. */
+  isPublic(name: string): boolean;
+}
+
+interface LockedPackage {
+  version?: string;
+  resolved?: string;
+  /** What version 1 lockfiles nest inside each package. */
+  dependencies?: Record<string, LockedPackage>;
+}
+
+/** Every `package-lock.json` in the folder, deepest first, so the first above a package is its own. */
+async function readLockfiles(host: Host, folder: string, logger: Logger | undefined): Promise<Lockfile[]> {
+  // A search can leave out files, as VS Code's does for `files.exclude`, so the folder's own is always read.
+  const uris = new Set([
+    new URL('package-lock.json', folder).href,
+    ...(await host.findFiles(folder, 'package-lock.json')),
+  ]);
+  const lockfiles = await Promise.all([...uris].map(uri => readLockfile(host, uri, logger)));
+  return lockfiles.filter(l => l != null).sort((a, b) => b.folder.length - a.folder.length);
+}
+
+/** Returns `undefined` when there's no such file. One that can't be read shows no package is public. */
+async function readLockfile(host: Host, uri: string, logger: Logger | undefined): Promise<Lockfile | undefined> {
   const versions = new Map<string, string>();
-  try {
-    const text = await host.readText(new URL('package-lock.json', folder).href);
-    const lock = text != null ? (JSON.parse(text) as { packages?: Record<string, { version?: string }> }) : undefined;
-    for (const [path, entry] of Object.entries(lock?.packages ?? {})) {
-      const name = path.startsWith('node_modules/') ? path.slice('node_modules/'.length) : undefined;
-      if (name != null && !name.includes('/node_modules/') && typeof entry.version === 'string') {
-        versions.set(name, entry.version);
-      }
+  const fromNpm = new Set<string>();
+  const fromElsewhere = new Set<string>();
+
+  const add = (name: string, { version, resolved }: LockedPackage, isTopLevel: boolean) => {
+    if (isTopLevel && typeof version === 'string') versions.set(name, version);
+    // Version 1 lockfiles give a git or file dependency's address as its version.
+    const from = resolved ?? (version?.includes(':') ? version : undefined);
+    // An alias has another package's address.
+    if (from != null) (from.startsWith(`https://registry.npmjs.org/${name}/-/`) ? fromNpm : fromElsewhere).add(name);
+  };
+  const addNested = (packages: Record<string, LockedPackage> | undefined, isTopLevel: boolean) => {
+    for (const [name, entry] of Object.entries(packages ?? {})) {
+      add(name, entry, isTopLevel);
+      addNested(entry.dependencies, false);
     }
-  } catch {
-    // An unreadable lockfile falls back to the declared ranges.
+  };
+
+  try {
+    const text = await host.readText(uri);
+    if (text == null) return undefined;
+
+    const lock = JSON.parse(text) as LockedPackage & { packages?: Record<string, LockedPackage> };
+    for (const [path, entry] of Object.entries(lock.packages ?? {})) {
+      const name = path.split('node_modules/').pop();
+      if (name && name !== path) add(name, entry, path === `node_modules/${name}`);
+    }
+    if (lock.packages == null) addNested(lock.dependencies, true);
+  } catch (error) {
+    fromNpm.clear();
+    const message = error instanceof Error ? error.message : String(error);
+    logger?.warn(`Unable to read ${uri}, so its packages aren't looked up on jsDelivr: ${message}`);
   }
-  return versions;
+  return {
+    folder: new URL('./', uri).href,
+    versions,
+    isPublic: name => fromNpm.has(name) && !fromElsewhere.has(name),
+  };
 }
 
 /**

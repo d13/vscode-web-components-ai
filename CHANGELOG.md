@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 ### Fixed
 
 - In Positron, the extension no longer registers its MCP server or says that the editor's chat can use it, because Positron 2026.12 removed that chat. Use _Set Up Agents…_ for Claude Code or Codex.
+- The MCP server sends fewer private package names to jsDelivr. In a project with a `package-lock.json`, dependencies that aren't installed are looked up there only when that file shows they come from npm's public registry. Excluded libraries aren't looked up either. Without a `package-lock.json`, or for private packages hosted on npmjs.org itself, exclude them or turn on `wcai.mcp.offline` to keep their names private. Agents that start the server with `npx` need the next version of `@wc-ai/cli`.
 
 ## [1.3.4] - 2026-12-29
 
