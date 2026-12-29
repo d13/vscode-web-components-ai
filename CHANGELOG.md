@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ### Added
 
-- The Components view and `get_component` include what a component inherits from its superclasses and mixins, in the same manifest or in another package's, such as your own button extending a library's. Material Web's components now have their attributes, properties, methods and events. The guide has [the details](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#components-that-extend-another-one). Agents that start the server with `npx` need the next version of `@wc-ai/cli`.
+- The Components view and `get_component` include what a component inherits from its superclasses and mixins, in the same manifest or in another package's, such as your own button extending a library's. Material Web's components now have their attributes, properties, methods and events. When a superclass from another package can't be found, `get_component` says that the list may be incomplete. The guide has [the details](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#components-that-extend-another-one). Agents that start the server with `npx` need the next version of `@wc-ai/cli`.
 
 ### Fixed
 

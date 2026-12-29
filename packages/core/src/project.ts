@@ -82,6 +82,8 @@ export interface ComponentUsage {
 
 export type ComponentDescription = ComponentSummary & {
   modulePath?: string;
+  /** Why the lists may leave something out. */
+  note?: string;
 } & Partial<Record<ComponentSection, ApiEntry[]>>;
 
 /** Where a class was found, for finding the parents it names. */
@@ -92,6 +94,7 @@ interface ClassLocation {
   packageJson: string;
   /** The project folder it was found from. */
   folder: string;
+  isLocal: boolean;
 }
 
 /** The components a project can use: its own manifests and its dependencies'. */
@@ -212,9 +215,7 @@ export class Project {
       const declared = await reader.getComponentByTagName(tagName);
       if (declared == null) continue;
 
-      const { component } = await withInherited(declared, this.locate(reader), (reference, from) =>
-        this.findParent(reference, from),
-      );
+      const { component, note } = await this.inherit(declared, reader);
       const description: ComponentDescription = {
         tagName,
         name: component.name,
@@ -222,6 +223,7 @@ export class Project {
         library: this.libraryOf(reader),
         modulePath: component.modulePath,
       };
+      if (note != null) description.note = note;
       for (const section of sections) {
         const entries = describeSection(component, section);
         if (entries.length > 0) description[section] = entries;
@@ -347,6 +349,34 @@ export class Project {
     return undefined;
   }
 
+  private async inherit(
+    component: Component,
+    reader: ManifestReader,
+  ): Promise<{ component: Component; note?: string }> {
+    const inherited = await withInherited(component, this.locate(reader), (reference, from) =>
+      this.findParent(reference, from),
+    );
+    if (inherited.missing == null) return { component: inherited.component };
+
+    const { reference, from } = inherited.missing;
+    const { packageName } = parseReference(reference);
+    // A base class left out of its own package's manifest is the library's plumbing.
+    if (packageName == null || packageName === from.packageName) return { component: inherited.component };
+
+    // Another library's own dependencies aren't the project's to install, and may only be out of reach, as with pnpm.
+    const canInstall =
+      from.isLocal &&
+      !this._readers.some(r => this.locate(r).packageName === packageName) &&
+      (await this.findInstalled(packageName, from)) === null;
+    const reason = canInstall
+      ? "which wasn't found in this project's `node_modules`. If it isn't installed, install it to see the rest."
+      : 'which no manifest found here describes.';
+    return {
+      component: inherited.component,
+      note: `This list may be incomplete: the component inherits from ${reference.name} in ${packageName}, ${reason}`,
+    };
+  }
+
   private locate(reader: ManifestReader): ClassLocation {
     const sources = this.discovery.sources.get(reader.uri) ?? [];
     const source = sources.find(s => !s.isLocal && s.packageJson != null) ?? sources.find(s => s.isLocal);
@@ -355,6 +385,7 @@ export class Project {
       packageName: source?.packageName,
       packageJson: source?.packageJson ?? reader.uri,
       folder: source?.folder ?? new URL('./', reader.uri).href,
+      isLocal: source?.packageJson == null || source.isLocal,
     };
   }
 
@@ -394,7 +425,7 @@ export class Project {
       reader = new ManifestReader(this._host, uri);
       this._parentReaders.set(uri, reader);
     }
-    return { reader, packageName: found.packageName, packageJson, folder: from.folder };
+    return { reader, packageName: found.packageName, packageJson, folder: from.folder, isLocal: false };
   }
 
   private readersFor(manifest: string | undefined): ManifestReader[] {

@@ -28,6 +28,7 @@ const library = z.object({
 
 const componentDescription = componentSummary.extend({
   modulePath: z.string().optional(),
+  note: z.string().optional(),
   ...Object.fromEntries(componentSections.map(section => [section, z.array(apiEntry).optional()])),
 });
 

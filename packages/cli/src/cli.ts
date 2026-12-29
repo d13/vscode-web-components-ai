@@ -220,6 +220,7 @@ function formatComponent(component: ComponentDescription): string {
       lines.push(`  ${e.name}${type}${fallback}${e.description ? `  ${e.description}` : ''}`);
     }
   }
+  if (component.note) lines.push('', `Note: ${component.note}`);
   return lines.join('\n');
 }
 

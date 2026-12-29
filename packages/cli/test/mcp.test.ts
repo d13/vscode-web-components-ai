@@ -86,6 +86,39 @@ it('sets a project up and serves it from its own folder, as an agent starts it',
   }
 });
 
+it("completes a wrapper with the API it inherits, and says when it can't", async () => {
+  const root = await writeProject();
+  const superclass = { name: 'WaDialog', package: '@awesome/ui/dialog.js' };
+  const declaration = { kind: 'class', name: 'MyDialog', tagName: 'my-dialog', customElement: true, superclass };
+  const manifest = { modules: [{ kind: 'javascript-module', path: 'my-dialog.js', declarations: [declaration] }] };
+  await writeFile(join(root, 'custom-elements.json'), JSON.stringify(manifest));
+
+  const client = new Client({ name: 'wcai-test', version: '0.0.0' });
+  const args = ['--root', root, '--offline'];
+  const get = async () => {
+    const { structuredContent } = await client.callTool({ name: 'get_component', arguments: { tagName: 'my-dialog' } });
+    const { stdout } = spawnSync(process.execPath, [cli, 'get', 'my-dialog', ...args], { encoding: 'utf8' });
+    return { component: structuredContent as { note?: string; slots?: unknown }, stdout };
+  };
+  try {
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: [cli, 'mcp', ...args] }));
+    const complete = await get();
+    assert.deepEqual(complete.component.slots, [{ name: 'footer' }]);
+    assert.equal(complete.component.note, undefined);
+    assert.match(complete.stdout, /slots:\n {2}footer/);
+    assert.doesNotMatch(complete.stdout, /Note:/);
+
+    await rm(join(root, 'node_modules'), { recursive: true });
+    const incomplete = await get();
+    assert.equal(incomplete.component.slots, undefined);
+    assert.match(incomplete.component.note ?? '', /may be incomplete.*WaDialog in @awesome\/ui/);
+    assert.match(incomplete.stdout, /\nNote: This list may be incomplete/);
+  } finally {
+    await client.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it('says nothing about stylesheets when it has no import to give', async () => {
   const root = await writeProject();
   const client = new Client({ name: 'wcai-test', version: '0.0.0' });

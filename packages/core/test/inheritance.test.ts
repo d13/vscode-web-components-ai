@@ -227,6 +227,7 @@ describe('inherited API', () => {
         );
         const component = await project.getComponent('my-button');
         assert.deepEqual(names(component, 'attributes'), ['variant'], JSON.stringify(superclass));
+        assert.equal(component?.note, undefined);
         await remove?.();
       }
     });
@@ -319,8 +320,43 @@ describe('inherited API', () => {
         { dependencies: ['@acme/ui'], host: withRegistry(nodeHost), registry: true },
       );
       assert.deepEqual(names(await project.getComponent('my-button'), 'attributes'), ['variant']);
-      assert.equal((await project.getComponent('my-other'))?.attributes, undefined);
+      assert.match((await project.getComponent('my-other'))?.note ?? '', /Other in @private\/ui/);
       assert.ok(!asked.some(url => url.includes('@private')), asked.join('\n'));
+    });
+
+    it('says when the list may be incomplete, and how to complete it', async () => {
+      const notInstalled = await open(wrapper(button));
+      assert.equal(
+        (await notInstalled.getComponent('my-button', ['slots']))?.note,
+        "This list may be incomplete: the component inherits from UiButton in @acme/ui, which wasn't found in this project's `node_modules`. If it isn't installed, install it to see the rest.",
+      );
+      await remove?.();
+
+      const notDescribed = await open({ ...wrapper(button), ...library('@acme/ui', cem()) });
+      assert.equal(
+        (await notDescribed.getComponent('my-button'))?.note,
+        'This list may be incomplete: the component inherits from UiButton in @acme/ui, which no manifest found here describes.',
+      );
+    });
+
+    it("says nothing for framework bases, mixins, a library's own base or parents already listed", async () => {
+      const reference = (name: string, from?: string) => ({ name, package: from });
+      const cases: Json[] = [
+        { superclass: reference('LitElement', 'lit') },
+        { superclass: reference('HTMLButtonElement') },
+        { superclass: reference('FASTElement', '@microsoft/fast-element') },
+        { superclass: reference('AppElement') },
+        { superclass: reference('AppElement', 'app/base.js') },
+        { superclass: reference('AppElement', '@/base.js') },
+        { mixins: [reference('FormMixin', '@acme/forms')] },
+        { superclass: button, attributes: [{ name: 'size', inheritedFrom: { name: 'UiButton' } }] },
+      ];
+      const project = await open({
+        'custom-elements.json': cem(module('index.js', ...cases.map((c, i) => element(`x-${i}`, `X${i}`, c)))),
+      });
+      for (const [i, c] of cases.entries()) {
+        assert.equal((await project.getComponent(`x-${i}`))?.note, undefined, JSON.stringify(c));
+      }
     });
   });
 });

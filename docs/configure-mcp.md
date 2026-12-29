@@ -205,6 +205,7 @@ For a server started by hand, `--exclude <library>` does the same. Repeat it for
 
 `get_component` includes the public API a component inherits from its superclasses and mixins, such as your own button extending Web Awesome's. It follows the ones each manifest names, in the same manifest or in another package's. This needs the next version of `@wc-ai/cli`, after 0.3.2.
 
+- **When a superclass can't be found**, a note says that the list may be incomplete and names it.
 - **A library you exclude** still completes the components that extend its own, so you can hide a library and offer only your wrappers.
 - **A manifest that already lists inherited members** is used as it is.
 - **A component that renders another one inside it** doesn't inherit its API, so its manifest has to list the attributes and slots it passes on.
