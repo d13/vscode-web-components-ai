@@ -98,7 +98,7 @@ Each entry is a package name, a manifest's path relative to the project folder, 
 
 ## Dependencies that aren't installed
 
-When a dependency isn't in `node_modules`, as in a fresh clone or a CI job before install, `wcai` reads its manifest from [jsDelivr](https://www.jsdelivr.com/) at the version in `package-lock.json`, or the range in `package.json`. jsDelivr sees the names of those dependencies. Turn this off with `--offline` or `WCAI_OFFLINE=1`.
+When a dependency isn't in `node_modules`, as in a fresh clone or a CI job before install, `wcai` reads its manifest from [jsDelivr](https://www.jsdelivr.com/) at the version in `package-lock.json`, or the range in `package.json`. jsDelivr sees the names of those dependencies. Turn this off with `--offline` or `WCAI_OFFLINE=1`, or for everyone on the project with `"wcai.mcp.offline": true` in its `.vscode/settings.json`.
 
 ## Requirements
 

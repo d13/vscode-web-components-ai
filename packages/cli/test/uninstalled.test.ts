@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -78,6 +78,56 @@ describe("dependencies that aren't installed", () => {
     const online = JSON.stringify((await call('get_component', { tagName: 'ui-other' })).content);
     assert.match(online, /find_components to search.*no `node_modules` folder/);
     assert.doesNotMatch(online, /offline mode/i);
+  });
+
+  it("aren't looked up when the project's VS Code settings turn on offline mode", async () => {
+    const settings = join(root, '.vscode', 'settings.json');
+    await mkdir(join(root, '.vscode'));
+    try {
+      await writeFile(settings, '{ // Private packages\n "wcai.mcp.offline": true, }');
+      assert.match(JSON.stringify((await call('get_component', { tagName: 'ui-card' })).content), /offline mode/i);
+      assert.match(run('get', 'ui-card').stderr, /offline mode/i);
+
+      await writeFile(settings, '{ "wcai.mcp.offline": false }');
+      assert.notEqual((await call('get_component', { tagName: 'ui-card' })).isError, true);
+      assert.match(run('get', 'ui-card', '--offline').stderr, /offline mode/i);
+
+      await writeFile(settings, '{ "wcai.mcp.offline": "true" }');
+      assert.match(run('get', 'ui-card').stderr, /offline mode/i);
+    } finally {
+      await rm(join(root, '.vscode'), { recursive: true });
+    }
+  });
+
+  it("aren't looked up while the project's VS Code settings can't be read", async t => {
+    const settings = join(root, '.vscode', 'settings.json');
+    const on = '{ "wcai.mcp.offline": true }';
+    const client = new Client({ name: 'wcai-test', version: '0.0.0' }, { versionNegotiation: { mode: 'auto' } });
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: nodeArgs('mcp'), env }));
+    const find = async () =>
+      JSON.stringify((await client.callTool({ name: 'get_component', arguments: { tagName: 'ui-card' } })).content);
+    const unreadable = /settings\.json couldn't be read, so they weren't looked up on jsDelivr/;
+    await mkdir(join(root, '.vscode'));
+    try {
+      assert.doesNotMatch(await find(), /No component/, 'no settings file');
+
+      await writeFile(settings, '{ "editor.tabSize": 2 "wcai.mcp.offline": true }');
+      assert.match(await find(), unreadable, 'missing comma');
+      assert.match(run('get', 'ui-card').stderr, unreadable);
+
+      await writeFile(settings, Buffer.from(`\ufeff${on}`, 'utf16le'));
+      assert.match(await find(), unreadable, 'UTF-16');
+
+      await writeFile(settings, '{}');
+      assert.doesNotMatch(await find(), /No component/, 'fixed');
+
+      if (process.platform === 'win32' || process.getuid?.() === 0) return t.diagnostic('file modes not checked');
+      await chmod(settings, 0);
+      assert.match(await find(), unreadable, 'no permission');
+    } finally {
+      await client.close();
+      await rm(join(root, '.vscode'), { recursive: true });
+    }
   });
 
   it('are given as the reason a search finds nothing', async () => {

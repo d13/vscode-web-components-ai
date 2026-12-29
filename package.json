@@ -123,7 +123,7 @@
           "wcai.mcp.offline": {
             "type": "boolean",
             "default": false,
-            "markdownDescription": "Keeps the MCP server VS Code runs off [jsDelivr](https://www.jsdelivr.com/). Without this, it looks up dependencies that aren't installed there, so jsDelivr sees their names. For servers other agents run, add `--offline` to their arguments.",
+            "markdownDescription": "Keeps the MCP server off [jsDelivr](https://www.jsdelivr.com/). Without this, it looks up dependencies that aren't installed there, so jsDelivr sees their names. In the project's settings, this applies to every agent. In user settings, it applies only to the server VS Code runs from this extension.",
             "scope": "resource",
             "order": 10
           }

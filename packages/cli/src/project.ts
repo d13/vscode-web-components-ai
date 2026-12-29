@@ -17,56 +17,68 @@ export interface OpenProject {
   project: Project;
   /** A manifest URI as a path relative to the project folder. */
   displayPath(uri: string): string;
+  /** `advice`, and why a component might be missing when the project has no `node_modules`. */
+  withMissingNote(advice: string): string;
 }
 
 /**
  * Whether to fetch the manifests of dependencies that aren't installed from the registry CDN.
- * On unless `--offline` or `WCAI_OFFLINE=1` turns it off.
+ * On unless `--offline` or `WCAI_OFFLINE=1` turns it off. A project's `wcai.mcp.offline` turns it off for that project.
  */
 export const registry = { enabled: process.env.WCAI_OFFLINE !== '1' };
 
 /** One host for the process, so registry responses are fetched once however many calls need them. */
 const host = withRegistry(nodeHost);
 
-/** Opens the project at `root` without the manifests in `exclude` or in the project's VS Code settings. */
+/** Opens the project at `root` with its VS Code settings, without the manifests in `exclude`. */
 export async function openProject(root: string, exclude: readonly string[] = []): Promise<OpenProject> {
   const folder = pathToFileURL(`${root}/`).href;
+  const settings = await vscodeSettings(root);
+  const online = registry.enabled && !settings.offline;
   const project = await Project.open(host, [folder], {
-    exclude: [...exclude, ...portableExcludes(await vscodeExcludes(root), [folder])],
+    exclude: [...exclude, ...portableExcludes(settings.exclude, [folder])],
     logger: stderrLogger,
-    registry: registry.enabled,
+    registry: online,
   });
   if (project == null) throw new Error('Discovery was cancelled');
 
   return {
     project,
     displayPath: uri => (uri.startsWith('file:') ? relative(root, fileURLToPath(uri)) || '.' : uri),
+    withMissingNote: advice => {
+      if (project.discovery.uninstalledFolders.length === 0) return advice;
+
+      const note = `${advice} This project has no \`node_modules\` folder, so some libraries may be missing.`;
+      if (online) return note;
+      return registry.enabled && settings.unreadable
+        ? `${note} The project's .vscode/settings.json couldn't be read, so they weren't looked up on jsDelivr, in case it turns on offline mode.`
+        : `${note} Offline mode (--offline, WCAI_OFFLINE=1 or the wcai.mcp.offline setting) stops them being looked up on jsDelivr.`;
+    },
   };
 }
 
-/** `advice`, and why a component might be missing when the project has no `node_modules`. */
-export function withMissingNote(advice: string, project: Project): string {
-  if (project.discovery.uninstalledFolders.length === 0) return advice;
-
-  const note = `${advice} This project has no \`node_modules\` folder, so some libraries may be missing.`;
-  return registry.enabled
-    ? note
-    : `${note} Offline mode (--offline, WCAI_OFFLINE=1 or the wcai.mcp.offline setting) stops them being looked up on jsDelivr.`;
+interface VSCodeSettings {
+  exclude: string[];
+  offline: boolean;
+  /** The file exists but couldn't be read, so it might have turned on offline mode. */
+  unreadable?: boolean;
 }
 
-/** `wcai.manifests.exclude` from the project's `.vscode/settings.json`, where excludes made in VS Code are shared. */
-async function vscodeExcludes(root: string): Promise<string[]> {
+/** The settings in the project's `.vscode/settings.json`, which everyone on the project shares. */
+async function vscodeSettings(root: string): Promise<VSCodeSettings> {
   const file = join(root, '.vscode', 'settings.json');
   try {
     const text = await nodeHost.readText(pathToFileURL(file).href);
-    if (text == null) return [];
-
-    const exclude = (parseJsonc(text) as Record<string, unknown> | null)?.['wcai.manifests.exclude'];
-    return Array.isArray(exclude) ? exclude.filter((e): e is string => typeof e === 'string') : [];
+    const settings = text != null ? (parseJsonc(text) as Record<string, unknown> | null) : undefined;
+    const exclude = settings?.['wcai.manifests.exclude'];
+    return {
+      exclude: Array.isArray(exclude) ? exclude.filter((e): e is string => typeof e === 'string') : [],
+      offline: Boolean(settings?.['wcai.mcp.offline']),
+    };
   } catch (error) {
     stderrLogger.warn(
-      `Unable to read excludes from ${file}: ${error instanceof Error ? error.message : String(error)}`,
+      `Unable to read settings from ${file}: ${error instanceof Error ? error.message : String(error)}`,
     );
-    return [];
+    return { exclude: [], offline: true, unreadable: true };
   }
 }

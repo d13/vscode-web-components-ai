@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+### Changed
+
+- `wcai.mcp.offline` in a project's `.vscode/settings.json` applies to every agent, once they run the next version of `@wc-ai/cli`.
+
 ## [1.3.2] - 2026-12-28
 
 This pre-release is a preview of 2.0. It improves component search, makes setting up agents safer for your existing files, and shows the agents your project uses first.

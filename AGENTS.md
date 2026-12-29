@@ -247,7 +247,7 @@ pnpm --filter @wc-ai/cli publish             # restricted
 User-facing settings under the `wcai.*` namespace (declared in `package.json` `contributes.configuration`):
 
 - `wcai.outputLevel` — Logging verbosity (`off`, `error`, `warn`, `info`, `debug`).
-- `wcai.mcp.offline` — Whether VS Code's own MCP server stays off jsDelivr.
+- `wcai.mcp.offline` — Whether the MCP server stays off jsDelivr. The CLI also reads it from the project's `.vscode/settings.json`.
 - `wcai.manifests.exclude` — Array of libraries to exclude, each a package name, a manifest's path relative to the project folder, or a manifest's URI.
 
 ### Build System
