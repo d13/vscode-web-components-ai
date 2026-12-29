@@ -1,6 +1,5 @@
-import { env } from 'process';
 import type { ExtensionContext } from 'vscode';
-import { window, Uri, ExtensionMode, version } from 'vscode';
+import { env, window, Uri, ExtensionMode, version } from 'vscode';
 import { isWeb } from '@env/platform';
 import { Container } from './container';
 import { registerDeferredCommands } from './system/command';

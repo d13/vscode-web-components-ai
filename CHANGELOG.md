@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+### Fixed
+
+- The log names the editor instead of saying "undefined".
+
 ## [1.3.3] - 2026-12-28
 
 This pre-release stops VS Code listing the MCP server twice in projects set up for Claude Code, and lets a project turn off jsDelivr lookups for every agent.
