@@ -216,7 +216,7 @@ describe('inherited API', () => {
         omit: [null, 'open', 5],
         omitEvents: null,
         omitSlots: [undefined],
-        omitInherited: { events: [null] },
+        omitInherited: { events: [null, { toString: null }] },
       };
       const project = await openManifest(
         element('x-child', 'Child', { superclass: { name: 'Parent' }, ...omit }),
@@ -303,6 +303,7 @@ describe('inherited API', () => {
       for (const superclass of [
         button,
         { name: 'AnyName', package: '@acme/ui/dist/components/button/button.js' },
+        { name: 'AnyName', package: '@acme/ui/dist-cdn/components/button/button.js' },
         { name: 'UiButton', package: '@acme/ui', module: 'components/button/button.js' },
       ]) {
         const project = await open(

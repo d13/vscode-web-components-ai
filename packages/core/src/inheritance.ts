@@ -87,7 +87,7 @@ export async function withInherited<Location>(
         if (e.fieldName) takenFields.add(e.fieldName);
       }
       const omitted = declaration.omitInherited?.[list];
-      if (Array.isArray(omitted)) for (const name of omitted) names.add(String(name));
+      if (Array.isArray(omitted)) for (const name of omitted) if (typeof name === 'string') names.add(name);
     }
   };
 
@@ -189,7 +189,7 @@ function isUsable({ name = '', privacy, kind, parameters }: Entry): boolean {
 
 /** A manifest and an import can name the source and the built file of the same module. */
 function withoutBuildFolder(path: string): string {
-  return withoutExtension(path).replace(/^((src|dist|cdn)\/)+/, '');
+  return withoutExtension(path).replace(/^((src|dist|cdn|dist-cdn)\/)+/, '');
 }
 
 function withoutExtension(path: string): string {
