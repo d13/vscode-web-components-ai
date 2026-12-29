@@ -15,7 +15,7 @@ export class DependencyFolderNode extends TreeItem {
     this.iconPath = new ThemeIcon('package');
     this.contextValue = 'dependenciesNotInstalledFolder';
     this.description = 'node_modules missing';
-    this.tooltip = `Dependencies are not installed in \`${folderUri.fsPath}\``;
+    this.tooltip = `Dependencies are not installed in ${folderUri.fsPath}`;
 
     // Open the folder's package.json; the extension does not run installs itself.
     this.command = {

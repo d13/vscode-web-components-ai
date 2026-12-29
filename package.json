@@ -278,7 +278,7 @@
       {
         "view": "wcai.views.cemList",
         "when": "wcai:manifestsLoaded && !wcai:hasManifests",
-        "contents": "No web components found. Components come from Custom Elements Manifests: a `custom-elements.json` in the project, or a dependency whose `package.json` declares one in its `customElements` field.\n[Locate Manifests](command:wcai.manifests.locate)\n[Learn About Manifests](https://custom-elements-manifest.open-wc.org/)"
+        "contents": "No web components found. Components come from Custom Elements Manifests: a custom-elements.json in the project, or a dependency whose package.json declares one in its customElements field.\n[Locate Manifests](command:wcai.manifests.locate)\n[Learn About Manifests](https://custom-elements-manifest.open-wc.org/)"
       },
       {
         "view": "wcai.views.agents",
