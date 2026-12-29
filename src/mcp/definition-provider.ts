@@ -1,10 +1,9 @@
-import type { Event, McpServerDefinition, McpServerDefinitionProvider } from 'vscode';
+import type { Event, McpServerDefinition, McpServerDefinitionProvider, WorkspaceFolder } from 'vscode';
 import { Disposable, EventEmitter, lm, McpStdioServerDefinition, workspace } from 'vscode';
+import { serverName } from '@wc-ai/cli/init';
 import { getExcludes } from '../cem/excludes';
 import type { Container } from '../container';
 import { configuration } from '../system/configuration';
-
-const serverLabel = 'Web Component AI Tools';
 
 export class McpDefinitionProvider implements McpServerDefinitionProvider, Disposable {
   private readonly _disposable: Disposable;
@@ -28,6 +27,9 @@ export class McpDefinitionProvider implements McpServerDefinitionProvider, Dispo
    * One stdio server per local workspace folder, running the bundled `wcai` CLI on the editor's
    * own Node.js. Each server reads its folder fresh on every tool call, without the excluded
    * manifests.
+   *
+   * VS Code runs one of the servers that share a name, and prefers the one in `.mcp.json`, so a
+   * project set up for other agents doesn't get every tool twice.
    */
   provideMcpServerDefinitions(): McpServerDefinition[] {
     const folders = (workspace.workspaceFolders ?? []).filter(f => f.uri.scheme === 'file');
@@ -36,7 +38,7 @@ export class McpDefinitionProvider implements McpServerDefinitionProvider, Dispo
     return folders.map(
       folder =>
         new McpStdioServerDefinition(
-          folders.length > 1 ? `${serverLabel} (${folder.name})` : serverLabel,
+          folders.length > 1 ? `${serverName} (${distinctName(folder, folders)})` : serverName,
           process.execPath,
           [
             script,
@@ -56,4 +58,11 @@ export class McpDefinitionProvider implements McpServerDefinitionProvider, Dispo
     this._disposable.dispose();
     this._onDidChangeMcpServerDefinitions.dispose();
   }
+}
+
+/** The folder's name, after its parent's when another has the same one: VS Code runs only one server of each name, ignoring case. */
+function distinctName(folder: WorkspaceFolder, folders: readonly WorkspaceFolder[]): string {
+  const name = folder.name.toLowerCase();
+  if (!folders.some(f => f !== folder && f.name.toLowerCase() === name)) return folder.name;
+  return `${folder.uri.path.split('/').at(-2)}/${folder.name}`;
 }

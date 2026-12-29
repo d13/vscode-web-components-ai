@@ -17,9 +17,24 @@ Web Component AI Tools gives AI agents the web components your project uses, thr
 
 ## VS Code (including Copilot)
 
-No setup needed. The extension registers the server for each project folder, running on VS Code's own Node.js. VS Code starts it when a chat first needs it. Run `MCP: List Servers` from the command palette to see it, and choose it, then _Show Output_, for its log.
+No setup needed. The extension registers the server for each project folder, running on VS Code's own Node.js. VS Code starts it when a chat first needs it. Run `MCP: List Servers` from the command palette to see it, named `wcai`, and choose it, then _Show Output_, for its log.
 
 With Copilot's permissions set to manual, it asks before each tool call. The tools change nothing. **Chat: Manage Tool Approval** can [allow them all](#allow-the-tools-without-asking).
+
+### When the project also has `.mcp.json`
+
+Recent versions of VS Code read `.mcp.json` too, so a project set up for Claude Code has two servers named `wcai`. VS Code uses one of them, so chat gets each tool once. Copilot's newer chat uses the extension's. VS Code's own chat uses the one in `.mcp.json`, which needs Node.js 22 or later, and `npx`. Without `npx`, VS Code says `The command "npx" needed to run wcai was not found.`
+
+That server doesn't read your user settings, so _Exclude for Me Only_ and offline mode in your user settings don't apply to it. To keep it off jsDelivr, [turn on offline mode in the project's settings](#dependencies-that-arent-installed).
+
+To use the extension's server in VS Code's own chat too, for example if `npx` isn't installed or you rely on those settings:
+
+1. Run `MCP: List Servers`. If the list ends with _Show locally configured servers..._, choose that.
+2. Choose the `wcai` under _Web Component AI Tools_, then _Enable Server (Workspace)_. That turns the other one off.
+
+To switch back, do the same with the `wcai` under `.mcp.json`. If `chat.mcp.collisionBehavior` is set to `suffix`, both run.
+
+In a window with several folders, the extension's servers are named after them, such as `wcai (app)`, and run beside the one from `.mcp.json`.
 
 ## Upgrading from 1.2.1
 
@@ -59,7 +74,7 @@ Both ways merge into existing files and never overwrite an existing `wcai` entry
 
 Agents can ask before each tool call. The tools are marked read-only, but that doesn't stop Claude Code, Copilot CLI or VS Code's newer Copilot chat from asking. To allow them all:
 
-- **VS Code**: run **Chat: Manage Tool Approval**, expand _Web Component AI Tools_, tick _Run any tool without approval_ and choose _OK_.
+- **VS Code**: run **Chat: Manage Tool Approval**, expand _wcai_, tick _Run any tool without approval_ and choose _OK_.
 - **Claude Code**: start it with `--allowedTools "mcp__wcai__*"`.
 - **Copilot CLI**: start it with `--allow-tool=wcai`.
 
