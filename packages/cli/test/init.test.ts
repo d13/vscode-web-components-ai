@@ -124,7 +124,7 @@ describe('init', () => {
     await project({ '.gemini/settings.json': JSON.stringify({ mcpServers: { wcai: serverCommand } }) });
     const steps = nextSteps(await init(root, ['claude', 'cursor', 'codex', 'gemini']));
     assert.equal(steps.length, 2);
-    assert.match(steps[0], /^In Grok Build's settings, turn on wcai under Tools & MCPs/);
+    assert.match(steps[0], /^In Grok Build, open Customize > MCPs and turn on wcai\./);
     assert.match(steps[1], /^Claude Code and Codex will ask you to approve/);
     assert.deepEqual(nextSteps(await init(root, ['claude', 'cursor'])), []);
   });
@@ -169,7 +169,7 @@ describe('init', () => {
       const run = (agent: string) =>
         spawnSync(process.execPath, [cli, 'init', agent, '--root', join(root, 'app')], { encoding: 'utf8' }).stdout;
       assert.doesNotMatch(run('claude'), /cursor-agent/);
-      assert.match(run('cursor'), /turn on wcai under Tools & MCPs\.\ncursor-agent reads/);
+      assert.match(run('cursor'), /open Customize > MCPs and turn on wcai\.\ncursor-agent reads/);
       assert.doesNotMatch(run('cursor'), /cursor-agent/);
     });
   });

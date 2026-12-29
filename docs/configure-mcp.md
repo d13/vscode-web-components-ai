@@ -77,18 +77,19 @@ Both ways merge into existing files and never overwrite an existing `wcai` entry
 
 Grok Build starts a project's servers switched off, so turn `wcai` on:
 
-- **In the app**: open its settings, then **Tools & MCPs**, and turn on _wcai_.
+- **In the app**: open **Customize** in the sidebar, then **MCPs**, and turn on _wcai_.
 - **In the older `cursor-agent` command**: run `cursor-agent mcp enable wcai`.
 
 `cursor-agent` reads `.cursor/mcp.json` only at the root of the git repository. In a monorepo, run `npx -y @wc-ai/cli init cursor` there, not only inside a package. The server finds the libraries your packages use from the root. If the nearest repository is your home folder, make the project its own repository with `git init` instead. Grok Build's terminal UI, `grok`, reads `.cursor/mcp.json` too.
 
 ## Allow the tools without asking
 
-Agents can ask before each tool call. The tools are marked read-only, but that doesn't stop Claude Code, Copilot CLI or VS Code's newer Copilot chat from asking. To allow them all:
+Agents can ask before each tool call. The tools are marked read-only, but that doesn't stop Claude Code, Copilot CLI, Grok Build or VS Code's newer Copilot chat from asking. To allow them all:
 
 - **VS Code**: run **Chat: Manage Tool Approval**, expand _wcai_, tick _Run any tool without approval_ and choose _OK_.
 - **Claude Code**: start it with `--allowedTools "mcp__wcai__*"`.
 - **Copilot CLI**: start it with `--allow-tool=wcai`.
+- **Grok Build**, in the app: open its settings, then **Agents**. Under _Execution and Approvals_, add `wcai:*` to _MCP Allowlist_. If _Run Mode_ is _Auto-Review_, expand _Allowlist Options_ to see it. In _Ask Every Time_, Grok Build asks anyway.
 
 ## Manual configuration
 

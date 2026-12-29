@@ -40,15 +40,16 @@ In VS Code, the [Web Component AI Tools](https://marketplace.visualstudio.com/it
 
 ## Approving the server and its tools
 
-After `init`, your agent asks you to approve the `wcai` server, or to trust the project folder, before it loads. Grok Build starts it switched off: turn it on in the app's settings, under _Tools & MCPs_, or run `cursor-agent mcp enable wcai`. `cursor-agent` reads `.cursor/mcp.json` only at the root of the git repository, so in a monorepo run `init` there.
+After `init`, your agent asks you to approve the `wcai` server, or to trust the project folder, before it loads. Grok Build starts it switched off: turn it on in the app, under _Customize > MCPs_, or run `cursor-agent mcp enable wcai`. `cursor-agent` reads `.cursor/mcp.json` only at the root of the git repository, so in a monorepo run `init` there.
 
-Agents can also ask before each tool call. The tools are marked read-only, but that doesn't stop Claude Code, Copilot CLI or VS Code's newer Copilot chat from asking. To allow them all:
+Agents can also ask before each tool call. The tools are marked read-only, but that doesn't stop Claude Code, Copilot CLI, Grok Build or VS Code's newer Copilot chat from asking. To allow them all:
 
-| Agent       | How                                                                                                   |
-| ----------- | ----------------------------------------------------------------------------------------------------- |
-| Claude Code | Start it with `--allowedTools "mcp__wcai__*"`                                                         |
-| Copilot CLI | Start it with `--allow-tool=wcai`                                                                     |
-| VS Code     | Run _Chat: Manage Tool Approval_, expand _wcai_, tick _Run any tool without approval_ and choose _OK_ |
+| Agent       | How                                                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Claude Code | Start it with `--allowedTools "mcp__wcai__*"`                                                                            |
+| Copilot CLI | Start it with `--allow-tool=wcai`                                                                                        |
+| Grok Build  | In the app's settings, under _Agents_, add `wcai:*` to _MCP Allowlist_. In _Auto-Review_, it's under _Allowlist Options_ |
+| VS Code     | Run _Chat: Manage Tool Approval_, expand _wcai_, tick _Run any tool without approval_ and choose _OK_                    |
 
 ## MCP tools
 

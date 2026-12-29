@@ -121,8 +121,8 @@ export function nextSteps(changes: readonly Change[]): string[] {
   if (grokBuild != null) {
     steps.push(
       grokBuild.addedServer
-        ? `In Grok Build's settings, turn on ${serverName} under Tools & MCPs.`
-        : `Once you've added ${serverName} to ${agents.cursor.file}, turn it on in Grok Build's settings, under Tools & MCPs.`,
+        ? `In Grok Build, open Customize > MCPs and turn on ${serverName}.`
+        : `Once you've added ${serverName} to ${agents.cursor.file}, turn it on in Grok Build under Customize > MCPs.`,
     );
   }
 

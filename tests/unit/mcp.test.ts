@@ -114,7 +114,7 @@ describe('Set Up Agents…', () => {
     openFolders(project.path('app/packages/a'));
     state.press = ['Open Guide'];
     await new McpInstallCommand(project.container).execute();
-    assert.match(state.messages[0], /In Grok Build's settings, turn on wcai under Tools & MCPs/);
+    assert.match(state.messages[0], /In Grok Build, open Customize > MCPs and turn on wcai\./);
     assert.doesNotMatch(state.messages[0], /approve|cursor-agent/);
     assert.deepEqual(state.opened, [guide]);
 
@@ -122,7 +122,10 @@ describe('Set Up Agents…', () => {
     openFolders(project.path('app'));
     state.press = ['Open Guide'];
     await new McpInstallCommand(project.container).execute();
-    assert.match(state.messages[0], /Once you've added wcai to \.cursor\/mcp\.json, turn it on/);
+    assert.match(
+      state.messages[0],
+      /Once you've added wcai to \.cursor\/mcp\.json, turn it on in Grok Build under Customize > MCPs\./,
+    );
     assert.deepEqual(state.opened, [guide]);
   });
 
@@ -145,7 +148,7 @@ describe('Set Up Agents…', () => {
     state.press = ['Open Guide'];
     await new McpInstallCommand(project.container).execute();
     assert.match(state.messages[0], /Old 1\.2\.1 entries remain in 3 files\./);
-    assert.match(state.messages[0], /In Grok Build's settings, turn on wcai/);
+    assert.match(state.messages[0], /In Grok Build, open Customize > MCPs/);
     assert.deepEqual(state.opened, []);
   });
 
