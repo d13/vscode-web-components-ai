@@ -185,7 +185,10 @@ export class AgentsView extends ViewBase<AgentTreeElement> {
       folders.map(async folder => {
         const rows: AgentTreeElement[] = builtIn ? [new BuiltInAgentNode(folder)] : [];
         const root = folder.uri.fsPath;
-        const [statuses, used] = await Promise.all([agentStatus(root, oldServerAddress()), detectAgents(root)]);
+        const [statuses, used] = await Promise.all([
+          agentStatus(root, oldServerAddress(this.container)),
+          detectAgents(root),
+        ]);
         const nodes = statuses.map(status => new AgentNode(folder, status));
         // An agent's config is one of its signs, so this has every agent that's set up or has an old server.
         rows.push(...nodes.filter(n => used.includes(n.agentId)));

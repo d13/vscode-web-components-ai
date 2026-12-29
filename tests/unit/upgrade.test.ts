@@ -78,7 +78,7 @@ describe("What's New", () => {
   for (const name of ['changelog.md', 'CHANGELOG.md']) {
     it(`opens ${name}`, async () => {
       const project = await scratch({ [`extension/${name}`]: '# Change Log' });
-      const stored = new Map<string, unknown>([['version', '1.2.1']]);
+      await project.container.storage.store('version', '1.2.1');
       state.press = ["What's New"];
       await trackVersion({
         context: {
@@ -88,11 +88,7 @@ describe("What's New", () => {
           globalState: { setKeysForSync: () => {} },
         },
         prerelease: false,
-        storage: {
-          get: (key: string) => stored.get(key),
-          store: (key: string, value: unknown) => Promise.resolve(stored.set(key, value)),
-          delete: (key: string) => Promise.resolve(stored.delete(key)),
-        },
+        storage: project.container.storage,
         version: '2.0.0',
       } as unknown as Container);
 
@@ -101,4 +97,19 @@ describe("What's New", () => {
       await project.remove();
     });
   }
+});
+
+describe('starting up', () => {
+  it("remembers 1.2.1's address before its settings can go", async () => {
+    const project = await scratch({});
+    state.global = { 'wcai.mcp.port': 4321, 'wcai.mcp.host': 'dev.local' };
+    const { container } = project;
+    await container.storage.store('firstMcpStartRan' as never, true as never);
+    await trackVersion({
+      ...container,
+      context: { ...container.context, globalState: { setKeysForSync: () => {} } },
+    } as unknown as Container);
+    assert.deepEqual(container.storage.get('oldServer'), { ports: [4321], hosts: ['dev.local'] });
+    await project.remove();
+  });
 });

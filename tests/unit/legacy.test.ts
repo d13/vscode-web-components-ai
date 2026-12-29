@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { Uri } from 'vscode';
 import type { OldItem } from '../../src/mcp/legacy';
-import { findOldItems, findOldUserItems, hasOldServers, removeOldItems } from '../../src/mcp/legacy';
+import { findOldItems, findOldUserItems, hasOldServers, rememberOldServer, removeOldItems } from '../../src/mcp/legacy';
 import type { Scratch } from './support/project';
 import { oldServer, other, scratch } from './support/project';
 import { state, openFolders } from './support/vscode';
@@ -142,6 +142,58 @@ describe('the clean-up', () => {
     assert.deepEqual(await project.read('two/.cursor/mcp.json'), cleaned);
     assert.deepEqual(state.folder, { [uri('one')]: { 'wcai.mcp.port': 1111 }, [uri('two')]: {} });
     assert.deepEqual(state.workspace, { 'wcai.mcp.host': 'localhost' });
+  });
+
+  // 1.2.1's guide named Claude Code's entry `sse-server`, a name other servers have too.
+  const at = (port: number, path = 'sse') => ({ url: `http://127.0.0.1:${port}/${path}` });
+  const claude = { mcpServers: { 'sse-server': at(4321), other } };
+  const ran121 = () => project.container.storage.store('firstMcpStartRan' as never, true as never);
+
+  it('still finds sse-server in the next project, but no other name, once the settings are gone', async () => {
+    const mine = { mcpServers: { 'my-api': at(4321, 'mcp') } };
+    project = await scratch({
+      'one/.mcp.json': claude,
+      'two/.mcp.json': claude,
+      'two/.cursor/mcp.json': mine,
+      'two/.gemini/settings.json': { mcpServers: { 'sse-server': at(9999) } },
+      'two/.codex/config.toml': '[mcp_servers.sse-server]\nurl = "http://127.0.0.1:4321/sse"\n',
+    });
+    await ran121();
+    state.global = { 'wcai.mcp.port': 4321 };
+    openFolders(project.path('one'));
+    await removeOldItems(project.container, await findOldItems(project.container));
+    assert.deepEqual(state.global, {});
+    assert.deepEqual(await project.read('one/.mcp.json'), cleaned);
+
+    openFolders(project.path('two'));
+    assert.equal(await hasOldServers(project.container), true);
+    const items = await findOldItems(project.container);
+    assert.deepEqual(summary(items), ['two | Claude Code | sse-server', 'two | Codex | sse-server']);
+    assert.equal((await removeOldItems(project.container, items)).removed.length, 2);
+    assert.deepEqual(await project.read('two/.mcp.json'), cleaned);
+    assert.deepEqual(await project.read('two/.cursor/mcp.json'), mine);
+  });
+
+  it('finds any name at the old address while the settings are there', async () => {
+    project = await scratch({ 'app/.mcp.json': { mcpServers: { mine: at(4321) } } });
+    openFolders(project.path('app'));
+    state.global = { 'wcai.mcp.port': 4321 };
+    assert.deepEqual(summary(await findOldItems(project.container)), [
+      'User settings | Old setting | wcai.mcp.port',
+      'app | Claude Code | mine',
+    ]);
+  });
+
+  it('remembers the address only where 1.2.1 ran', async () => {
+    project = await scratch({ 'app/.mcp.json': claude });
+    openFolders(project.path('app'));
+    for (const ran of [false, true]) {
+      if (ran) await ran121();
+      state.workspace = { 'wcai.mcp.port': 4321 };
+      await rememberOldServer(project.container);
+      state.workspace = {};
+      assert.deepEqual(summary(await findOldItems(project.container)), ran ? ['app | Claude Code | sse-server'] : []);
+    }
   });
 
   it("reports what it couldn't remove and carries on", async () => {

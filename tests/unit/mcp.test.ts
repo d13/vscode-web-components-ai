@@ -126,6 +126,39 @@ describe('Set Up Agents…', () => {
     assert.deepEqual(state.opened, [guide]);
   });
 
+  it('says which old servers it left, and offers to clean them up', async () => {
+    const old = { mcpServers: { 'sse-server': { url: 'http://127.0.0.1:4321/sse' } } };
+    project = await scratch({ 'app/.mcp.json': old, 'home/.cursor/mcp.json': old });
+    openFolders(project.path('app'));
+    state.global = { 'wcai.mcp.port': 4321 };
+    state.press = ['Clean Up Old Setup…'];
+    await new McpInstallCommand(project.container).execute();
+    assert.match(state.messages[0], /sse-server in \.mcp\.json still points at the old 1\.2\.1 server\./);
+    assert.ok(state.commands.some(c => c.command === 'wcai.mcp.cleanUp'));
+  });
+
+  it('only counts the files when old servers are left in several, and leaves out the guide', async () => {
+    const old = { mcpServers: { 'sse-server': { url: 'http://127.0.0.1:4321/sse' } } };
+    project = await scratch({ 'app/.mcp.json': old, 'app/.cursor/mcp.json': old, 'app/.gemini/settings.json': old });
+    openFolders(project.path('app'));
+    state.global = { 'wcai.mcp.port': 4321 };
+    state.press = ['Open Guide'];
+    await new McpInstallCommand(project.container).execute();
+    assert.match(state.messages[0], /Old 1\.2\.1 entries remain in 3 files\./);
+    assert.match(state.messages[0], /In Grok Build's settings, turn on wcai/);
+    assert.deepEqual(state.opened, []);
+  });
+
+  it('still says what it did when it fails to look for old servers', async () => {
+    project = await scratch({ 'app/.mcp.json': {} });
+    openFolders(project.path('app'));
+    project.container.storage.get = () => {
+      throw new Error('no storage');
+    };
+    await new McpInstallCommand(project.container).execute();
+    assert.match(state.messages[0], /^Set up Claude Code/);
+  });
+
   it('names only the agents that will ask for approval', async () => {
     const configured = { mcpServers: { wcai: other } };
     project = await scratch({ 'app/.cursor/mcp.json': configured, 'app/.mcp.json': {}, 'app/.codex/config.toml': '' });

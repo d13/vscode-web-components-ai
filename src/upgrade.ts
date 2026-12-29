@@ -1,6 +1,6 @@
 import { Uri, window } from 'vscode';
 import type { Container } from './container';
-import { hasOldServers, hasOldServerSettings } from './mcp/legacy';
+import { hasOldServers, hasOldServerSettings, rememberOldServer } from './mcp/legacy';
 import { executeCommand, executeCoreCommand } from './system/command';
 import { Logger } from './system/logger';
 import { exists } from './system/uris';
@@ -35,6 +35,8 @@ export async function trackVersion(container: Container): Promise<void> {
     const syncedKey = prerelease ? 'synced:preVersion' : 'synced:version';
     const synced = storage.get(syncedKey);
     if (synced == null || compare(version, synced) > 0) await storage.store(syncedKey, version);
+
+    await rememberOldServer(container);
   } catch (error) {
     Logger.error(error, 'Unable to store the version');
   }

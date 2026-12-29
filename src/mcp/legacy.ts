@@ -7,6 +7,7 @@ import type { AgentId } from '@wc-ai/cli/init';
 import { agentIds, agents, projectConfigs } from '@wc-ai/cli/init';
 import type { LegacyConfig, LegacyEntry, OldAddress } from '@wc-ai/cli/legacy';
 import { findInFile, findInServers, legacyHomeConfigs, removeFromFile } from '@wc-ai/cli/legacy';
+import type { GlobalStorage } from '../constants';
 import type { Container } from '../container';
 import { Logger } from '../system/logger';
 
@@ -50,7 +51,11 @@ export function hasOldServerSettings(): boolean {
 }
 
 /** Where 1.2.1's server listened. It saved the port the OS gave it to settings, unless told not to. */
-export function oldServerAddress(): OldAddress {
+export function oldServerAddress({ storage }: Container): OldAddress {
+  return { ...addressInSettings(), remembered: storage.get('oldServer') };
+}
+
+function addressInSettings(): GlobalStorage['oldServer'] {
   return {
     ports: levelsOf('wcai.mcp.port')
       .map(l => l.value)
@@ -59,6 +64,22 @@ export function oldServerAddress(): OldAddress {
       .map(l => l.value)
       .filter((v): v is string => typeof v === 'string'),
   };
+}
+
+/** Keeps the address in the old settings, for projects still to clean up when they're gone. */
+export async function rememberOldServer({ storage }: Container): Promise<void> {
+  // Without 1.2.1's own flag, the settings came from a repository or another machine.
+  if (storage.get('firstMcpStartRan') !== true) return;
+
+  const { ports, hosts } = storage.get('oldServer') ?? { ports: [], hosts: [] };
+  const current = addressInSettings();
+  const address = {
+    ports: [...new Set([...ports, ...current.ports])],
+    hosts: [...new Set([...hosts, ...current.hosts])],
+  };
+  if (address.ports.length > ports.length || address.hosts.length > hosts.length) {
+    await storage.store('oldServer', address);
+  }
 }
 
 /** The home folder's name in the UI. In a remote window it belongs to the remote machine. */
@@ -103,8 +124,8 @@ function comparablePath(file: string): string {
   return Uri.file(file).fsPath;
 }
 
-async function findInLocations(locations: Location[], file?: string): Promise<OldItem[]> {
-  const old = oldServerAddress();
+async function findInLocations(container: Container, locations: Location[], file?: string): Promise<OldItem[]> {
+  const old = oldServerAddress(container);
   const unique = new Map<string, Location>();
   for (const location of locations) {
     const path = comparablePath(location.config.file);
@@ -132,15 +153,18 @@ async function findInLocations(locations: Location[], file?: string): Promise<Ol
 export function findOldUserItems(container: Container): Promise<OldItem[]> {
   // A home folder open as a project has its configs listed there.
   const open = new Set(projectLocations().map(l => comparablePath(l.config.file)));
-  return findInLocations(userLocations(container).filter(l => !open.has(comparablePath(l.config.file))));
+  return findInLocations(
+    container,
+    userLocations(container).filter(l => !open.has(comparablePath(l.config.file))),
+  );
 }
 
 /** Everything 1.2.1's setup left in the open folders, the home folder and settings, or only in `file`. */
 export async function findOldItems(container: Container, file?: string): Promise<OldItem[]> {
-  const inFiles = await findInLocations([...projectLocations(), ...userLocations(container)], file);
+  const inFiles = await findInLocations(container, [...projectLocations(), ...userLocations(container)], file);
   if (file != null) return inFiles;
 
-  const old = oldServerAddress();
+  const old = oldServerAddress(container);
   const inSettings = serverSettings.flatMap(({ agent, section, path }) =>
     levelsOf(section).flatMap(setting =>
       findInServers(asObject(path.reduce<unknown>((value, key) => asObject(value)[key], setting.value)), old).map(
@@ -181,10 +205,11 @@ export async function removeOldItems(container: Container, items: readonly OldIt
     `clean-up-${new Date().toISOString().replace(/[:.]/g, '-')}`,
   );
   const result: CleanUpResult = { removed: [], failed: [], backup };
-  // Read before the settings that say so are removed.
-  const old = oldServerAddress();
+  const old = oldServerAddress(container);
   // The originals can hold other servers' tokens.
   await mkdir(backup, { recursive: true, mode: 0o700 });
+  // The settings that say so may be among the items.
+  await rememberOldServer(container);
 
   const byFile = new Map<LegacyConfig, OldItem[]>();
   const bySetting = new Map<string, OldItem[]>();

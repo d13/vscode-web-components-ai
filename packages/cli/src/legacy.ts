@@ -6,10 +6,15 @@ import { isLossless, parseJsonc } from './jsonc.js';
 /** The names 1.2.1's Copy Config gave its HTTP and SSE servers, which no longer exist. */
 export const legacyServerNames: readonly string[] = ['mcp-wcai-http', 'mcp-wcai-sse'];
 
+/** The name 1.2.1's guide gave its server in Claude Code. Other servers use it too, so it takes the old address to tell. */
+const guideServerName = 'sse-server';
+
 /** Where 1.2.1's server listened, from its `wcai.mcp.port` and `wcai.mcp.host` settings. The OS picked the port by default. */
 export interface OldAddress {
   ports: readonly number[];
   hosts?: readonly string[];
+  /** An address its settings no longer hold. Only the guide's name is matched by it, because the port may have a new use. */
+  remembered?: OldAddress;
 }
 
 export type ConfigFormat = 'json' | 'toml';
@@ -40,9 +45,12 @@ const notPlainToml = 'its TOML is too complex to edit safely';
 
 type JsonObject = Record<string, unknown>;
 
-/** Whether a server entry is 1.2.1's: by its name, or by an address the old server is known to have used. */
+/** Whether a server entry is 1.2.1's: by its name, by the address in the old settings, or by the guide's name and a remembered address. */
 export function isLegacyServer(name: string, server: unknown, old: OldAddress): boolean {
-  return legacyServerNames.includes(name) || addressesOf(server).some(address => isOldAddress(address, old));
+  if (legacyServerNames.includes(name)) return true;
+
+  const known = name === guideServerName && old.remembered != null ? [old, old.remembered] : [old];
+  return addressesOf(server).some(address => known.some(o => isOldAddress(address, o)));
 }
 
 /** The servers in an agent's config that 1.2.1's guide had people add. */

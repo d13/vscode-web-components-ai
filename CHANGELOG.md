@@ -9,9 +9,11 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 ### Changed
 
 - After setting up Grok Build, _Set Up Agents…_ says to turn the server on in the app's settings, because Grok Build starts it switched off. The guide covers [turning it on](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#grok-build), and where `cursor-agent` looks for the config in a monorepo.
+- _Set Up Agents…_ says when a project's configs still have 1.2.1 entries that it left alone, and offers to clean them up.
 
 ### Fixed
 
+- _Clean Up Old Setup…_ remembers the address 1.2.1 used, so cleaning up one project no longer hides the `sse-server` entry from the old Claude Code instructions in the next.
 - The log names the editor instead of saying "undefined".
 - _What's New_, in the message after an upgrade, opens the changelog on Linux too.
 - The Components view no longer shows stray backticks when it finds no components, or in the tooltip of a folder whose dependencies aren't installed.

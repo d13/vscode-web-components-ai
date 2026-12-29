@@ -22,11 +22,17 @@ export async function scratch(files: Record<string, unknown> = {}) {
   }
   process.env.WCAI_TEST_HOME = path('home');
 
+  const stored = new Map<string, unknown>();
   const container = {
     context: {
       extensionMode: 3,
       globalStorageUri: Uri.file(path('user', 'globalStorage', 'wcai')),
       asAbsolutePath: (file: string) => path('extension', file),
+    },
+    storage: {
+      get: (key: string) => stored.get(key),
+      store: (key: string, value: unknown) => Promise.resolve(void stored.set(key, value)),
+      delete: (key: string) => Promise.resolve(void stored.delete(key)),
     },
     version: '1.0.0',
   } as unknown as Container;

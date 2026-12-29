@@ -20,6 +20,8 @@ export type GlobalStorage = {
   /** Messages waiting for a window to have focus. */
   'pending:cleanUp': boolean;
   'pending:whatsNew': boolean;
+  /** Where 1.2.1's server listened, kept after its settings are removed. */
+  oldServer: { ports: number[]; hosts: string[] };
 };
 
 export type DeprecatedWorkspaceStorage = {};
