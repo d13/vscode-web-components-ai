@@ -31,7 +31,7 @@ const blockHeading = '## Web components';
 const agentsBlock = `${blockStart}
 ${blockHeading}
 
-This project's web components are described by Custom Elements Manifests. Before writing or changing markup that uses them, call the \`wcai\` MCP tools: \`find_components\` to find the right tag, then \`get_component\` for its attributes, properties, events, slots and CSS API, \`get_setup\` for the import that loads it, and \`get_usage\` for examples. Use only what they return; don't guess tag, attribute, slot or event names or import paths.
+This project's web components are described by Custom Elements Manifests. Before writing or changing markup that uses them, call the \`wcai\` MCP tools: \`find_components\` to find the right tag, then \`get_component\` for its attributes, properties, events, slots and CSS API, \`get_setup\` for the import that loads it, and \`get_usage\` for examples. Use only what they return; don't guess tag, attribute, slot or event names or import paths. They don't say whether a library also needs a stylesheet or theme, so check its docs, and load one only if the library needs it and the page doesn't load it yet.
 ${blockEnd}`;
 
 interface AgentConfig {

@@ -202,6 +202,7 @@ for (const era of ['modern', 'legacy'] as const) {
         version: '3.0.1',
         module: 'dialog.js',
         import: "import '@awesome/ui/dialog.js';",
+        note: "This doesn't check whether the library also needs a stylesheet or theme; its docs say.",
       });
     });
 

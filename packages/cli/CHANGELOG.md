@@ -6,6 +6,7 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 
 ### Changed
 
+- `get_setup`, and the block `init` adds to AGENTS.md, remind agents to check whether a library also needs a stylesheet or theme. Run `init` again to update your block.
 - After setting up Grok Build, `init` says to turn the server on under _Customize > MCPs_ in the app, because Grok Build starts it switched off. In a folder below the root of a git repository, it also says that `cursor-agent` won't read the config there.
 - `init --json` gives the agent each config belongs to, as `agent`.
 

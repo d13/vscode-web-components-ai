@@ -31,6 +31,8 @@ const componentDescription = componentSummary.extend({
   ...Object.fromEntries(componentSections.map(section => [section, z.array(apiEntry).optional()])),
 });
 
+const stylesheetNote = "This doesn't check whether the library also needs a stylesheet or theme; its docs say.";
+
 const readOnly = { readOnlyHint: true, openWorldHint: false };
 
 /** An MCP server answering from the project at `root`, without the manifests in `exclude`, read fresh on every call. */
@@ -117,7 +119,7 @@ export function createServer(root: string, version: string, exclude: readonly st
     {
       title: 'Get how to load a web component',
       description:
-        "Gets the import that loads and registers a web component, checked against the installed package and its exports, plus the installed version. Call it before adding a component the page doesn't load yet; follow any warnings rather than guessing a path. The import uses the package's name, so it needs a bundler or an import map. It doesn't cover stylesheets; `get_usage` lists the library's guides.",
+        "Gets the import that loads and registers a web component, checked against the installed package and its exports, plus the installed version. Call it before adding a component the page doesn't load yet; follow any warnings rather than guessing a path. The import uses the package's name, so it needs a bundler or an import map. It doesn't say whether the library also needs a stylesheet or theme: check its docs, or the guides `get_usage` lists, and load one only if the library needs it and the page doesn't load it yet.",
       inputSchema: z.object({
         tagName: z.string().describe('The custom element tag name, such as "wa-dialog".'),
       }),
@@ -128,6 +130,7 @@ export function createServer(root: string, version: string, exclude: readonly st
         import: z.string().optional(),
         module: z.string().optional(),
         warnings: z.array(z.string()),
+        note: z.string().optional(),
       }),
       annotations: readOnly,
     },
@@ -135,7 +138,7 @@ export function createServer(root: string, version: string, exclude: readonly st
       const { project, withMissingNote } = await openProject(root, exclude);
       const setup = await project.getSetup(tagName);
       if (setup == null) return notFound(tagName, withMissingNote);
-      return result(setup);
+      return result(setup.import ? { ...setup, note: stylesheetNote } : setup);
     },
   );
 
