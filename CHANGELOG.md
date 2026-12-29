@@ -6,9 +6,13 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+## [1.3.4] - 2026-12-29
+
+This pre-release reminds agents to check whether a library needs a stylesheet or theme, so components are less likely to end up unstyled. It also corrects the steps for Grok Build and fixes a problem with cleaning up an old setup.
+
 ### Changed
 
-- `get_setup`, and the block _Set Up Agents…_ adds to AGENTS.md, remind agents to check whether a library also needs a stylesheet or theme. Run _Set Up Agents…_ again to update your block.
+- `get_setup`, and the block _Set Up Agents…_ adds to AGENTS.md, remind agents to check whether a library also needs a stylesheet or theme. The `web-components` skill says the same. Run _Set Up Agents…_ again to update your block. Agents that start the server with `npx` get the `get_setup` reminder from `@wc-ai/cli` 0.3.2.
 - After setting up Grok Build, _Set Up Agents…_ says to turn the server on under _Customize > MCPs_ in the app, because Grok Build starts it switched off. The guide covers [turning it on](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#grok-build), [allowing the tools without asking](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#allow-the-tools-without-asking), and where `cursor-agent` looks for the config in a monorepo.
 - _Set Up Agents…_ says when a project's configs still have 1.2.1 entries that it left alone, and offers to clean them up.
 
@@ -191,7 +195,8 @@ This pre-release is a preview of 2.0. It replaces the in-process HTTP and SSE MC
 
 - Initial development of the project, super basic functionality.
 
-[unreleased]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.3...HEAD
+[unreleased]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.4...HEAD
+[1.3.4]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.3...v1.3.4
 [1.3.3]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.0...v1.3.1
