@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+### Fixed
+
+- In Positron, the extension no longer registers its MCP server or says that the editor's chat can use it, because Positron 2026.12 removed that chat. Use _Set Up Agents…_ for Claude Code or Codex.
+
 ## [1.3.4] - 2026-12-29
 
 This pre-release reminds agents to check whether a library needs a stylesheet or theme, so components are less likely to end up unstyled. It also corrects the steps for Grok Build and fixes a problem with cleaning up an old setup.

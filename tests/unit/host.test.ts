@@ -15,4 +15,8 @@ describe('the editor', () => {
     assert.equal(await supportsMcpDefinitionProvider('code'), true);
     await project.remove();
   });
+
+  it("isn't given an MCP server when it's Positron, which has no chat to use it", async () => {
+    assert.equal(await supportsMcpDefinitionProvider('positron'), false);
+  });
 });
