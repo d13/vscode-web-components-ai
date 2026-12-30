@@ -4,6 +4,8 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-29
+
 ### Added
 
 - `get_component` and `wcai get` include what a component inherits from its superclasses and mixins, in the same manifest or in another package's, such as your own button extending a library's. Material Web's components now have most of their attributes, properties, methods and events; what its mixins add, such as `disabled`, isn't in its manifest. Components that already list inherited members from the same manifest keep that list.

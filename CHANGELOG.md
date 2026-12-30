@@ -6,14 +6,18 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+## [1.3.5] - 2026-12-29
+
+This pre-release shows what components inherit, so your own wrappers around a library's components come with their full API. It also sends fewer private package names to jsDelivr.
+
 ### Added
 
-- The Components view and `get_component` include what a component inherits from its superclasses and mixins, in the same manifest or in another package's, such as your own button extending a library's. Material Web's components now have most of their attributes, properties, methods and events; what its mixins add, such as `disabled`, isn't in its manifest. When a superclass from another package can't be found, `get_component` says that the list may be incomplete. The guide has [the details](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#components-that-extend-another-one). Agents that start the server with `npx` need the next version of `@wc-ai/cli`.
+- The Components view and `get_component` include what a component inherits from its superclasses and mixins, in the same manifest or in another package's, such as your own button extending a library's. Material Web's components now have most of their attributes, properties, methods and events; what its mixins add, such as `disabled`, isn't in its manifest. When a superclass from another package can't be found, `get_component` says that the list may be incomplete. The guide has [the details](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#components-that-extend-another-one). Agents that start the server with `npx` need `@wc-ai/cli` 0.3.3 or later.
 
 ### Fixed
 
 - In Positron, the extension no longer registers its MCP server or says that the editor's chat can use it, because Positron 2026.12 removed that chat. Use _Set Up Agents…_ for Claude Code or Codex.
-- The MCP server sends fewer private package names to jsDelivr. In a project with a `package-lock.json`, dependencies that aren't installed are looked up there only when that file shows they come from npm's public registry. Excluded libraries aren't looked up either. Without a `package-lock.json`, or for private packages hosted on npmjs.org itself, exclude them or turn on `wcai.mcp.offline` to keep their names private. Agents that start the server with `npx` need the next version of `@wc-ai/cli`.
+- The MCP server sends fewer private package names to jsDelivr. In a project with a `package-lock.json`, dependencies that aren't installed are looked up there only when that file shows they come from npm's public registry. Excluded libraries aren't looked up either. Without a `package-lock.json`, or for private packages hosted on npmjs.org itself, exclude them or turn on `wcai.mcp.offline` to keep their names private. Agents that start the server with `npx` need `@wc-ai/cli` 0.3.3 or later.
 
 ## [1.3.4] - 2026-12-29
 
@@ -204,7 +208,8 @@ This pre-release is a preview of 2.0. It replaces the in-process HTTP and SSE MC
 
 - Initial development of the project, super basic functionality.
 
-[unreleased]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.4...HEAD
+[unreleased]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.5...HEAD
+[1.3.5]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.4...v1.3.5
 [1.3.4]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.3...v1.3.4
 [1.3.3]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.1...v1.3.2

@@ -203,7 +203,7 @@ For a server started by hand, `--exclude <library>` does the same. Repeat it for
 
 ## Components that extend another one
 
-`get_component` includes the public API a component inherits from its superclasses and mixins, such as your own button extending Web Awesome's. It follows the ones each manifest names, in the same manifest or in another package's. This needs the next version of `@wc-ai/cli`, after 0.3.2.
+`get_component` includes the public API a component inherits from its superclasses and mixins, such as your own button extending Web Awesome's. It follows the ones each manifest names, in the same manifest or in another package's. This needs `@wc-ai/cli` 0.3.3 or later.
 
 - **When a superclass from another package can't be found**, a note says that the list may be incomplete and names it.
 - **A library you exclude** still completes the components that extend its own, so you can hide a library and offer only your wrappers.
@@ -217,8 +217,8 @@ When a dependency isn't in `node_modules`, as in a fresh clone, the server reads
 
 The names of private packages stay private in most npm projects:
 
-- **With a `package-lock.json` in the project folder:** jsDelivr is asked only for packages which that file shows come from npm's public registry. Others, such as those from a private registry or a git repository, or not in the file yet, appear once they're installed. This needs the next version of `@wc-ai/cli`, after 0.3.2.
-- **Excluded libraries:** jsDelivr isn't asked for them. This needs the next version too.
+- **With a `package-lock.json` in the project folder:** jsDelivr is asked only for packages which that file shows come from npm's public registry. Others, such as those from a private registry or a git repository, or not in the file yet, appear once they're installed. This needs `@wc-ai/cli` 0.3.3 or later.
+- **Excluded libraries:** jsDelivr isn't asked for them. This needs 0.3.3 or later too.
 - **Private packages hosted on npmjs.org:** the server can't tell that they're private, so exclude them or turn on offline mode.
 - **Without a `package-lock.json`, as with pnpm or Yarn:** jsDelivr is asked for every package, so exclude the private ones or turn on offline mode.
 
