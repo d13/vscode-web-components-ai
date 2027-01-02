@@ -11,6 +11,7 @@ import {
   isObject,
   legacyProjectConfigs,
   removeEntries,
+  tomlInlineServerNames,
   tomlServerNames,
   usesCrlf,
 } from './legacy.js';
@@ -250,7 +251,7 @@ export async function agentStatus(root: string, old: OldAddress = { ports: [] })
       if (agent.format === 'toml') {
         const names = tomlServerNames(text);
         status.unparsed = names == null || !isUtf8;
-        status.configured = names?.includes(serverName) ?? text.includes(serverName);
+        status.configured = (names ?? tomlInlineServerNames(text)).includes(serverName);
         return status;
       }
 
@@ -370,12 +371,12 @@ async function addToToml(file: string, agent: AgentConfig): Promise<Change> {
   const original = await readText(file);
   const text = original ?? '';
   const names = tomlServerNames(text);
+  if ((names ?? tomlInlineServerNames(text)).includes(serverName)) {
+    return { file, outcome: 'kept', note: `${agent.name}: already has a ${serverName} server, left as it is` };
+  }
   if (names == null) {
     const note = `${agent.name}: its servers are in one inline table, so ${serverName} wasn't added; add this to the table by hand`;
     return { file, outcome: 'skipped', note, entry: `${serverName} = { ${commandToml}, ${argsToml} }` };
-  }
-  if (names.includes(serverName)) {
-    return { file, outcome: 'kept', note: `${agent.name}: already has a ${serverName} server, left as it is` };
   }
 
   const section = `[mcp_servers.${serverName}]\n${commandToml}\n${argsToml}\n`;

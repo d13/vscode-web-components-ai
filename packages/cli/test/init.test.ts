@@ -545,6 +545,32 @@ describe('init', () => {
     assert.match(await read('.codex/config.toml'), /\[mcp_servers\.wcai\]/);
   });
 
+  it('knows Codex is set up when wcai is in an inline table of servers', async () => {
+    await mkdir(join(root, '.codex'), { recursive: true });
+    const inline = 'mcp_servers = { other = { command = "}" }, wcai = { command = "npx" } }\n';
+    await writeFile(join(root, '.codex/config.toml'), inline);
+    const changes = await init(root, ['codex']);
+    assert.deepEqual(
+      changes.map(c => [c.file, c.outcome]),
+      [
+        ['.codex/config.toml', 'kept'],
+        ['AGENTS.md', 'added'],
+      ],
+    );
+    assert.equal(await read('.codex/config.toml'), inline);
+    assert.equal((await agentStatus(root)).find(s => s.id === 'codex')?.configured, true);
+
+    const lines =
+      'mcp_servers = {\n  # wcai = off\n  other = { args = ["a", "b"] },\n  # ours\n  "wcai" = { command = "npx" },\n}\n';
+    await writeFile(join(root, '.codex/config.toml'), lines);
+    assert.equal((await agentStatus(root)).find(s => s.id === 'codex')?.configured, true);
+
+    // The name as a command or an argument, not a server.
+    await writeFile(join(root, '.codex/config.toml'), 'mcp_servers = { other = { command = "wcai" } }\n');
+    assert.equal((await agentStatus(root)).find(s => s.id === 'codex')?.configured, false);
+    assert.equal((await init(root, ['codex']))[0].outcome, 'skipped');
+  });
+
   it("reports each agent's setup and old 1.2.1 servers", async () => {
     await project({
       '.mcp.json': JSON.stringify({ mcpServers: { wcai: serverCommand } }),

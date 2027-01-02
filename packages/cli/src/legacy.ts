@@ -275,6 +275,7 @@ const tomlServersTable = new RegExp(`^\\s*\\[\\s*${tomlServers}\\s*\\]`);
 const tomlServerSetting = new RegExp(`^\\s*${tomlKey}\\s*[.=]`);
 const tomlRootServer = new RegExp(`^\\s*${tomlServers}\\s*\\.\\s*${tomlKey}\\s*[.=]`);
 const tomlInlineServers = new RegExp(`^\\s*${tomlServers}\\s*=`);
+const tomlTokens = /"((?:\\.|[^"\\])*)"|'([^']*)'|([\w-]+)|#.*|[{}[\],]/g;
 
 /** The servers a Codex config has, or undefined when they're all in one inline table, which can't be added to. */
 export function tomlServerNames(text: string): string[] | undefined {
@@ -295,6 +296,27 @@ export function tomlServerNames(text: string): string[] | undefined {
       if (tomlInlineServers.test(line)) return undefined;
       add(tomlRootServer.exec(line));
     }
+  }
+  return names;
+}
+
+/** The names in `mcp_servers = { … }`, a Codex config's servers in one inline table. */
+export function tomlInlineServerNames(text: string): string[] {
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex(line => tomlInlineServers.test(line));
+  if (start === -1) return [];
+
+  const value = lines.slice(start).join('\n').replace(tomlInlineServers, '');
+  const names: string[] = [];
+  let depth = 0;
+  let isName = false;
+  for (const [token, double, single, bare] of value.matchAll(tomlTokens)) {
+    if (token.startsWith('#')) continue;
+    if (token === '{' || token === '[') depth++;
+    else if (token === '}' || token === ']') depth--;
+    else if (isName && depth === 1) names.push(double ?? single ?? bare);
+    if (depth === 0) break;
+    isName = token === '{' || token === ',';
   }
   return names;
 }
