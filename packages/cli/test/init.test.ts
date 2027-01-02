@@ -550,13 +550,7 @@ describe('init', () => {
     const inline = 'mcp_servers = { other = { command = "}" }, wcai = { command = "npx" } }\n';
     await writeFile(join(root, '.codex/config.toml'), inline);
     const changes = await init(root, ['codex']);
-    assert.deepEqual(
-      changes.map(c => [c.file, c.outcome]),
-      [
-        ['.codex/config.toml', 'kept'],
-        ['AGENTS.md', 'added'],
-      ],
-    );
+    assert.deepEqual(outcomes(changes), { '.codex/config.toml': 'kept', 'AGENTS.md': 'added' });
     assert.equal(await read('.codex/config.toml'), inline);
     assert.equal((await agentStatus(root)).find(s => s.id === 'codex')?.configured, true);
 

@@ -99,6 +99,29 @@ describe('a package of a monorepo, opened on its own', () => {
     );
   });
 
+  it("finds it from the URIs VS Code gives on Windows, which aren't written as Node's are", async () => {
+    await write({
+      'package.json': { workspaces: ['packages/*'] },
+      'packages/my app/package.json': app('@acme/ui'),
+      ...installed('@acme/ui', 'acme-card'),
+    });
+    const windows = 'file:///c%3A/Users/RUNNER~1/repo/';
+    const real = (uri: string) => uri.replace(windows, top);
+    const inner = host;
+    host = {
+      findFiles: async (folder, name) =>
+        (await inner.findFiles(real(folder), name)).map(uri => uri.replace(top, windows)),
+      readText: uri => inner.readText(real(uri)),
+      readDirectory: uri => inner.readDirectory(real(uri)),
+      stat: uri => inner.stat(real(uri)),
+      canContainProject: folder => Promise.resolve(folder.startsWith(windows)),
+    };
+    const folder = `${windows}packages/my%20app/`;
+    const project = await Project.open(host, [folder]);
+    assert.deepEqual(project?.discovery.manifests, [`${windows}node_modules/@acme/ui/custom-elements.json`]);
+    assert.deepEqual(project.discovery.installFolders.get(folder), [folder, `${windows}packages/`, windows]);
+  });
+
   it("doesn't look up a private package that the repository's lockfile shows", async () => {
     await write({
       ...git,
