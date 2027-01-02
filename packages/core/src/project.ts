@@ -161,14 +161,25 @@ export class Project {
     );
   }
 
+  /** Why a library's manifest can't be read, when that's why it has no components. */
+  async manifestError(manifest: string): Promise<string | undefined> {
+    return this._readers.find(r => r.uri === manifest)?.getError();
+  }
+
   /**
    * Components matching any word of `query`, or another common name for it, in their tag name,
    * class name or description. Those matching every word, at least one of them in the tag name,
    * come first, then the best matches. An empty query lists every component.
    */
   async findComponents(query: string, limit = 10): Promise<{ total: number; components: ComponentSummary[] }> {
+    const found = await this.search(query);
+    return { total: found.length, components: found.slice(0, limit).map(({ manifest: _, ...summary }) => summary) };
+  }
+
+  /** Every component `findComponents` matches, in its order, with the manifest it's from. */
+  async search(query: string): Promise<(ComponentSummary & { manifest: string })[]> {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    const scored: { score: number; matchesAll: boolean; summary: ComponentSummary }[] = [];
+    const scored: { score: number; matchesAll: boolean; summary: ComponentSummary & { manifest: string } }[] = [];
 
     for (const reader of this._readers) {
       for (const component of await reader.getAllComponents()) {
@@ -179,7 +190,8 @@ export class Project {
         const matchesAll = scores.every(s => s > 0) && words.some(word => tag.includes(word));
         const score = scores.reduce((total, s) => total + s, 0);
         if (words.length === 0 || score > 0) {
-          scored.push({ score, matchesAll, summary: summarize(component, this.libraryOf(reader)) });
+          const summary = { ...summarize(component, this.libraryOf(reader)), manifest: reader.uri };
+          scored.push({ score, matchesAll, summary });
         }
       }
     }
@@ -190,7 +202,7 @@ export class Project {
         b.score - a.score ||
         a.summary.tagName.localeCompare(b.summary.tagName),
     );
-    return { total: scored.length, components: scored.slice(0, limit).map(s => s.summary) };
+    return scored.map(s => s.summary);
   }
 
   /** The components in one library's manifest, by tag name. */

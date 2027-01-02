@@ -17,6 +17,8 @@ export type SearchMatching = 'strict' | 'all' | 'any';
 export class ManifestReader {
   private manifest: Package | undefined;
   private _lastModified: number | undefined;
+  private _error: string | undefined;
+  private _hasModules = false;
   private _cachedComponents: Component[] | undefined;
   private _cachedComponentsByTag = new Map<string, Component>();
   private _cachedComponentsByClass = new Map<string, Component>();
@@ -28,7 +30,16 @@ export class ManifestReader {
     private readonly _logger?: Logger,
   ) {}
 
+  /** Why the manifest can't be read, when it's there. */
+  async getError(): Promise<string | undefined> {
+    const isRead = await this.ensureManifest();
+    return isRead && !this._hasModules
+      ? "It has no list of modules, so it isn't a Custom Elements Manifest."
+      : this._error;
+  }
+
   private async ensureManifest(): Promise<boolean> {
+    this._error = undefined;
     try {
       const stat = await this._host.stat(this.uri);
       if (stat == null) {
@@ -43,12 +54,15 @@ export class ManifestReader {
       const text = await this._host.readText(this.uri);
       if (text == null) return false;
 
-      this.manifest = normalizeManifest(JSON.parse(text));
+      const data: unknown = JSON.parse(text);
+      this.manifest = normalizeManifest(data);
+      this._hasModules = Array.isArray((data as { modules?: unknown } | null)?.modules);
       this._lastModified = stat.mtime;
       this.clearCaches();
       return true;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      this._error = message;
       this._logger?.warn(`Unable to read manifest at ${this.uri}: ${message}`);
       return false;
     }

@@ -90,6 +90,31 @@ describe('Project', () => {
     );
   });
 
+  it('says which manifest each match is from', async () => {
+    const [match] = await project.search('modal');
+    assert.equal(match.tagName, 'wa-dialog');
+    assert.match(match.manifest, /node_modules\/@awesome\/ui\/custom-elements\.json$/);
+    const { components } = await project.findComponents('modal');
+    assert.ok(!('manifest' in components[0]));
+  });
+
+  it("gives the reason a manifest can't be read", async () => {
+    const fixture = await writeTree({
+      'package.json': { name: 'app' },
+      'custom-elements.json': '{ "modules": [',
+      'docs/custom-elements.json': dialogManifest,
+      'old/custom-elements.json': [],
+    });
+    const opened = await Project.open(nodeHost, [fixture.folder]);
+    const errors = await Promise.all(
+      ['', 'docs/', 'old/'].map(f => opened!.manifestError(`${fixture.folder}${f}custom-elements.json`)),
+    );
+    assert.match(errors[0] ?? '', /JSON/);
+    assert.equal(errors[1], undefined);
+    assert.match(errors[2] ?? '', /modules/);
+    await fixture.remove();
+  });
+
   it('lists every component for an empty query, within the limit', async () => {
     assert.equal((await project.findComponents('')).total, 2);
     const limited = await project.findComponents('', 1);
