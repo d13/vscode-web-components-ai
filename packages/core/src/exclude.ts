@@ -1,4 +1,5 @@
 import type { Discovery } from './discovery.js';
+import { pathFrom } from './repository.js';
 
 type Excludable = Pick<Discovery, 'sources' | 'links'>;
 
@@ -26,7 +27,7 @@ export function findExcluded(discovery: Excludable, exclude: readonly string[], 
         if (packageName != null && namesAndPaths.has(packageName)) return true;
 
         const root = comparable(folder);
-        if (locations.some(l => l.startsWith(root) && namesAndPaths.has(l.slice(root.length)))) return true;
+        if (locations.some(l => namesAndPaths.has(pathFrom(root, l)))) return true;
         if (packageName == null || !uri.startsWith('https:')) return false;
 
         // The library was excluded where it was installed, and is now read from the registry instead.
@@ -40,7 +41,7 @@ export function findExcluded(discovery: Excludable, exclude: readonly string[], 
   return excluded;
 }
 
-/** The packages that `exclude` names for a project folder: by name, or by where they'd be installed in it. */
+/** The packages that `exclude` names for a folder: by name, or by where they'd be installed in it. */
 export function excludedPackages(exclude: readonly string[], folder: string): Set<string> {
   const root = comparable(withSlash(folder));
   return new Set(

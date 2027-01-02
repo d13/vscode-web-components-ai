@@ -71,5 +71,6 @@ export function withRegistry(host: Host, { timeoutMs = 10_000, retryAfterMs = 60
       const found = await (texts.get(uri) ?? request(heads, uri, 'HEAD', () => Promise.resolve(true)));
       return found != null ? { mtime: 0 } : undefined;
     },
+    canContainProject: async folder => (await host.canContainProject?.(folder)) ?? false,
   };
 }

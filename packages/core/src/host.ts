@@ -14,6 +14,11 @@ export interface Host {
   readDirectory(uri: string): Promise<string[] | undefined>;
   /** The file's modification time in milliseconds, or `undefined` when it doesn't exist. */
   stat(uri: string): Promise<{ mtime: number } | undefined>;
+  /**
+   * Whether a folder above the project can be part of it, as the top of a monorepo is. The user's
+   * home folder and the top of a disk can't. Without this, nothing above the project is read.
+   */
+  canContainProject?(folder: string): Promise<boolean>;
 }
 
 export interface Logger {

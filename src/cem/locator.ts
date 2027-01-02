@@ -25,6 +25,7 @@ export interface ManifestSource {
 export class ManifestLocationProvider implements Disposable {
   private _disposables: Disposable[] = [];
   private _installWatchers: Disposable[] = [];
+  private _watchedFolders = new Set<string>();
   // TODO: this should be in workspace storage
   private _manifestUris: Uri[] | undefined = undefined;
   private _manifestKeys: Set<string> | undefined = undefined;
@@ -75,12 +76,22 @@ export class ManifestLocationProvider implements Disposable {
     );
   }
 
-  /** Watches each workspace folder's `node_modules`, which appears or goes away when dependencies are installed or removed. */
+  /**
+   * Watches each workspace folder's `node_modules`, and those above it in its repository, which
+   * appear or go away when dependencies are installed or removed.
+   */
   private watchInstalls(): void {
+    const folders = new Set((workspace.workspaceFolders ?? []).map(f => f.uri.toString().replace(/\/?$/, '/')));
+    for (const folder of [...folders]) {
+      this._discovery?.installFolders.get(folder)?.forEach(f => folders.add(f));
+    }
+    if (areEqual(this._watchedFolders, folders)) return;
+
+    this._watchedFolders = folders;
     this._installWatchers.forEach(d => d.dispose());
-    this._installWatchers = (workspace.workspaceFolders ?? []).flatMap(folder => {
+    this._installWatchers = [...folders].flatMap(folder => {
       const watcher = workspace.createFileSystemWatcher(
-        new RelativePattern(folder, 'node_modules'),
+        new RelativePattern(Uri.parse(folder), 'node_modules'),
         false,
         true,
         false,
@@ -147,6 +158,7 @@ export class ManifestLocationProvider implements Disposable {
       );
       this._uninstalledDependencyFolders = discovery.uninstalledFolders.map(uri => Uri.parse(uri));
       this._discovery = discovery;
+      this.watchInstalls();
 
       if (force === true || this._manifestUris == null || !areEqual(this._manifestKeys, manifestKeys)) {
         this._manifestUris = manifestUris;

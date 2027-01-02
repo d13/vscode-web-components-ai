@@ -1,4 +1,5 @@
 import { FileSystemError, FileType, RelativePattern, Uri, workspace } from 'vscode';
+import { homeOrDisk } from '@wc-ai/cli/folders';
 import type { Host, Logger as CoreLogger } from '@wc-ai/core';
 import { Logger } from '../system/logger';
 
@@ -37,6 +38,10 @@ export const vscodeHost: Host = {
       if (isFileNotFound(error)) return undefined;
       throw error;
     }
+  },
+  async canContainProject(folder) {
+    const uri = Uri.parse(folder);
+    return uri.scheme === 'file' && (await homeOrDisk(uri.fsPath)) == null;
   },
 };
 

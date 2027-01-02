@@ -2,6 +2,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Host } from '@wc-ai/core';
+import { homeOrDisk } from './folders.js';
 
 const skippedFolders = new Set(['node_modules', '.git']);
 
@@ -51,6 +52,7 @@ export const nodeHost: Host = {
       throw error;
     }
   },
+  canContainProject: async folder => (await homeOrDisk(fileURLToPath(folder))) == null,
 };
 
 function isNotFound(error: unknown): boolean {

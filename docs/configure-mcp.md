@@ -215,9 +215,11 @@ For a server started by hand, `--exclude <library>` does the same. Repeat it for
 
 When a dependency isn't in `node_modules`, as in a fresh clone, the server reads its manifest from [jsDelivr](https://www.jsdelivr.com/) at the version in `package-lock.json`, or the range in `package.json`. jsDelivr sees the names of those dependencies.
 
+When the project folder is one package of a monorepo, dependencies and the `package-lock.json` are also found in the folders above it. The search goes up to the top of the git repository or, outside git, to the npm, Yarn or pnpm workspace that lists the package. It never looks in your home folder or at the top of a disk. This needs `@wc-ai/cli` 0.3.4 or later. Before that, open or start in the monorepo's root.
+
 The names of private packages stay private in most npm projects:
 
-- **With a `package-lock.json` in the project folder:** jsDelivr is asked only for packages which that file shows come from npm's public registry. Others, such as those from a private registry or a git repository, or not in the file yet, appear once they're installed. This needs `@wc-ai/cli` 0.3.3 or later.
+- **With a `package-lock.json`, in the project folder or above it in a monorepo:** jsDelivr is asked only for packages which that file shows come from npm's public registry. Others, such as those from a private registry or a git repository, or not in the file yet, appear once they're installed. This needs `@wc-ai/cli` 0.3.3 or later.
 - **Excluded libraries:** jsDelivr isn't asked for them. This needs 0.3.3 or later too.
 - **Private packages hosted on npmjs.org:** the server can't tell that they're private, so exclude them or turn on offline mode.
 - **Without a `package-lock.json`, as with pnpm or Yarn:** jsDelivr is asked for every package, so exclude the private ones or turn on offline mode.

@@ -2,6 +2,7 @@ import { excludedPackages, findExcluded } from './exclude.js';
 import type { CancellationSignal, Host, Logger } from './host.js';
 import { resolveInPackage } from './host.js';
 import { registryPackageJson, registryUrl } from './registry.js';
+import { exists, findInstallFolders } from './repository.js';
 
 const packageReadConcurrency = 24;
 const fallbackManifestPaths = ['custom-elements.json', 'dist/custom-elements.json'];
@@ -25,8 +26,13 @@ export interface Discovery {
   links: Map<string, string[]>;
   /** Manifests that were found but left out by `DiscoverOptions.exclude`. */
   excluded: string[];
-  /** Folders whose `package.json` declares dependencies but that have no `node_modules`. */
+  /** Folders whose `package.json` declares dependencies but that have no `node_modules`, and none of them installed above. */
   uninstalledFolders: string[];
+  /**
+   * For each project folder, where its dependencies can be installed: the folder itself and those
+   * above it, nearest first, up to the top of its repository.
+   */
+  installFolders: Map<string, string[]>;
   /** Whether dependencies weren't looked up because a `package-lock.json` doesn't show they're public. */
   hasUnconfirmed: boolean;
 }
@@ -72,6 +78,7 @@ export async function discoverManifests(
   const canonical = new Map<string, DependencySource>();
   const links = new Map<string, string[]>();
   const uninstalledFolders: string[] = [];
+  const installFolders = new Map<string, string[]>();
   let hasUnconfirmed = false;
 
   // A workspace links its own packages into node_modules too, and those are found by comparing them.
@@ -86,16 +93,15 @@ export async function discoverManifests(
     for (const packageJson of await host.findFiles(folder, 'package.json')) {
       if (signal?.aborted) return undefined;
 
-      const packageData = await readPackage(host, packageJson, logger);
-      if (packageData == null) continue;
+      const projectPackage = await readProjectPackage(host, packageJson, logger);
+      if (projectPackage == null) continue;
+      inFolder.push(projectPackage);
 
-      const manifest = await findPackageManifest(host, packageJson, packageData, logger);
-      inFolder.push({ packageJson, packageData, manifest });
-
+      const { packageData, manifest } = projectPackage;
       const { name, version } = packageData;
       if (name == null) continue;
       ownNames.add(name);
-      if (manifest != null || packageData.private === true) notOnRegistry.add(name);
+      if (isNotOnRegistry(projectPackage)) notOnRegistry.add(name);
       if (manifest == null) continue;
 
       const identity = identify(name, version, packageJson, manifest);
@@ -112,8 +118,12 @@ export async function discoverManifests(
   };
 
   for (const folder of roots) {
-    const lockfiles = options?.registry ? await readLockfiles(host, folder, logger) : undefined;
-    const notLookedUp = excludedPackages(options?.exclude ?? [], folder);
+    const inRepository = await findInstallFolders(host, folder);
+    installFolders.set(folder, inRepository);
+    const top = inRepository[inRepository.length - 1];
+    const lockfiles = options?.registry ? await readLockfiles(host, inRepository, logger) : undefined;
+    const notLookedUp = excludedPackages(options?.exclude ?? [], top);
+    let siblings: Promise<Set<string>> | undefined;
     for (const { packageJson, packageData, manifest } of packages.get(folder) ?? []) {
       if (signal?.aborted) return undefined;
 
@@ -124,7 +134,7 @@ export async function discoverManifests(
       const declared = { ...packageData.devDependencies, ...packageData.dependencies };
       const found = await mapWithConcurrency(Object.keys(declared), packageReadConcurrency, async name => {
         if (signal?.aborted) return undefined;
-        const installed = await findDependencyManifest(host, packageJson, name, folder, logger);
+        const installed = await findDependencyManifest(host, packageJson, name, top, logger);
         if (installed !== null || lockfiles == null) return installed ?? undefined;
 
         if (notOnRegistry.has(name) || notLookedUp.has(name)) return undefined;
@@ -133,6 +143,10 @@ export async function discoverManifests(
         if (lockfile != null && !lockfile.isPublic(name)) {
           if (!ownNames.has(name)) hasUnconfirmed = true;
           return undefined;
+        }
+        if (lockfile == null && top !== folder) {
+          siblings ??= findNamesNotOnRegistry(host, top, logger);
+          if ((await siblings).has(name)) return undefined;
         }
         return findRegistryManifest(host, name, lockfile?.versions.get(name) ?? declared[name], logger);
       });
@@ -154,7 +168,7 @@ export async function discoverManifests(
       if (!sources.get(uri)?.some(s => s.folder === folder)) add({ uri, folder, isLocal: true });
     }
 
-    if (await declaresUninstalledDependencies(host, folder, logger)) {
+    if (await declaresUninstalledDependencies(host, inRepository, logger)) {
       uninstalledFolders.push(folder);
     }
   }
@@ -163,7 +177,8 @@ export async function discoverManifests(
 
   const excluded = [...findExcluded({ sources, links }, options?.exclude ?? [])];
   for (const uri of excluded) sources.delete(uri);
-  return { manifests: [...sources.keys()], sources, links, excluded, uninstalledFolders, hasUnconfirmed };
+  const manifests = [...sources.keys()];
+  return { manifests, sources, links, excluded, uninstalledFolders, installFolders, hasUnconfirmed };
 }
 
 function addSource(sources: Map<string, ManifestSource[]>, source: ManifestSource): void {
@@ -189,6 +204,30 @@ interface ProjectPackage {
   manifest: string | undefined;
 }
 
+async function readProjectPackage(
+  host: Host,
+  packageJson: string,
+  logger: Logger | undefined,
+): Promise<ProjectPackage | undefined> {
+  const packageData = await readPackage(host, packageJson, logger);
+  if (packageData == null) return undefined;
+  return { packageJson, packageData, manifest: await findPackageManifest(host, packageJson, packageData, logger) };
+}
+
+/** Whether a dependency on the project's own package is never looked up, so its name stays private. */
+function isNotOnRegistry({ packageData, manifest }: ProjectPackage): boolean {
+  return manifest != null || packageData.private === true;
+}
+
+/** The repository's own packages that are never looked up, for a folder that's only one of them. */
+async function findNamesNotOnRegistry(host: Host, top: string, logger: Logger | undefined): Promise<Set<string>> {
+  const files = await host.findFiles(top, 'package.json');
+  const packages = await mapWithConcurrency(files, packageReadConcurrency, uri =>
+    readProjectPackage(host, uri, logger),
+  );
+  return new Set(packages.flatMap(p => (p != null && isNotOnRegistry(p) ? (p.packageData.name ?? []) : [])));
+}
+
 interface DependencySource {
   uri: string;
   packageJson: string;
@@ -204,7 +243,7 @@ interface FoundDependency extends DependencySource {
 
 /**
  * Resolves a dependency the way Node does, from the package's own `node_modules` up through each
- * parent folder's, so hoisted installs are found. The search stops at the project folder.
+ * parent folder's, so hoisted installs are found. The search stops at `top`.
  * Returns `undefined` when the dependency is installed without a manifest, and `null` when it
  * isn't installed.
  */
@@ -212,11 +251,11 @@ export async function findDependencyManifest(
   host: Host,
   fromPackageJson: string,
   name: string,
-  folder: string,
+  top: string,
   logger?: Logger,
 ): Promise<FoundDependency | undefined | null> {
   let dir = new URL('./', fromPackageJson).href;
-  while (dir.startsWith(folder)) {
+  while (dir.startsWith(top)) {
     const packageJson = new URL(`node_modules/${name}/package.json`, dir).href;
     const packageData = await readPackage(host, packageJson, logger);
     if (packageData != null) {
@@ -295,12 +334,16 @@ interface LockedPackage {
   dependencies?: Record<string, LockedPackage>;
 }
 
-/** Every `package-lock.json` in the folder, deepest first, so the first above a package is its own. */
-async function readLockfiles(host: Host, folder: string, logger: Logger | undefined): Promise<Lockfile[]> {
+/** Every `package-lock.json` in the first folder and right in those above it, deepest first, so the first above a package is its own. */
+async function readLockfiles(
+  host: Host,
+  installFolders: readonly string[],
+  logger: Logger | undefined,
+): Promise<Lockfile[]> {
   // A search can leave out files, as VS Code's does for `files.exclude`, so the folder's own is always read.
   const uris = new Set([
-    new URL('package-lock.json', folder).href,
-    ...(await host.findFiles(folder, 'package-lock.json')),
+    ...installFolders.map(folder => new URL('package-lock.json', folder).href),
+    ...(await host.findFiles(installFolders[0], 'package-lock.json')),
   ]);
   const lockfiles = await Promise.all([...uris].map(uri => readLockfile(host, uri, logger)));
   return lockfiles.filter(l => l != null).sort((a, b) => b.folder.length - a.folder.length);
@@ -378,15 +421,21 @@ async function findPackageManifest(
 
 async function declaresUninstalledDependencies(
   host: Host,
-  folder: string,
+  [folder, ...above]: readonly string[],
   logger: Logger | undefined,
 ): Promise<boolean> {
   const packageData = await readPackage(host, new URL('package.json', folder).href, logger);
   if (packageData == null) return false;
 
-  const declaresDependencies =
-    Object.keys(packageData.dependencies ?? {}).length > 0 || Object.keys(packageData.devDependencies ?? {}).length > 0;
-  return declaresDependencies && (await host.stat(new URL('node_modules/', folder).href)) == null;
+  const names = Object.keys({ ...packageData.devDependencies, ...packageData.dependencies });
+  if (names.length === 0 || (await host.stat(new URL('node_modules/', folder).href)) != null) return false;
+
+  for (const parent of above) {
+    for (const name of names) {
+      if (await exists(host, new URL(`node_modules/${name}/package.json`, parent).href)) return false;
+    }
+  }
+  return true;
 }
 
 async function readPackage(host: Host, uri: string, logger: Logger | undefined): Promise<PackageFile | undefined> {

@@ -29,6 +29,7 @@ function discovery(): Discovery {
     links: new Map([[shared, [uri('two/node_modules/shared/cem.json')]]]),
     excluded: [],
     uninstalledFolders: [],
+    installFolders: new Map(),
     hasUnconfirmed: false,
   };
 }

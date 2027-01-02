@@ -1,6 +1,8 @@
-import { readFile, stat } from 'node:fs/promises';
+import { glob, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const noEvent = () => ({ dispose: () => {} });
 
 /** What tests set up and look at: an in-memory stand-in for the parts of VS Code the extension uses. */
 export const state = {
@@ -9,6 +11,8 @@ export const state = {
   remoteName: undefined as string | undefined,
   opened: [] as string[],
   commands: [] as { command: string; args: unknown[] }[],
+  /** The `node_modules` being watched, by their folder's URI, with what reports that one appeared. */
+  installWatchers: new Map<string, () => void>(),
   /** Settings by their full name, at each level. */
   global: {} as Record<string, unknown>,
   workspace: {} as Record<string, unknown>,
@@ -36,6 +40,7 @@ export function reset(): void {
     clipboard: '',
     opened: [],
     commands: [],
+    installWatchers: new Map(),
   });
 }
 
@@ -86,11 +91,56 @@ class EventEmitter<T> {
   }
 }
 
+class RelativePattern {
+  constructor(
+    readonly baseUri: Uri,
+    readonly pattern: string,
+  ) {}
+}
+
+class FileSystemError extends Error {
+  code = 'FileNotFound';
+}
+
+const orNotFound = (error: unknown) => {
+  throw (error as NodeJS.ErrnoException).code === 'ENOENT' ? new FileSystemError() : error;
+};
+
+async function findFiles({ baseUri, pattern }: RelativePattern): Promise<Uri[]> {
+  const found: Uri[] = [];
+  const exclude = (name: string) => name === 'node_modules';
+  for await (const file of glob(pattern, { cwd: baseUri.fsPath, exclude })) {
+    found.push(Uri.file(join(baseUri.fsPath, file)));
+  }
+  return found;
+}
+
+function createFileSystemWatcher(pattern: string | RelativePattern) {
+  const base = pattern instanceof RelativePattern ? pattern.baseUri.toString() : undefined;
+  return {
+    onDidCreate: (listener: () => void) => {
+      if (base != null) state.installWatchers.set(base, listener);
+      return { dispose: () => {} };
+    },
+    onDidChange: noEvent,
+    onDidDelete: noEvent,
+    dispose: () => base != null && state.installWatchers.delete(base),
+  };
+}
+
 class Disposable {
   constructor(readonly dispose: () => void) {}
   static from(...items: { dispose(): unknown }[]): Disposable {
     return new Disposable(() => items.forEach(i => i.dispose()));
   }
+}
+
+class CancellationTokenSource {
+  readonly token = { isCancellationRequested: false };
+  cancel(): void {
+    this.token.isCancellationRequested = true;
+  }
+  dispose(): void {}
 }
 
 class TreeItem {
@@ -153,8 +203,6 @@ function getConfiguration(prefix?: string, scope?: Uri | { uri: Uri }) {
   };
 }
 
-const noEvent = () => ({ dispose: () => {} });
-
 function showMessage(message: string, ...items: (string | { title: string })[]) {
   state.messages.push(message);
   const pressed = items.find(i => typeof i === 'object' && i.title === state.press[0]);
@@ -169,7 +217,9 @@ export const vscode = {
   ExtensionMode: { Production: 1, Development: 2, Test: 3 },
   McpStdioServerDefinition,
   QuickPickItemKind: { Separator: -1, Default: 0 },
-  RelativePattern: class {},
+  CancellationTokenSource,
+  FileSystemError,
+  RelativePattern,
   ThemeColor: class {},
   ThemeIcon,
   TreeItem,
@@ -215,13 +265,13 @@ export const vscode = {
     get workspaceFile() {
       return state.workspaceFile;
     },
-    createFileSystemWatcher: () => ({
-      onDidCreate: noEvent,
-      onDidChange: noEvent,
-      onDidDelete: noEvent,
-      dispose: () => {},
-    }),
-    fs: { readFile: (uri: Uri) => readFile(uri.fsPath), stat: (uri: Uri) => stat(uri.fsPath) },
+    createFileSystemWatcher,
+    findFiles,
+    fs: {
+      readFile: (uri: Uri) => readFile(uri.fsPath).catch(orNotFound),
+      stat: (uri: Uri) => stat(uri.fsPath).catch(orNotFound),
+    },
+    getWorkspaceFolder: () => undefined,
     getConfiguration,
     onDidChangeConfiguration: configurationChanged.event,
     onDidChangeWorkspaceFolders: noEvent,

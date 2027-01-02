@@ -8,6 +8,7 @@ import type { ClassReference, Parent } from './inheritance.js';
 import { parseReference, withInherited } from './inheritance.js';
 import { ManifestReader } from './reader.js';
 import { registryUrl } from './registry.js';
+import { pathFrom } from './repository.js';
 import { builtFirst, exportedSubpath, modulePathCandidates } from './setup.js';
 import { scoreOtherNames } from './synonyms.js';
 import type { Usage } from './usage.js';
@@ -344,7 +345,7 @@ export class Project {
         // A library read from the registry isn't in the project, so its files keep their full address.
         const inProject = (path: string) => {
           const { href } = new URL(path, packageDir);
-          return href.startsWith(dependency.folder) ? decodeURIComponent(href.slice(dependency.folder.length)) : href;
+          return href.startsWith(registryUrl) ? href : decodeURIComponent(pathFrom(dependency.folder, href));
         };
         const guidance = await findLibraryGuidance(this._host, packageDir, tagName);
         usage.examples = guidance.examples;
@@ -447,7 +448,8 @@ export class Project {
 
   /** `undefined` when the package is installed without a manifest, and `null` when it isn't installed. */
   private async findInstalled(packageName: string, from: ClassLocation): Promise<ClassLocation | undefined | null> {
-    const found = await findDependencyManifest(this._host, from.packageJson, packageName, from.folder);
+    const top = this.discovery.installFolders.get(from.folder)?.at(-1) ?? from.folder;
+    const found = await findDependencyManifest(this._host, from.packageJson, packageName, top);
     if (found == null) return found;
 
     const { uri, packageJson } = found;

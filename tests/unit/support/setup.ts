@@ -6,6 +6,7 @@ import { vscode } from './vscode';
 const out = join(__dirname, '..', '..', '..');
 const aliases: Record<string, string> = {
   '@wc-ai/core': join(out, 'packages', 'core', 'src', 'index.js'),
+  '@wc-ai/cli/folders': join(out, 'packages', 'cli', 'src', 'folders.js'),
   '@wc-ai/cli/init': join(out, 'packages', 'cli', 'src', 'init.js'),
   '@wc-ai/cli/legacy': join(out, 'packages', 'cli', 'src', 'legacy.js'),
 };

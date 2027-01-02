@@ -1,9 +1,8 @@
-import { realpath } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { join, parse, relative, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Logger } from '@wc-ai/core';
 import { portableExcludes, Project, withRegistry } from '@wc-ai/core';
+import { homeOrDisk } from './folders.js';
 import { parseJsonc } from './jsonc.js';
 import { nodeHost } from './nodeHost.js';
 
@@ -20,26 +19,10 @@ export function resolveRoot(root?: string): string {
  * disk reads everything on it, and sends the names of unrelated projects' dependencies to jsDelivr.
  */
 export async function notAProject(root: string): Promise<string | undefined> {
-  // A drive letter can stand for a project's folder, so its real path decides.
-  const folder = (await realPath(() => root)) ?? root;
-  const reason =
-    parse(folder).root === folder
-      ? 'the top of a disk'
-      : folder === (await realPath(homedir))
-        ? 'your home folder'
-        : undefined;
+  const reason = await homeOrDisk(root);
   if (reason == null) return undefined;
 
   return `wcai needs a project folder, but it started in ${root}, ${reason}. Start it in your project folder instead. If it always starts here, add --root with the project's full path.`;
-}
-
-/** The path without links, or `undefined` when there's no such folder. Not every system has a home folder. */
-async function realPath(path: () => string): Promise<string | undefined> {
-  try {
-    return await realpath(path());
-  } catch {
-    return undefined;
-  }
 }
 
 export interface OpenProject {

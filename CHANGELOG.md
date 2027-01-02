@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+### Fixed
+
+- When you open one package of a monorepo, the Components view and the MCP server find the dependencies installed at the monorepo's root, including its other packages. Before, they said that the dependencies weren't installed.
+- In that case, the MCP server also follows the root's `package-lock.json`, so it no longer sends the names of private packages that the file shows to jsDelivr, or those of the monorepo's other packages. [The guide](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#dependencies-that-arent-installed) has the details. Agents that start the server with `npx` need `@wc-ai/cli` 0.3.4 or later.
+
 ## [1.3.5] - 2026-12-29
 
 This pre-release shows what components inherit, so your own wrappers around a library's components come with their full API. It also sends fewer private package names to jsDelivr.
