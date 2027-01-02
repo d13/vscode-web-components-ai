@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, it } from 'node:test';
 import type { TreeItem } from 'vscode';
-import { McpCleanUpCommand } from '../../src/commands/mcp-clean-up';
+import { CleanUpFileCommand, McpCleanUpCommand } from '../../src/commands/mcp-clean-up';
 import type { Container } from '../../src/container';
-import type { UserConfigsNode } from '../../src/views/agentsView';
+import type { AgentFolderNode, AgentNode, UserConfigsNode } from '../../src/views/agentsView';
 import { AgentsView } from '../../src/views/agentsView';
 import { ViewBase } from '../../src/views/base';
 import type { Scratch } from './support/project';
 import { oldServer, other, scratch } from './support/project';
-import { openFolders, reset, state } from './support/vscode';
+import { openFolders, reset, run, state } from './support/vscode';
 
 describe('refreshing a view', () => {
   /** Loads the value it has when a load starts, once `finish` is called. */
@@ -117,7 +117,7 @@ describe('the Agents view', () => {
 
     const [, windsurf] = (view.getChildren() as UserConfigsNode[]).at(-1)!.children;
     assert.equal(windsurf.label, 'Devin Desktop (formerly Windsurf)');
-    await new McpCleanUpCommand(project.container).execute(windsurf);
+    await new CleanUpFileCommand(project.container).execute(windsurf);
     assert.match(state.messages[0], /^Removed 1 old entry/);
     assert.deepEqual(await project.read('home/.codeium/windsurf/mcp_config.json'), { mcpServers: { other } });
     assert.deepEqual(await project.read('home/.cursor/mcp.json'), servers);
@@ -162,7 +162,34 @@ describe('the Agents view', () => {
     await new McpCleanUpCommand(project.container).execute();
     await new Promise(resolve => setTimeout(resolve, 20));
     assert.equal(state.messages.length, 1);
-    assert.match(state.messages[0], /^Removed 1 old entry, and kept a copy\./);
+    const copies = project.path('user', 'globalStorage', 'wcai', 'backups');
+    assert.ok(state.messages[0].startsWith(`Removed 1 old entry. The original is in ${copies}`), state.messages[0]);
+  });
+
+  it("copies the backup's path in a remote window", async () => {
+    project = await scratch({ 'app/.vscode/mcp.json': { servers: { 'mcp-wcai-http': oldServer } } });
+    openFolders(project.path('app'));
+    Object.assign(project.container, { agentsView: { refresh: () => {} } });
+    state.remoteName = 'wsl';
+    state.press = ['Copy Backup Path'];
+    await new McpCleanUpCommand(project.container).execute();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.ok(state.clipboard.startsWith(project.path('user', 'globalStorage', 'wcai', 'backups')));
+  });
+
+  it("checks everything from the view's menu, even with an old entry's row focused", async () => {
+    const servers = { mcpServers: { 'mcp-wcai-http': oldServer } };
+    project = await scratch({ 'app/.mcp.json': servers, 'app/.cursor/mcp.json': servers });
+    openFolders(project.path('app'));
+    Object.assign(project.container, { agentsView: { refresh: () => {} } });
+    const command = new McpCleanUpCommand(project.container);
+    const view = new AgentsView(project.container);
+    await view.refresh();
+    const claude = (view.getChildren() as AgentNode[]).find(n => n.label === 'Claude Code')!;
+    await run('wcai.mcp.cleanUp', claude.children[0]);
+    assert.match(state.messages[0], /^Removed 2 old entries/);
+    command.dispose();
+    view.dispose();
   });
 
   it('gives each row its own id when a file has the same old server twice', async () => {
@@ -247,6 +274,19 @@ describe('the Agents view', () => {
       "Grok Build (formerly Cursor): can't be read",
     ]);
     assert.deepEqual(state.messages, []);
+    view.dispose();
+  });
+
+  it('says which files setting up an agent writes', async () => {
+    project = await scratch({ 'one/package.json': {}, 'two/CLAUDE.md': '' });
+    openFolders(project.path('one'), project.path('two'));
+    const view = new AgentsView(project.container);
+    await view.refresh();
+    const hovers = (view.getChildren() as AgentFolderNode[]).map(f => f.children[1].tooltip);
+    assert.deepEqual(hovers, [
+      'Not set up yet. Click + to add the wcai server to .mcp.json, and instructions to AGENTS.md.',
+      'Not set up yet. Click + to add the wcai server to .mcp.json, and instructions to AGENTS.md and CLAUDE.md.',
+    ]);
     view.dispose();
   });
 

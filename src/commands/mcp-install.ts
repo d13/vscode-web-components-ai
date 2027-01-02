@@ -1,5 +1,5 @@
 import { relative } from 'node:path';
-import type { QuickPickItem, WorkspaceFolder } from 'vscode';
+import type { QuickPickItem, TreeItem, WorkspaceFolder } from 'vscode';
 import { Uri, window, workspace } from 'vscode';
 import type { AgentId, Change } from '@wc-ai/cli/init';
 import { agentIds, agents, detectAgents, grokBuildSetup, init, nextSteps } from '@wc-ai/cli/init';
@@ -10,8 +10,8 @@ import { findOldItems } from '../mcp/legacy';
 import { executeCommand, executeCoreCommand } from '../system/command';
 import { command } from '../system/decorators/command';
 import { Logger } from '../system/logger';
-import { exists, openUrl } from '../system/uris';
-import { AgentNode } from '../views/agentsView';
+import { openUrl } from '../system/uris';
+import { AgentNode, instructionFiles } from '../views/agentsView';
 import { CommandBase } from './base';
 import { copyMcpConfig } from './mcp-information';
 
@@ -29,55 +29,63 @@ export interface InstallCommandArgs {
 @command()
 export class McpInstallCommand extends CommandBase {
   constructor(container: Container) {
-    super(container, ['wcai.mcp.install', 'wcai.views.agents.setUp']);
+    super(container, 'wcai.mcp.install');
   }
 
   /** Resolves once the agents are set up, or `false` when nothing was picked. */
-  async execute(target?: AgentNode | InstallCommandArgs): Promise<boolean> {
-    // The + on an agent's row says which agent and folder. From the view's title, VS Code passes whatever row is selected.
-    if (target instanceof AgentNode) return this.setUp(target.folder, [target.agentId]);
-
+  async execute(target?: InstallCommandArgs | TreeItem): Promise<boolean> {
+    // From a view's title, VS Code passes the focused row, which isn't a choice of agent.
     const args = target != null && 'agents' in target ? target : undefined;
     const folder = args?.folder ?? (await pickFolder());
     if (folder == null) return false;
 
     const root = folder.uri.fsPath;
     const detected = args?.agents ?? (await detectAgents(root));
-    const instructions = (await exists(Uri.joinPath(folder.uri, 'CLAUDE.md')))
-      ? 'AGENTS.md and CLAUDE.md'
-      : 'AGENTS.md';
     const picked = await window.showQuickPick<AgentItem>(
       agentIds.map(id => ({ id, label: agents[id].name, description: agents[id].file, picked: detected.includes(id) })),
       {
         canPickMany: true,
         title: `Set Up Agents in ${folder.name}`,
-        placeHolder: `Adds the server, and instructions to ${instructions}`,
+        placeHolder: `Adds the server, and instructions to ${await instructionFiles(folder)}`,
       },
     );
     return picked?.length
-      ? this.setUp(
+      ? setUp(
+          this.container,
           folder,
           picked.map(p => p.id),
         )
       : false;
   }
+}
 
-  private async setUp(folder: WorkspaceFolder, ids: AgentId[]): Promise<boolean> {
-    const changes = await init(folder.uri.fsPath, ids);
-    const left = await this.findLeft(folder);
-    // Not waited for, since it can stay open.
-    void showResult(folder, ids, changes, left);
-    return true;
+/** Sets up the agent whose + is clicked, in its row's folder. */
+@command()
+export class SetUpAgentCommand extends CommandBase {
+  constructor(container: Container) {
+    super(container, 'wcai.views.agents.setUp');
   }
 
-  /** The old servers still in the folder's configs. `init` removes only the ones with 1.2.1's own names. */
-  private async findLeft(folder: WorkspaceFolder): Promise<OldItem[]> {
-    try {
-      return (await findOldItems(this.container)).filter(i => i.source.type === 'file' && i.folder === folder);
-    } catch (error) {
-      Logger.error(error, 'Unable to look for old servers');
-      return [];
-    }
+  async execute(node: AgentNode): Promise<void> {
+    if (node instanceof AgentNode) await setUp(this.container, node.folder, [node.agentId]);
+  }
+}
+
+async function setUp(container: Container, folder: WorkspaceFolder, ids: AgentId[]): Promise<boolean> {
+  const changes = await init(folder.uri.fsPath, ids);
+  const left = await findLeft(container, folder);
+  // Not waited for, since it can stay open.
+  void showResult(folder, ids, changes, left);
+  return true;
+}
+
+/** The old servers still in the folder's configs. `init` removes only the ones with 1.2.1's own names. */
+async function findLeft(container: Container, folder: WorkspaceFolder): Promise<OldItem[]> {
+  try {
+    return (await findOldItems(container)).filter(i => i.source.type === 'file' && i.folder === folder);
+  } catch (error) {
+    Logger.error(error, 'Unable to look for old servers');
+    return [];
   }
 }
 

@@ -7,10 +7,16 @@ import type { Container } from '../container';
 import type { OldItem } from '../mcp/legacy';
 import { findOldUserItems, oldServerAddress } from '../mcp/legacy';
 import { supportsMcpDefinitionProvider } from '../system/mcp';
+import { exists } from '../system/uris';
 import { ViewBase } from './base';
 
 /** The agents' configs, and the files and folders that show a project uses them. */
 const agentsGlob = `{${[...new Set(Object.values(agents).flatMap(a => [a.file, ...a.signs]))].join(',')}}`;
+
+/** The files that setting up an agent writes instructions to, besides the agent's own config. */
+export async function instructionFiles(folder: WorkspaceFolder): Promise<string> {
+  return (await exists(Uri.joinPath(folder.uri, 'CLAUDE.md'))) ? 'AGENTS.md and CLAUDE.md' : 'AGENTS.md';
+}
 
 export class AgentFolderNode extends TreeItem {
   constructor(
@@ -44,6 +50,7 @@ export class AgentNode extends TreeItem {
   constructor(
     readonly folder: WorkspaceFolder,
     readonly status: AgentStatus,
+    instructions = 'AGENTS.md',
   ) {
     super(status.name, status.legacy.length > 0 ? TreeItemCollapsibleState.Expanded : TreeItemCollapsibleState.None);
 
@@ -74,7 +81,7 @@ export class AgentNode extends TreeItem {
     } else {
       this.iconPath = new ThemeIcon('circle-large-outline');
       this.description = 'not set up';
-      this.tooltip = `Set up ${status.name} to add the wcai server to ${status.file}.`;
+      this.tooltip = `Not set up yet. Click + to add the wcai server to ${status.file}, and instructions to ${instructions}.`;
     }
 
     this.accessibilityInformation = { label: `${status.name}, ${String(this.description)}` };
@@ -186,11 +193,12 @@ export class AgentsView extends ViewBase<AgentTreeElement> {
       folders.map(async folder => {
         const rows: AgentTreeElement[] = builtIn ? [new BuiltInAgentNode(folder)] : [];
         const root = folder.uri.fsPath;
-        const [statuses, used] = await Promise.all([
+        const [statuses, used, instructions] = await Promise.all([
           agentStatus(root, oldServerAddress(this.container)),
           detectAgents(root),
+          instructionFiles(folder),
         ]);
-        const nodes = statuses.map(status => new AgentNode(folder, status));
+        const nodes = statuses.map(status => new AgentNode(folder, status, instructions));
         // An agent's config is one of its signs, so this has every agent that's set up or has an old server.
         rows.push(...nodes.filter(n => used.includes(n.agentId)));
         const others = nodes.filter(n => !used.includes(n.agentId));

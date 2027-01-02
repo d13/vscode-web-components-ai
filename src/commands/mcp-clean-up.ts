@@ -1,6 +1,7 @@
 import type { QuickPickItem } from 'vscode';
 import { env, QuickPickItemKind, Uri, window } from 'vscode';
 import type { AgentId } from '@wc-ai/cli/init';
+import type { Commands } from '../constants';
 import type { Container } from '../container';
 import type { OldItem } from '../mcp/legacy';
 import { findOldItems, homeLabel, removeOldItems } from '../mcp/legacy';
@@ -21,12 +22,16 @@ const title = 'Clean Up Old Setup';
 /** Removes what 1.2.1's setup left in agents' configs and VS Code's settings, for the entries the user leaves ticked. */
 @command()
 export class McpCleanUpCommand extends CommandBase {
-  constructor(container: Container) {
-    super(container, ['wcai.mcp.cleanUp', 'wcai.views.agents.cleanUp']);
+  constructor(container: Container, command: Commands = 'wcai.mcp.cleanUp') {
+    super(container, command);
   }
 
-  async execute(node?: LegacyEntryNode) {
-    const file = node instanceof LegacyEntryNode ? node.configUri.fsPath : undefined;
+  /** Checks everything, whatever it's passed: from the view's menu, VS Code passes the focused row. */
+  execute(): Promise<void> {
+    return this.cleanUp();
+  }
+
+  protected async cleanUp(file?: string): Promise<void> {
     const found = await findOldItems(this.container, file);
     const byHand = found.filter(i => i.manual != null);
     const removable = found.filter(i => i.manual == null);
@@ -81,6 +86,18 @@ export class McpCleanUpCommand extends CommandBase {
   }
 }
 
+/** Cleans up only the file of the row whose trash icon is clicked. */
+@command()
+export class CleanUpFileCommand extends McpCleanUpCommand {
+  constructor(container: Container) {
+    super(container, 'wcai.views.agents.cleanUp');
+  }
+
+  override async execute(node?: LegacyEntryNode): Promise<void> {
+    if (node instanceof LegacyEntryNode) await this.cleanUp(node.configUri.fsPath);
+  }
+}
+
 function toPicks(items: OldItem[]): OldItemPick[] {
   return [...new Set(items.map(i => i.group))].flatMap(group => [
     { label: group, kind: QuickPickItemKind.Separator },
@@ -108,14 +125,14 @@ async function offerNextSteps(removed: OldItem[], backup: string) {
 
   const setUp = { title: 'Set Up Agents…' };
   const copy = { title: 'Copy Config' };
-  const showBackup = { title: 'Show Backup' };
-  const left = new Set([
-    ...(agentIds.length > 0 ? [setUp] : []),
-    ...(byConfig.length > 0 ? [copy] : []),
-    ...(env.remoteName == null ? [showBackup] : []),
-  ]);
+  // The file manager can't show a folder on a remote machine.
+  const isRemote = env.remoteName != null;
+  const showBackup = { title: isRemote ? 'Copy Backup Path' : 'Show Backup' };
+  const left = new Set([...(agentIds.length > 0 ? [setUp] : []), ...(byConfig.length > 0 ? [copy] : []), showBackup]);
 
-  let done = `Removed ${removed.length} old ${removed.length === 1 ? 'entry' : 'entries'}, and kept a copy.${remoteNote()}`;
+  const isOne = removed.length === 1;
+  const kept = isRemote ? `. The ${isOne ? 'original is' : 'originals are'} in ${backup}.` : ', and kept a copy.';
+  let done = `Removed ${removed.length} old ${isOne ? 'entry' : 'entries'}${kept}${remoteNote()}`;
   let choice: { title: string } | undefined;
   do {
     const next = [
@@ -137,7 +154,8 @@ async function offerNextSteps(removed: OldItem[], backup: string) {
       left.delete(copy);
       done = `Copied. Paste it into the MCP settings of ${others}.${root === noRoot ? ` Put the project's path in place of ${noRoot}.` : ''}`;
     } else {
-      void executeCoreCommand('revealFileInOS', Uri.file(backup));
+      if (isRemote) await env.clipboard.writeText(backup);
+      else void executeCoreCommand('revealFileInOS', Uri.file(backup));
       left.delete(showBackup);
       done = 'The old entries are gone.';
     }

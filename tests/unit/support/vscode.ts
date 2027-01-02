@@ -27,6 +27,7 @@ export const state = {
   /** The options of each list shown. */
   picks: [] as { title?: string; placeHolder?: string }[],
   terminals: [] as { name: string; cwd: string; typed: string; ran: boolean }[],
+  shownTerminal: undefined as number | undefined,
   quickPick: undefined as QuickPick | undefined,
   editor: undefined as { text: string; inserted: string[] } | undefined,
 };
@@ -45,6 +46,7 @@ export function reset(): void {
     clipboard: '',
     picks: [],
     terminals: [],
+    shownTerminal: undefined,
     quickPick: undefined,
     editor: undefined,
     opened: [],
@@ -273,6 +275,15 @@ function getConfiguration(prefix?: string, scope?: Uri | { uri: Uri }) {
   };
 }
 
+const registered = new Map<string, (...args: unknown[]) => unknown>();
+
+/** Runs a command as VS Code does, by its ID, and waits for what the button pressed on its message does. */
+export async function run(command: string, ...args: unknown[]): Promise<unknown> {
+  const result = await registered.get(command)!(...args);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  return result;
+}
+
 function showMessage(message: string, ...items: (string | { title: string })[]) {
   state.messages.push(message);
   const pressed = items.find(i => typeof i === 'object' && i.title === state.press[0]);
@@ -303,7 +314,10 @@ export const vscode = {
       state.commands.push({ command, args });
       return Promise.resolve();
     },
-    registerCommand: noEvent,
+    registerCommand: (command: string, run: (...args: unknown[]) => unknown) => {
+      registered.set(command, run);
+      return { dispose: () => registered.delete(command) };
+    },
   },
   env: {
     appName: 'Code',
@@ -334,7 +348,11 @@ export const vscode = {
     createQuickPick: () => new QuickPick(),
     createTerminal,
     get terminals() {
-      return state.terminals.map(t => ({ ...t, show: () => {} }));
+      return state.terminals.map((t, index) => ({
+        name: t.name,
+        creationOptions: { name: t.name, cwd: Uri.parse(t.cwd) },
+        show: () => void (state.shownTerminal = index),
+      }));
     },
     get activeTextEditor() {
       const { editor } = state;

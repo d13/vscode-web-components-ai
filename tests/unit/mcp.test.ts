@@ -5,13 +5,13 @@ import type { ExtensionContext, McpStdioServerDefinition } from 'vscode';
 import { ConfigurationTarget, Uri, workspace } from 'vscode';
 import { agentStatus } from '@wc-ai/cli/init';
 import { copyMcpConfig } from '../../src/commands/mcp-information';
-import { McpInstallCommand } from '../../src/commands/mcp-install';
+import { McpInstallCommand, SetUpAgentCommand } from '../../src/commands/mcp-install';
 import { McpDefinitionProvider } from '../../src/mcp/definition-provider';
 import { Configuration } from '../../src/system/configuration';
 import { AgentNode } from '../../src/views/agentsView';
 import type { Scratch } from './support/project';
 import { other, scratch } from './support/project';
-import { openFolders, state } from './support/vscode';
+import { openFolders, run, state } from './support/vscode';
 
 let project: Scratch;
 beforeEach(async () => {
@@ -89,8 +89,10 @@ describe('Copy Config', () => {
 
 describe('Set Up Agents…', () => {
   /** Runs the command, and waits for what the button pressed on its message does. */
-  const setUp = async (target?: AgentNode) => {
-    const isDone = await new McpInstallCommand(project.container).execute(target);
+  const setUp = async (row?: AgentNode) => {
+    const isDone = await (row != null
+      ? new SetUpAgentCommand(project.container).execute(row)
+      : new McpInstallCommand(project.container).execute());
     await new Promise(resolve => setImmediate(resolve));
     return isDone;
   };
@@ -112,7 +114,7 @@ describe('Set Up Agents…', () => {
     project = await scratch({ 'one/package.json': {}, 'two/CLAUDE.md': '# Rules\n' });
     openFolders(project.path('one'), project.path('two'));
     const [status] = await agentStatus(project.path('two'));
-    assert.equal(await setUp(new AgentNode(workspace.workspaceFolders![1], status)), true);
+    await setUp(new AgentNode(workspace.workspaceFolders![1], status));
 
     assert.deepEqual(state.picks, []);
     assert.match(
@@ -133,6 +135,18 @@ describe('Set Up Agents…', () => {
       state.commands.map(c => c.command),
       ['vscode.open', 'vscode.open'],
     );
+  });
+
+  // VS Code passes the focused row to the buttons in a view's title too.
+  it("shows the list from the view's title, even with an agent's row focused", async () => {
+    project = await scratch({ 'app/CLAUDE.md': '', 'app/.gemini/x': '' });
+    openFolders(project.path('app'));
+    const command = new McpInstallCommand(project.container);
+    const gemini = (await agentStatus(project.path('app'))).find(s => s.id === 'gemini')!;
+    await run('wcai.mcp.install', new AgentNode(workspace.workspaceFolders![0], gemini));
+    assert.equal(state.picks.length, 1);
+    await project.read('app/.mcp.json');
+    command.dispose();
   });
 
   it("opens a config that isn't valid JSON, and leaves AGENTS.md out", async () => {
