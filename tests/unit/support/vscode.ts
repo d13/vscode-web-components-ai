@@ -83,7 +83,11 @@ class Uri {
     return fileURLToPath(this.url).replace(/^[A-Z]:/, drive => drive.toLowerCase());
   }
   toString(): string {
-    return this.url.href;
+    // VS Code writes a Windows drive as c%3A, however the URI was made.
+    return this.url.href.replace(
+      /^(file:\/\/\/)([a-z])(?::|%3A)/i,
+      (_, start, drive: string) => `${start}${drive.toLowerCase()}%3A`,
+    );
   }
 }
 

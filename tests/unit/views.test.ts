@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, it } from 'node:test';
 import type { TreeItem } from 'vscode';
+import { Uri } from 'vscode';
 import { CleanUpFileCommand, McpCleanUpCommand } from '../../src/commands/mcp-clean-up';
 import type { Container } from '../../src/container';
 import type { AgentFolderNode, AgentNode, UserConfigsNode } from '../../src/views/agentsView';
@@ -162,7 +163,7 @@ describe('the Agents view', () => {
     await new McpCleanUpCommand(project.container).execute();
     await new Promise(resolve => setTimeout(resolve, 20));
     assert.equal(state.messages.length, 1);
-    const copies = project.path('user', 'globalStorage', 'wcai', 'backups');
+    const copies = Uri.file(project.path('user', 'globalStorage', 'wcai', 'backups')).fsPath;
     assert.ok(state.messages[0].startsWith(`Removed 1 old entry. The original is in ${copies}`), state.messages[0]);
   });
 
@@ -174,7 +175,8 @@ describe('the Agents view', () => {
     state.press = ['Copy Backup Path'];
     await new McpCleanUpCommand(project.container).execute();
     await new Promise(resolve => setTimeout(resolve, 20));
-    assert.ok(state.clipboard.startsWith(project.path('user', 'globalStorage', 'wcai', 'backups')));
+    const copies = Uri.file(project.path('user', 'globalStorage', 'wcai', 'backups')).fsPath;
+    assert.ok(state.clipboard.startsWith(copies), state.clipboard);
   });
 
   it("checks everything from the view's menu, even with an old entry's row focused", async () => {
