@@ -51,7 +51,11 @@
   },
   "preview": false,
   "capabilities": {
-    "virtualWorkspaces": false
+    "virtualWorkspaces": false,
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Web Component AI Tools reads your project's files and runs an MCP server for AI agents, so it needs a folder you trust."
+    }
   },
   "activationEvents": [
     "workspaceContains:**/custom-elements.json",
@@ -143,7 +147,7 @@
       },
       {
         "command": "wcai.mcp.showInformation",
-        "title": "MCP Server Information",
+        "title": "MCP Server Help",
         "category": "Web Component AI Tools"
       },
       {
@@ -167,12 +171,6 @@
         "title": "Refresh",
         "category": "Web Component AI Tools",
         "icon": "$(refresh)"
-      },
-      {
-        "command": "wcai.views.cemList.helpMcpConfig",
-        "title": "MCP Integration Help",
-        "category": "Web Component AI Tools",
-        "icon": "$(question)"
       },
       {
         "command": "wcai.views.cemList.issues",
@@ -304,11 +302,6 @@
           "group": "2_wcai@01"
         },
         {
-          "command": "wcai.views.cemList.helpMcpConfig",
-          "when": "view == wcai.views.cemList",
-          "group": "2_wcai@02"
-        },
-        {
           "command": "wcai.views.cemList.issues",
           "when": "view == wcai.views.cemList",
           "group": "3_wcai@01"
@@ -403,7 +396,7 @@
         },
         {
           "command": "wcai.views.agents.openConfig",
-          "when": "view == wcai.views.agents && viewItem =~ /^agent-(configured|legacy)$/",
+          "when": "view == wcai.views.agents && viewItem =~ /^agent-(configured|legacy|unreadable)$/",
           "group": "inline@2"
         },
         {

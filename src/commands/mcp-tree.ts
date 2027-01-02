@@ -1,19 +1,7 @@
-import { mcpGuideUrl } from '../constants';
 import type { Container } from '../container';
 import { command } from '../system/decorators/command';
 import { openUrl } from '../system/uris';
 import { CommandBase } from './base';
-
-@command()
-export class OpenMcpHelpCommand extends CommandBase {
-  constructor(container: Container) {
-    super(container, 'wcai.views.cemList.helpMcpConfig');
-  }
-
-  execute() {
-    void openUrl(mcpGuideUrl);
-  }
-}
 
 @command()
 export class OpenIssuesCommand extends CommandBase {

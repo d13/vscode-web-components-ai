@@ -40,7 +40,7 @@ describe('the clean-up', () => {
     assert.deepEqual(summary(items), [
       'Code user data | VS Code | mcp-wcai-http',
       'Home folder | Claude Code | mcp-wcai-http',
-      'Home folder | Windsurf | mine',
+      'Home folder | Devin Desktop (formerly Windsurf) | mine',
       'User settings | Amp | mcp-wcai-http',
       'User settings | Augment | mcp-wcai-sse',
       'User settings | Old setting | wcai.mcp.port',

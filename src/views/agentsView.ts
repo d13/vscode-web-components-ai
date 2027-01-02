@@ -29,11 +29,12 @@ export class BuiltInAgentNode extends TreeItem {
   constructor(folder: WorkspaceFolder) {
     super('GitHub Copilot', TreeItemCollapsibleState.None);
     this.id = `agents:${folder.uri.toString()}:copilot`;
-    this.description = 'built in';
+    this.description = 'registered';
     this.iconPath = new ThemeIcon('pass', new ThemeColor('testing.iconPassed'));
-    this.tooltip = 'The extension registers the wcai server with VS Code, so chat can use it in this folder.';
+    this.tooltip =
+      'The extension registers the wcai server with VS Code for this folder. VS Code starts it when a chat first needs it, which takes a chat you can use, such as Copilot signed in.';
     this.contextValue = 'agent-builtin';
-    this.accessibilityInformation = { label: 'GitHub Copilot, built in' };
+    this.accessibilityInformation = { label: 'GitHub Copilot, server registered' };
   }
 }
 
@@ -60,16 +61,16 @@ export class AgentNode extends TreeItem {
 
     if (status.legacy.length > 0) {
       this.iconPath = new ThemeIcon('warning', new ThemeColor('problemsWarningIcon.foreground'));
-      this.description = status.file;
+      this.description = 'old entry';
       this.tooltip = `${status.file} still has the 1.2.1 HTTP server, which no longer exists.`;
     } else if (status.configured) {
       this.iconPath = new ThemeIcon('pass', new ThemeColor('testing.iconPassed'));
-      this.description = status.file;
-      this.tooltip = `${status.file} starts the wcai server.`;
+      this.description = 'set up';
+      this.tooltip = `${status.file} has the wcai server, which the agent starts when it needs it. Click to open the file.`;
     } else if (status.error != null) {
       this.iconPath = new ThemeIcon('warning', new ThemeColor('problemsWarningIcon.foreground'));
       this.description = "can't be read";
-      this.tooltip = `${status.file} can't be read: ${status.error}`;
+      this.tooltip = `${status.file} can't be read, by ${status.name} either: ${status.error}\n\nClick to open the file.`;
     } else {
       this.iconPath = new ThemeIcon('circle-large-outline');
       this.description = 'not set up';
@@ -78,8 +79,8 @@ export class AgentNode extends TreeItem {
 
     this.accessibilityInformation = { label: `${status.name}, ${String(this.description)}` };
     this.contextValue = status.configured || status.legacy.length > 0 ? 'agent-configured' : 'agent-unconfigured';
-    if (status.error != null) this.contextValue = 'agent-unreadable';
-    if (this.contextValue === 'agent-configured') {
+    if (status.error != null && status.legacy.length === 0) this.contextValue = 'agent-unreadable';
+    if (this.contextValue !== 'agent-unconfigured') {
       this.command = { command: 'vscode.open', title: 'Open Config', arguments: [this.configUri] };
     }
   }

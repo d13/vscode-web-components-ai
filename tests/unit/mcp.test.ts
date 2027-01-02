@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { ExtensionContext, McpStdioServerDefinition } from 'vscode';
 import { ConfigurationTarget, Uri, workspace } from 'vscode';
+import { agentStatus } from '@wc-ai/cli/init';
 import { copyMcpConfig } from '../../src/commands/mcp-information';
 import { McpInstallCommand } from '../../src/commands/mcp-install';
 import { McpDefinitionProvider } from '../../src/mcp/definition-provider';
 import { Configuration } from '../../src/system/configuration';
+import { AgentNode } from '../../src/views/agentsView';
 import type { Scratch } from './support/project';
 import { other, scratch } from './support/project';
 import { openFolders, state } from './support/vscode';
@@ -86,6 +88,65 @@ describe('Copy Config', () => {
 });
 
 describe('Set Up Agents…', () => {
+  /** Runs the command, and waits for what the button pressed on its message does. */
+  const setUp = async (target?: AgentNode) => {
+    const isDone = await new McpInstallCommand(project.container).execute(target);
+    await new Promise(resolve => setImmediate(resolve));
+    return isDone;
+  };
+
+  it('says beforehand which instruction files it writes', async () => {
+    project = await scratch({ 'app/package.json': {} });
+    openFolders(project.path('app'));
+    await setUp();
+    assert.match(state.picks[0].placeHolder ?? '', /instructions to AGENTS\.md$/);
+    assert.equal(state.picks[0].title, 'Set Up Agents in app');
+
+    project = await scratch({ 'app/CLAUDE.md': '' });
+    openFolders(project.path('app'));
+    await setUp();
+    assert.match(state.picks[0].placeHolder ?? '', /instructions to AGENTS\.md and CLAUDE\.md$/);
+  });
+
+  it("sets up the agent whose + is clicked, in its row's folder, without asking", async () => {
+    project = await scratch({ 'one/package.json': {}, 'two/CLAUDE.md': '# Rules\n' });
+    openFolders(project.path('one'), project.path('two'));
+    const [status] = await agentStatus(project.path('two'));
+    assert.equal(await setUp(new AgentNode(workspace.workspaceFolders![1], status)), true);
+
+    assert.deepEqual(state.picks, []);
+    assert.match(
+      state.messages[0],
+      /^Set up Claude Code\. Created \.mcp\.json and AGENTS\.md\. Updated CLAUDE\.md\. Claude Code will ask/,
+    );
+    await project.read('two/.mcp.json');
+    await assert.rejects(project.read('one/.mcp.json'));
+  });
+
+  // Without a button, VS Code shows only the message's first line.
+  it('offers to open the files it wrote', async () => {
+    project = await scratch({ 'app/package.json': {} });
+    openFolders(project.path('app'));
+    state.press = ['Open Files'];
+    await setUp();
+    assert.deepEqual(
+      state.commands.map(c => c.command),
+      ['vscode.open', 'vscode.open'],
+    );
+  });
+
+  it("opens a config that isn't valid JSON, and leaves AGENTS.md out", async () => {
+    project = await scratch({ 'app/.mcp.json': '{ "mcpServers": ' });
+    openFolders(project.path('app'));
+    state.press = ['Open File'];
+    await setUp();
+    assert.match(state.messages[0], /^Couldn't update \.mcp\.json, which isn't valid JSON\. Fix it first\./);
+    assert.match(state.messages[0], /No agent was set up, so AGENTS\.md wasn't changed\./);
+    assert.deepEqual(
+      state.commands.map(c => c.command),
+      ['vscode.open'],
+    );
+  });
   it("says what it set up, and what it couldn't change and why", async () => {
     project = await scratch({
       'app/.mcp.json': { mcpServers: { other } },
@@ -93,7 +154,7 @@ describe('Set Up Agents…', () => {
       'app/AGENTS.md': Buffer.from('\ufeff# Rules\r\n', 'utf16le'),
     });
     openFolders(project.path('app'));
-    await new McpInstallCommand(project.container).execute();
+    await setUp();
 
     const [message] = state.messages;
     assert.match(message, /Updated \.mcp\.json\./);
@@ -108,11 +169,14 @@ describe('Set Up Agents…', () => {
   it('says the agent will ask for approval, only when it added the server', async () => {
     project = await scratch({ 'app/.mcp.json': { mcpServers: { other } } });
     openFolders(project.path('app'));
-    await new McpInstallCommand(project.container).execute();
-    assert.match(state.messages[0], /^Set up Claude Code .*Claude Code will ask you to approve the wcai server/);
+    await setUp();
+    assert.match(
+      state.messages[0],
+      /^Set up Claude Code\. Created AGENTS\.md\. Updated \.mcp\.json\. Claude Code will ask you to approve the wcai server/,
+    );
 
-    await new McpInstallCommand(project.container).execute();
-    assert.equal(state.messages[1], 'Claude Code already uses the Web Component AI Tools MCP server.');
+    await setUp();
+    assert.equal(state.messages[1], 'Claude Code was already set up.');
   });
 
   it('says to turn the server on in Grok Build, and opens the guide for more', async () => {
@@ -120,7 +184,7 @@ describe('Set Up Agents…', () => {
     project = await scratch({ 'app/.git/HEAD': '', 'app/packages/a/.cursor/rules.md': '' });
     openFolders(project.path('app/packages/a'));
     state.press = ['Open Guide'];
-    await new McpInstallCommand(project.container).execute();
+    await setUp();
     assert.match(state.messages[0], /In Grok Build, open Customize > MCPs and turn on wcai\./);
     assert.doesNotMatch(state.messages[0], /approve|cursor-agent/);
     assert.deepEqual(state.opened, [guide]);
@@ -128,7 +192,7 @@ describe('Set Up Agents…', () => {
     project = await scratch({ 'app/.cursor/mcp.json': '{ // mine\n}' });
     openFolders(project.path('app'));
     state.press = ['Open Guide'];
-    await new McpInstallCommand(project.container).execute();
+    await setUp();
     assert.match(
       state.messages[0],
       /Once you've added wcai to \.cursor\/mcp\.json, turn it on in Grok Build under Customize > MCPs\./,
@@ -142,7 +206,7 @@ describe('Set Up Agents…', () => {
     openFolders(project.path('app'));
     state.global = { 'wcai.mcp.port': 4321 };
     state.press = ['Clean Up Old Setup…'];
-    await new McpInstallCommand(project.container).execute();
+    await setUp();
     assert.match(state.messages[0], /sse-server in \.mcp\.json still points at the old 1\.2\.1 server\./);
     assert.ok(state.commands.some(c => c.command === 'wcai.mcp.cleanUp'));
   });
@@ -153,7 +217,7 @@ describe('Set Up Agents…', () => {
     openFolders(project.path('app'));
     state.global = { 'wcai.mcp.port': 4321 };
     state.press = ['Open Guide'];
-    await new McpInstallCommand(project.container).execute();
+    await setUp();
     assert.match(state.messages[0], /Old 1\.2\.1 entries remain in 3 files\./);
     assert.match(state.messages[0], /In Grok Build, open Customize > MCPs/);
     assert.deepEqual(state.opened, []);
@@ -165,7 +229,7 @@ describe('Set Up Agents…', () => {
     project.container.storage.get = () => {
       throw new Error('no storage');
     };
-    await new McpInstallCommand(project.container).execute();
+    await setUp();
     assert.match(state.messages[0], /^Set up Claude Code/);
   });
 
@@ -173,7 +237,7 @@ describe('Set Up Agents…', () => {
     const configured = { mcpServers: { wcai: other } };
     project = await scratch({ 'app/.cursor/mcp.json': configured, 'app/.mcp.json': {}, 'app/.codex/config.toml': '' });
     openFolders(project.path('app'));
-    await new McpInstallCommand(project.container).execute();
+    await setUp();
     assert.match(state.messages[0], / Claude Code and Codex will ask you to approve the wcai server/);
     assert.doesNotMatch(state.messages[0], /turn on/);
   });
@@ -183,9 +247,9 @@ describe('Set Up Agents…', () => {
     project = await scratch({ 'app/.mcp.json': '{}', 'app/AGENTS.md': text, 'app/CLAUDE.md': text });
     openFolders(project.path('app'));
     state.press = ['Open Files'];
-    await new McpInstallCommand(project.container).execute();
+    await setUp();
 
-    assert.match(state.messages[0], /Couldn't update AGENTS\.md, CLAUDE\.md, which aren't saved as UTF-8/);
+    assert.match(state.messages[0], /Couldn't update AGENTS\.md and CLAUDE\.md, which aren't saved as UTF-8/);
     assert.deepEqual(state.press, []);
   });
 });

@@ -24,6 +24,11 @@ export const state = {
   /** The button to press on the next messages, by title. */
   press: [] as string[],
   clipboard: '',
+  /** The options of each list shown. */
+  picks: [] as { title?: string; placeHolder?: string }[],
+  terminals: [] as { name: string; cwd: string; typed: string; ran: boolean }[],
+  quickPick: undefined as QuickPick | undefined,
+  editor: undefined as { text: string; inserted: string[] } | undefined,
 };
 
 export function reset(): void {
@@ -38,6 +43,10 @@ export function reset(): void {
     messages: [],
     press: [],
     clipboard: '',
+    picks: [],
+    terminals: [],
+    quickPick: undefined,
+    editor: undefined,
     opened: [],
     commands: [],
     installWatchers: new Map(),
@@ -158,6 +167,67 @@ class ThemeIcon {
   ) {}
 }
 
+class MarkdownString {
+  constructor(public value = '') {}
+  appendMarkdown(text: string): void {
+    this.value += text;
+  }
+  appendCodeblock(text: string): void {
+    this.value += text;
+  }
+}
+
+class Range {
+  constructor(readonly start: number) {}
+}
+
+/** A list that searches as the user types, which tests type into and choose from. */
+class QuickPick {
+  value = '';
+  items: { label: string; buttons?: { tooltip: string }[] }[] = [];
+  selectedItems: unknown[] = [];
+  private readonly events = {
+    value: new EventEmitter<void>(),
+    accept: new EventEmitter<void>(),
+    button: new EventEmitter<unknown>(),
+    hide: new EventEmitter<void>(),
+  };
+  readonly onDidChangeValue = this.events.value.event;
+  readonly onDidAccept = this.events.accept.event;
+  readonly onDidTriggerItemButton = this.events.button.event;
+  readonly onDidHide = this.events.hide.event;
+  show(): void {
+    state.quickPick = this;
+  }
+  hide(): void {
+    this.events.hide.fire();
+  }
+  dispose(): void {}
+  type(value: string): void {
+    this.value = value;
+    this.events.value.fire();
+  }
+  choose(label: string, button?: string): void {
+    const item = this.items.find(i => i.label === label)!;
+    this.selectedItems = [item];
+    if (button == null) this.events.accept.fire();
+    else this.events.button.fire({ item, button: item.buttons?.find(b => b.tooltip === button) });
+  }
+}
+
+class SnippetString {
+  constructor(readonly value: string) {}
+}
+
+function createTerminal({ name, cwd }: { name: string; cwd: Uri }) {
+  const terminal = { name, cwd: cwd.toString(), typed: '', ran: false };
+  state.terminals.push(terminal);
+  return {
+    show: () => {},
+    sendText: (text: string, run = true) => Object.assign(terminal, { typed: text, ran: run }),
+  };
+}
+
 class McpStdioServerDefinition {
   constructor(
     readonly label: string,
@@ -215,7 +285,10 @@ export const vscode = {
   Disposable,
   EventEmitter,
   ExtensionMode: { Production: 1, Development: 2, Test: 3 },
+  MarkdownString,
   McpStdioServerDefinition,
+  Range,
+  SnippetString,
   QuickPickItemKind: { Separator: -1, Default: 0 },
   CancellationTokenSource,
   FileSystemError,
@@ -254,7 +327,26 @@ export const vscode = {
     showErrorMessage: showMessage,
     showInformationMessage: showMessage,
     /** Accepts what's ticked to start with. */
-    showQuickPick: (items: { picked?: boolean }[]) => Promise.resolve(items.filter(i => i.picked)),
+    showQuickPick: (items: { picked?: boolean }[], options: (typeof state.picks)[number]) => {
+      state.picks.push(options);
+      return Promise.resolve(items.filter(i => i.picked));
+    },
+    createQuickPick: () => new QuickPick(),
+    createTerminal,
+    get terminals() {
+      return state.terminals.map(t => ({ ...t, show: () => {} }));
+    },
+    get activeTextEditor() {
+      const { editor } = state;
+      if (editor == null) return undefined;
+      return {
+        document: { getText: () => editor.text },
+        insertSnippet: ({ value }: SnippetString) => Promise.resolve(void editor.inserted.push(value)),
+      };
+    },
+    setStatusBarMessage: () => {},
+    showTextDocument: () => Promise.resolve(),
+    withProgress: (_: unknown, task: () => Promise<unknown>) => task(),
     showWarningMessage: showMessage,
     state: { focused: true },
   },
@@ -273,6 +365,7 @@ export const vscode = {
     },
     getWorkspaceFolder: () => undefined,
     getConfiguration,
+    asRelativePath: (uri: Uri) => uri.fsPath,
     onDidChangeConfiguration: configurationChanged.event,
     onDidChangeWorkspaceFolders: noEvent,
   },

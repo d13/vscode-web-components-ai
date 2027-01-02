@@ -10,7 +10,7 @@ import { findOldItems } from '../mcp/legacy';
 import { executeCommand, executeCoreCommand } from '../system/command';
 import { command } from '../system/decorators/command';
 import { Logger } from '../system/logger';
-import { openUrl } from '../system/uris';
+import { exists, openUrl } from '../system/uris';
 import { AgentNode } from '../views/agentsView';
 import { CommandBase } from './base';
 import { copyMcpConfig } from './mcp-information';
@@ -32,100 +32,42 @@ export class McpInstallCommand extends CommandBase {
     super(container, ['wcai.mcp.install', 'wcai.views.agents.setUp']);
   }
 
-  async execute(target?: AgentNode | InstallCommandArgs) {
-    // From the view's title, VS Code passes whatever row is selected.
-    const args: InstallCommandArgs | undefined =
-      target instanceof AgentNode
-        ? { agents: [target.agentId], folder: target.folder }
-        : target != null && 'agents' in target
-          ? target
-          : undefined;
+  /** Resolves once the agents are set up, or `false` when nothing was picked. */
+  async execute(target?: AgentNode | InstallCommandArgs): Promise<boolean> {
+    // The + on an agent's row says which agent and folder. From the view's title, VS Code passes whatever row is selected.
+    if (target instanceof AgentNode) return this.setUp(target.folder, [target.agentId]);
+
+    const args = target != null && 'agents' in target ? target : undefined;
     const folder = args?.folder ?? (await pickFolder());
-    if (folder == null) return;
+    if (folder == null) return false;
 
     const root = folder.uri.fsPath;
     const detected = args?.agents ?? (await detectAgents(root));
+    const instructions = (await exists(Uri.joinPath(folder.uri, 'CLAUDE.md')))
+      ? 'AGENTS.md and CLAUDE.md'
+      : 'AGENTS.md';
     const picked = await window.showQuickPick<AgentItem>(
       agentIds.map(id => ({ id, label: agents[id].name, description: agents[id].file, picked: detected.includes(id) })),
       {
         canPickMany: true,
-        title: 'Set Up Agents',
-        placeHolder: `Agents to give the Web Component AI Tools MCP server in ${folder.name}`,
+        title: `Set Up Agents in ${folder.name}`,
+        placeHolder: `Adds the server, and instructions to ${instructions}`,
       },
     );
-    if (!picked?.length) return;
+    return picked?.length
+      ? this.setUp(
+          folder,
+          picked.map(p => p.id),
+        )
+      : false;
+  }
 
-    const changes = await init(
-      root,
-      picked.map(p => p.id),
-    );
-    const skipped = changes.filter(c => c.outcome === 'skipped');
-    const written = changes.filter(c => c.outcome === 'added' || c.outcome === 'updated').map(c => c.file);
-
-    const removed = [...new Set(changes.flatMap(c => c.removed ?? []))];
-    const removedNote = removed.length > 0 ? ` Removed the old ${removed.join(' and ')}.` : '';
-
+  private async setUp(folder: WorkspaceFolder, ids: AgentId[]): Promise<boolean> {
+    const changes = await init(folder.uri.fsPath, ids);
     const left = await this.findLeft(folder);
-    const leftNote = left.length > 0 ? ` ${describeLeft(left, root)}` : '';
-    const cleanUp = { title: 'Clean Up Old Setup…' };
-    const cleanUpButton = left.length > 0 ? [cleanUp] : [];
-
-    const names = picked.map(p => p.label).join(', ');
-    const stepsNote = nextSteps(changes)
-      .map(step => ` ${step}`)
-      .join('');
-    const guide = { title: 'Open Guide' };
-    const guideButton = grokBuildSetup(changes) != null && left.length === 0 ? [guide] : [];
-
-    if (skipped.length > 0) {
-      const list = (changes: Change[]) => changes.map(c => c.file).join(', ');
-      const byHand = skipped.filter(c => !c.notUtf8 && c.failed == null);
-      const notUtf8 = skipped.filter(c => c.notUtf8);
-      const failed = skipped.filter(c => c.failed != null);
-      const message = [
-        written.length > 0 ? `Updated ${written.join(', ')}.` : '',
-        byHand.length > 0
-          ? `Couldn't update ${list(byHand)}, which can't be edited safely. Copy the config and add the wcai server by hand.`
-          : '',
-        notUtf8.length > 0
-          ? `Couldn't update ${list(notUtf8)}, which ${notUtf8.length === 1 ? "isn't saved as UTF-8. Save it" : "aren't saved as UTF-8. Save them"} as UTF-8 and run Set Up Agents… again.`
-          : '',
-        ...failed.map(c => `Couldn't update ${c.file}: ${c.failed}.`),
-      ]
-        .filter(Boolean)
-        .join(' ');
-      const copy = { title: 'Copy Config' };
-      const open = { title: notUtf8.length === 1 ? 'Open File' : 'Open Files' };
-      const choice = await window.showWarningMessage(
-        message + removedNote + leftNote + stepsNote,
-        ...(byHand.length > 0 ? [copy] : []),
-        ...(notUtf8.length > 0 ? [open] : []),
-        ...cleanUpButton,
-        ...guideButton,
-      );
-      if (choice === cleanUp) {
-        void executeCommand('wcai.mcp.cleanUp');
-      } else if (choice === copy) {
-        void copyMcpConfig();
-      } else if (choice === guide) {
-        openGrokBuildGuide();
-      } else if (choice === open) {
-        for (const { file } of notUtf8) {
-          await executeCoreCommand('vscode.open', Uri.joinPath(folder.uri, file), { preview: false });
-        }
-      }
-      return;
-    }
-
-    const choice = await window.showInformationMessage(
-      written.length > 0
-        ? `Set up ${names} to use the Web Component AI Tools MCP server. Updated ${written.join(', ')}.${removedNote}${leftNote}${stepsNote}`
-        : `${names} already ${picked.length === 1 ? 'uses' : 'use'} the Web Component AI Tools MCP server.${leftNote}`,
-      ...cleanUpButton,
-      ...guideButton,
-    );
-    if (choice === cleanUp) void executeCommand('wcai.mcp.cleanUp');
-    if (choice === guide) openGrokBuildGuide();
+    // Not waited for, since it can stay open.
+    void showResult(folder, ids, changes, left);
+    return true;
   }
 
   /** The old servers still in the folder's configs. `init` removes only the ones with 1.2.1's own names. */
@@ -139,6 +81,82 @@ export class McpInstallCommand extends CommandBase {
   }
 }
 
+async function showResult(folder: WorkspaceFolder, ids: AgentId[], changes: Change[], left: OldItem[]): Promise<void> {
+  const list = (changes: Change[]) => new Intl.ListFormat('en-GB').format(changes.map(c => c.file));
+  const written = changes.filter(c => c.outcome === 'added' || c.outcome === 'updated');
+  const skipped = changes.filter(c => c.outcome === 'skipped');
+  const invalid = skipped.filter(c => c.invalid);
+  const notUtf8 = skipped.filter(c => c.notUtf8);
+  const failed = skipped.filter(c => c.failed != null);
+  const byHand = skipped.filter(c => !c.invalid && !c.notUtf8 && c.failed == null);
+
+  // What needs attention, or else what was written. VS Code cuts a message with no buttons to one line.
+  const toFix = [...invalid, ...notUtf8, ...byHand];
+  const toOpen = toFix.length > 0 ? toFix : written;
+
+  const created = written.filter(c => c.created);
+  const updated = written.filter(c => !c.created);
+  const removed = [...new Set(changes.flatMap(c => c.removed ?? []))];
+  const message = [
+    ...describeAgents(ids, changes),
+    created.length > 0 ? `Created ${list(created)}.` : '',
+    updated.length > 0 ? `Updated ${list(updated)}.` : '',
+    invalid.length > 0
+      ? `Couldn't update ${list(invalid)}, which ${invalid.length === 1 ? "isn't valid JSON. Fix it" : "aren't valid JSON. Fix them"} first.`
+      : '',
+    byHand.length > 0
+      ? `Couldn't update ${list(byHand)}, which can't be edited safely. Copy the config and add the wcai server by hand.`
+      : '',
+    notUtf8.length > 0
+      ? `Couldn't update ${list(notUtf8)}, which ${notUtf8.length === 1 ? "isn't saved as UTF-8. Save it" : "aren't saved as UTF-8. Save them"} as UTF-8 and run Set Up Agents… again.`
+      : '',
+    ...failed.map(c => `Couldn't update ${c.file}: ${c.failed}.`),
+    removed.length > 0 ? `Removed the old ${removed.join(' and ')}.` : '',
+    left.length > 0 ? describeLeft(left, folder.uri.fsPath) : '',
+    ...nextSteps(changes),
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const open = { title: toOpen.length === 1 ? 'Open File' : 'Open Files' };
+  const copy = { title: 'Copy Config' };
+  const cleanUp = { title: 'Clean Up Old Setup…' };
+  const guide = { title: 'Open Guide' };
+  const show = skipped.length > 0 ? window.showWarningMessage : window.showInformationMessage;
+  const choice = await show(
+    message,
+    ...(toOpen.length > 0 ? [open] : []),
+    ...(byHand.length > 0 ? [copy] : []),
+    ...(left.length > 0 ? [cleanUp] : []),
+    ...(grokBuildSetup(changes) != null && left.length === 0 ? [guide] : []),
+  );
+  if (choice === open) {
+    for (const { file } of toOpen) {
+      await executeCoreCommand('vscode.open', Uri.joinPath(folder.uri, file), { preview: false });
+    }
+  } else if (choice === copy) {
+    void copyMcpConfig();
+  } else if (choice === cleanUp) {
+    void executeCommand('wcai.mcp.cleanUp');
+  } else if (choice === guide) {
+    void openUrl(`${mcpGuideUrl}#grok-build`);
+  }
+}
+
+/** Which of the agents were set up, and which already were. */
+function describeAgents(ids: AgentId[], changes: Change[]): string[] {
+  const names = (outcomes: Change['outcome'][]) =>
+    ids.filter(id => changes.some(c => c.agent === id && outcomes.includes(c.outcome))).map(id => agents[id].name);
+  const list = (names: string[]) => new Intl.ListFormat('en-GB').format(names);
+
+  const setUp = names(['added', 'updated']);
+  const already = names(['kept', 'unchanged']);
+  return [
+    setUp.length > 0 ? `Set up ${list(setUp)}.` : '',
+    already.length > 0 ? `${list(already)} ${already.length === 1 ? 'was' : 'were'} already set up.` : '',
+  ];
+}
+
 function describeLeft(left: OldItem[], root: string): string {
   const files = new Set(left.flatMap(({ source }) => (source.type === 'file' ? [source.config.file] : [])));
   if (files.size > 1) return `Old 1.2.1 entries remain in ${files.size} files.`;
@@ -146,10 +164,6 @@ function describeLeft(left: OldItem[], root: string): string {
   const [file] = files;
   const names = left.map(i => i.name).join(' and ');
   return `${names} in ${relative(root, file)} still ${left.length === 1 ? 'points' : 'point'} at the old 1.2.1 server.`;
-}
-
-function openGrokBuildGuide() {
-  void openUrl(`${mcpGuideUrl}#grok-build`);
 }
 
 async function pickFolder(): Promise<WorkspaceFolder | undefined> {

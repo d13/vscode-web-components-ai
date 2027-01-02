@@ -9,7 +9,7 @@ import { command } from '../system/decorators/command';
 import { Logger } from '../system/logger';
 import { LegacyEntryNode } from '../views/agentsView';
 import { CommandBase } from './base';
-import { copyMcpConfig, projectRoot } from './mcp-information';
+import { copyMcpConfig, noRoot, projectRoot } from './mcp-information';
 import type { InstallCommandArgs } from './mcp-install';
 
 interface OldItemPick extends QuickPickItem {
@@ -96,44 +96,53 @@ function toPicks(items: OldItem[]): OldItemPick[] {
   ]);
 }
 
+/** Offers what's left to do after a clean-up, until each step is done or the message is closed. */
 async function offerNextSteps(removed: OldItem[], backup: string) {
   const servers = removed.filter(i => i.agent !== 'Old setting');
   const agentIds = [...new Set(servers.map(i => i.agentId).filter((id): id is AgentId => id != null))];
   // VS Code needs no setup: the extension registers the server itself.
   const byConfig = servers.filter(i => i.agentId == null && i.agent !== 'VS Code');
-  const others = [...new Set(byConfig.map(i => i.agent))];
+  const others = new Intl.ListFormat('en-GB').format(new Set(byConfig.map(i => i.agent)));
   // An agent starts the servers in its user-level settings outside any project.
-  const userLevel = byConfig.some(i => i.folder == null);
-  const root = projectRoot();
+  const root = byConfig.some(i => i.folder == null) ? projectRoot() : undefined;
 
   const setUp = { title: 'Set Up Agents…' };
   const copy = { title: 'Copy Config' };
   const showBackup = { title: 'Show Backup' };
-  const message = [
-    `Removed ${removed.length} old ${removed.length === 1 ? 'entry' : 'entries'}.`,
-    others.length > 0 ? `To set up ${others.join(', ')} again, copy the config into its MCP settings.` : '',
-    userLevel ? `Settings that apply to every project need --root ${root}, which the copied config includes.` : '',
-    `The originals are in ${backup}.`,
-    remoteNote().trim(),
-  ]
-    .filter(Boolean)
-    .join(' ');
-
-  const choice = await window.showInformationMessage(
-    message,
+  const left = new Set([
     ...(agentIds.length > 0 ? [setUp] : []),
-    ...(others.length > 0 ? [copy] : []),
+    ...(byConfig.length > 0 ? [copy] : []),
     ...(env.remoteName == null ? [showBackup] : []),
-  );
-  if (choice === setUp) {
-    const folders = new Set(servers.map(i => i.folder).filter(f => f != null));
-    const args: InstallCommandArgs = { agents: agentIds, folder: folders.size === 1 ? [...folders][0] : undefined };
-    void executeCommand('wcai.mcp.install', args);
-  } else if (choice === copy) {
-    void copyMcpConfig(userLevel ? root : undefined);
-  } else if (choice === showBackup) {
-    void executeCoreCommand('revealFileInOS', Uri.file(backup));
-  }
+  ]);
+
+  let done = `Removed ${removed.length} old ${removed.length === 1 ? 'entry' : 'entries'}, and kept a copy.${remoteNote()}`;
+  let choice: { title: string } | undefined;
+  do {
+    const next = [
+      left.has(setUp) ? 'set up your agents again' : '',
+      left.has(copy) ? `copy the config for ${others}` : '',
+    ].filter(Boolean);
+    const todo = next.length > 0 ? ` Next, ${next.join(', and ')}.` : '';
+    choice = await window.showInformationMessage(done + todo, ...left);
+    if (choice == null) return;
+
+    if (choice === setUp) {
+      const folders = new Set(servers.map(i => i.folder).filter(f => f != null));
+      const args: InstallCommandArgs = { agents: agentIds, folder: folders.size === 1 ? [...folders][0] : undefined };
+      // Still offered when the list was closed without setting any up.
+      if (await executeCommand<InstallCommandArgs, boolean>('wcai.mcp.install', args)) left.delete(setUp);
+      done = 'The old entries are gone.';
+    } else if (choice === copy) {
+      await copyMcpConfig(root, { silent: true });
+      left.delete(copy);
+      done = `Copied. Paste it into the MCP settings of ${others}.${root === noRoot ? ` Put the project's path in place of ${noRoot}.` : ''}`;
+    } else {
+      void executeCoreCommand('revealFileInOS', Uri.file(backup));
+      left.delete(showBackup);
+      done = 'The old entries are gone.';
+    }
+    // After a copy, there's still where to paste it to say.
+  } while (left.size > 0 || choice === copy);
 }
 
 async function showByHand(items: OldItem[]) {
