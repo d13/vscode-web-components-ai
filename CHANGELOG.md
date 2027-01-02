@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+## [1.3.6] - 2027-01-02
+
+This pre-release makes the extension easier to use: you can search for components, set up an agent in one click, and see what's wrong when something can't be read. It also works properly when you open one package of a monorepo, and sends fewer private package names to jsDelivr.
+
 ### Added
 
 - **Find Component…**, in the command palette and on the Components view, finds components by name or by need, so "modal" finds dialogs. Choosing one shows it in the view, and each result can copy its import or insert it at the cursor.
@@ -20,19 +24,19 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 - After _Clean Up Old Setup…_, the steps left are still offered once you've done one, and the message no longer has full paths. **Show Backup** opens the copies. In a remote window, the message says where they are, and **Copy Backup Path** copies that.
 - Under Properties, the Components view leaves out those that only mirror an attribute, and keeps undocumented ones in a group of their own. The attribute shows anything only its property said, such as the description. What agents get is unchanged.
 - The Components and Agents views use shorter text, so less is cut off in a narrow side bar. A library's version is in its hover. GitHub Copilot says "registered", because VS Code starts the server only when a chat needs it.
-- _Locate Manifests_ is now _Look for Component Libraries Again_, which really looks again and says what it found. _MCP Server Information_ and _MCP Integration Help_ are now one command, _MCP Server Help_.
+- _Locate Custom Elements Manifests_ is now _Look for Component Libraries Again_, which really looks again and says what it found. _MCP Server Information_ and _MCP Integration Help_ are now one command, _MCP Server Help_.
 - When a folder isn't trusted, VS Code says why the extension needs it to be.
 
 ### Removed
 
-- _List Manifests_. The Components view lists the same libraries, and _Find Component…_ searches them.
+- _List Custom Elements Manifests_. The Components view lists the same libraries, and _Find Component…_ searches them.
 
 ### Fixed
 
-- When you open one package of a monorepo, the Components view and the MCP server find the dependencies installed at the monorepo's root, including its other packages. Before, they said that the dependencies weren't installed.
+- When you open one package of a monorepo, the Components view and the MCP server find the dependencies installed at the monorepo's root, including its other packages. Before, they said that the dependencies weren't installed. They still say so when some are missing.
 - In that case, the MCP server also follows the root's `package-lock.json`, so it no longer sends the names of private packages that the file shows to jsDelivr, or those of the monorepo's other packages. [The guide](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#dependencies-that-arent-installed) has the details. Agents that start the server with `npx` need `@wc-ai/cli` 0.3.4 or later.
 - `wcai.mcp.offline` in the settings at a monorepo's root also applies when you open one of its packages. A package's own settings can still turn it on or off. Agents that start the server with `npx` need `@wc-ai/cli` 0.3.4 or later.
-- For dependencies that aren't installed, the MCP server looks up the version that the `package-lock.json` has for each package of a monorepo, when they use different ones.
+- For dependencies that aren't installed, the MCP server looks up the version that the `package-lock.json` has for each package of a monorepo, when they use different ones. Agents that start the server with `npx` need `@wc-ai/cli` 0.3.4 or later.
 - A `custom-elements.json` that can't be read says so in the Components view, with the reason, instead of looking like a library with no components. When that leaves nothing to find, _Find Component…_ and _Look for Component Libraries Again_ name the file.
 - An agent's config that isn't valid JSON says so in the Agents view, which can open it. Setting up agents no longer adds instructions to `AGENTS.md` or `CLAUDE.md` when no agent could be set up.
 - Codex counts as set up, and gets the instructions in `AGENTS.md`, when its config has `wcai` in one inline table with its other servers.
@@ -241,7 +245,8 @@ This pre-release is a preview of 2.0. It replaces the in-process HTTP and SSE MC
 
 - Initial development of the project, super basic functionality.
 
-[unreleased]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.5...HEAD
+[unreleased]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.6...HEAD
+[1.3.6]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.5...v1.3.6
 [1.3.5]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.4...v1.3.5
 [1.3.4]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.3...v1.3.4
 [1.3.3]: https://github.com/d13/vscode-web-components-ai/compare/v1.3.2...v1.3.3

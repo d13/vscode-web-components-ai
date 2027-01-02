@@ -4,6 +4,8 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.4] - 2027-01-02
+
 ### Fixed
 
 - In one package of a monorepo, `wcai` finds the dependencies installed at the monorepo's root, including its other packages, instead of saying that they aren't installed. It looks up to the top of the git repository. Outside git, or in a submodule, it looks up to the workspace that lists the package. It never looks in your home folder or at the top of a disk.
