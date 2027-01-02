@@ -16,10 +16,12 @@ Supercharge your AI coding assistants with web component information from your w
 - Discovers components from both local code and installed packages
 - Scans your workspace for `custom-elements.json` manifest files
 - Analyzes `package.json` files to find component libraries in dependencies
+- No manifest for your own components yet? See [how to generate one](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#describe-your-own-components)
 
 ### 🧭 **Components and Agents Views**
 
 - Browse every library and component in the **Components** view: each component's import, attributes, properties, events, slots and CSS API, and where your project already uses it
+- Search every library with **Find Component…**, by name or by need, so "modal" finds dialogs
 - Copy a component's import, open its documentation, insert it at the cursor, or ask chat about it
 - See which agents are set up to use the MCP server in the **Agents** view, and remove old 1.2.1 entries left in their configs with **Clean Up Old Setup…**
 

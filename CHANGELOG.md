@@ -6,12 +6,37 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+### Added
+
+- **Find Component…**, in the command palette and on the Components view, finds components by name or by need, so "modal" finds dialogs. Choosing one shows it in the view, and each result can copy its import or insert it at the cursor.
+- After inserting a component, the extension offers to copy its import, once for each component and only when the file doesn't have it.
+- With several folders open, the Components view groups libraries by folder.
+- When no components are found, the view links to [how to describe your own](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#describe-your-own-components), and with no folder open it offers to open one.
+
+### Changed
+
+- The pop-up about missing dependencies is gone. The Components view has one row for them instead, which opens a terminal with your package manager's install command typed in, for you to run.
+- The **+** on an agent sets up that agent straight away, in its row's folder. _Set Up Agents…_ says beforehand which instruction files it writes, and afterwards which files it created and which it updated.
+- After _Clean Up Old Setup…_, the steps left are still offered once you've done one, and the message no longer has full paths. **Show Backup** opens the copies.
+- Under Properties, the Components view leaves out those that only mirror an attribute, and keeps undocumented ones in a group of their own. What agents get is unchanged.
+- The Components and Agents views use shorter text, so less is cut off in a narrow side bar. GitHub Copilot says "registered", because VS Code starts the server only when a chat needs it.
+- _Locate Manifests_ is now _Look for Component Libraries Again_, which really looks again and says what it found. _MCP Server Information_ and _MCP Integration Help_ are now one command, _MCP Server Help_.
+- When a folder isn't trusted, VS Code says why the extension needs it to be.
+
+### Removed
+
+- _List Manifests_. The Components view lists the same libraries, and _Find Component…_ searches them.
+
 ### Fixed
 
 - When you open one package of a monorepo, the Components view and the MCP server find the dependencies installed at the monorepo's root, including its other packages. Before, they said that the dependencies weren't installed.
 - In that case, the MCP server also follows the root's `package-lock.json`, so it no longer sends the names of private packages that the file shows to jsDelivr, or those of the monorepo's other packages. [The guide](https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md#dependencies-that-arent-installed) has the details. Agents that start the server with `npx` need `@wc-ai/cli` 0.3.4 or later.
 - `wcai.mcp.offline` in the settings at a monorepo's root also applies when you open one of its packages. A package's own settings can still turn it on or off. Agents that start the server with `npx` need `@wc-ai/cli` 0.3.4 or later.
 - For dependencies that aren't installed, the MCP server looks up the version that the `package-lock.json` has for each package of a monorepo, when they use different ones.
+- A `custom-elements.json` that can't be read says so in the Components view, with the reason, instead of looking like a library with no components.
+- An agent's config that isn't valid JSON says so in the Agents view, which can open it. Setting up agents no longer adds instructions to `AGENTS.md` or `CLAUDE.md` when no agent could be set up.
+- _Copy Import_ is offered only for components that have an import to copy.
+- The clean-up and the Agents view say _Devin Desktop (formerly Windsurf)_, like the docs.
 
 ## [1.3.5] - 2026-12-29
 

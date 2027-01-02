@@ -227,10 +227,10 @@ pnpm --filter @wc-ai/cli publish             # restricted
 - **`src/mcp/definition-provider.ts`** — Implements VS Code 1.101+'s `McpServerDefinitionProvider`, returning a stdio server per local workspace folder that runs the bundled CLI (`dist/wcai.mjs`) on the editor's Node.js. Changes to how the server is surfaced to VS Code go here.
 - **`packages/cli/src/mcp.ts`** — The MCP server and its tools: `list_libraries`, `find_components`, `get_component`, `get_setup`, `get_usage`, `find_usages`. Tool changes go here, built on the project model in `packages/core`.
 - **`src/cem/locator.ts`, `src/cem/reader.ts`, `src/cem/host.ts`** — The views' discovery and reading, through `@wc-ai/core` with a `workspace.fs` host, plus watchers that rerun discovery after installs and manifest changes.
-- **`src/commands/`** — VS Code command implementations: manifest actions, tree refresh, _MCP Server Information_ and _Set Up Agents…_ (`mcp-install.ts`, which runs the CLI's `init` from `packages/cli/src/init.ts`), and _Clean Up Old Setup…_ (`mcp-clean-up.ts`, on `src/mcp/legacy.ts`).
+- **`src/commands/`** — VS Code command implementations: manifest and component actions, tree refresh, _Find Component…_ (`components.ts`), _MCP Server Help_ (`mcp-information.ts`) and _Set Up Agents…_ (`mcp-install.ts`, which runs the CLI's `init` from `packages/cli/src/init.ts`), and _Clean Up Old Setup…_ (`mcp-clean-up.ts`, on `src/mcp/legacy.ts`).
 - **`src/upgrade.ts`** — Records the version that ran, in local and synced global storage with separate keys for pre-releases, and shows a message once after an upgrade: the clean-up one only when `findOldItems` finds an old server. `src/upgrade.utils.ts` decides which.
 - **`src/views/`, `src/views/nodes/`** — The Components view (`componentsView.ts`: libraries, their components and each component's API, import and usages, read through `@wc-ai/core`'s `Project`) and the Agents view (`agentsView.ts`: each agent's setup, from `agentStatus` in `packages/cli/src/init.ts`, and old servers outside the project, from `findOldUserItems` in `src/mcp/legacy.ts`).
-- **`src/quickpicks/`** — Quick pick / input implementations (e.g., manifest picker).
+- **`src/quickpicks/`** — Quick pick / input implementations (e.g., the component search).
 - **`src/system/`** — Logging, configuration, decorators, Disposable/EventEmitter utilities, helpers.
 - **`src/env/node/`** — Node-only platform implementations (`crypto`, `hrtime`, `platform`) imported via the `@env/` path alias. Prepares for a future browser/webworker target; today only `node` exists.
 
@@ -318,10 +318,10 @@ When implementing something new, look at these files first:
 | ------------------------ | --------------------------------------------------------------------- |
 | Register a new MCP tool  | `packages/cli/src/mcp.ts` — existing `server.registerTool(...)` calls |
 | Add a VS Code command    | `src/commands/mcp-information.ts`                                     |
-| Manifest-related command | `src/commands/manifests-list.ts`                                      |
+| Manifest-related command | `src/commands/manifests-locate.ts`                                    |
 | Tree view node           | `src/views/nodes/componentNodes.ts`                                   |
 | Tree view provider       | `src/views/componentsView.ts`                                         |
-| Quick pick / input       | `src/quickpicks/manifestPicker.ts`                                    |
+| Quick pick / input       | `src/quickpicks/componentPicker.ts`                                   |
 | Configuration read/write | `src/system/configuration.ts` + `wcai.*` schema in `package.json`     |
 | Platform abstraction     | `src/env/node/` + `@env/` usage in `src/system/timing.ts`             |
 | CEM discovery / parsing  | `src/cem/locator.ts`, `src/cem/reader.ts`                             |
