@@ -99,6 +99,50 @@ describe('a package of a monorepo, used on its own', () => {
     assert.doesNotMatch(await logged(), /^fetch/m);
   });
 
+  it("follows the nearest wcai.mcp.offline, up to the repository's top", async () => {
+    const ui = 'https://cdn.jsdelivr.net/npm/@acme/ui@%5E1.0.0/package.json';
+    const settings = (value: unknown) => (value === undefined ? '{}' : `{ "wcai.mcp.offline": ${String(value)}, }`);
+    await put('repo/.git/HEAD', '');
+    await put('.vscode/settings.json', settings(true));
+    const cases: [app: string, packages: string, root: string, isLookedUp: boolean, note?: RegExp][] = [
+      [settings(undefined), settings(undefined), settings(undefined), true],
+      [settings(undefined), settings(undefined), settings(true), false, /Offline mode/],
+      [settings(undefined), settings(true), settings(false), false, /Offline mode/],
+      [settings(false), settings(undefined), settings(true), true],
+      [settings(true), settings(undefined), settings(false), false, /Offline mode/],
+      [settings(null), settings(undefined), settings(true), false, /Offline mode/],
+      [settings(undefined), settings(undefined), '{ broken', false, /\.\.[\\/]\.\.[\\/]\.vscode.*couldn't be read/],
+      [settings(undefined), '{ broken', settings(false), false, /\.\.[\\/]\.vscode.*couldn't be read/],
+      [settings(false), '{ broken', settings(true), true],
+    ];
+    for (const [app, packages, root, isLookedUp, note] of cases) {
+      await put('repo/packages/app/.vscode/settings.json', app);
+      await put('repo/packages/.vscode/settings.json', packages);
+      await put('repo/.vscode/settings.json', root);
+      await put('log', '');
+      const { stderr } = run('repo/packages/app', 'get', 'acme-card');
+      const message = JSON.stringify([app, packages, root]);
+      assert.equal((await logged()).includes(`fetch ${ui}`), isLookedUp, message);
+      if (note != null) assert.match(stderr, note, message);
+    }
+  });
+
+  it("doesn't read the real home folder when HOME points elsewhere", async () => {
+    const asUser = (homedir: string) => `import os from 'node:os';
+os.userInfo = () => { ${homedir} };
+`;
+    env.HOME = env.USERPROFILE = join(home, 'repo');
+    await rm(join(home, 'repo', 'packages', 'app'), { recursive: true });
+    await put('work/app/package.json', { name: 'app', dependencies: { '@acme/ui': '^1.0.0' } });
+    await put('spy.mjs', `${asUser(`return { homedir: ${JSON.stringify(home)} };`)}${spy(join(home, 'log'))}`);
+    assert.match(run('', 'list').stderr, /your home folder/);
+    assert.match(run('work/app', 'list', '--offline').stdout, /No Custom Elements Manifests/);
+    assert.doesNotMatch(await logged(), /^\w+ ~\/(\.git|node_modules|package|pnpm)/m);
+
+    await put('spy.mjs', `${asUser("throw new Error('no such user');")}${spy(join(home, 'log'))}`);
+    assert.match(run('repo', 'list').stderr, /your home folder/);
+  });
+
   it('never reads what is in the home folder, even when it is a git repository or reached by a link', async () => {
     await symlink(home, join(home, 'repo', 'link'), 'junction');
     for (const folder of ['repo/packages/app', 'repo/link/repo/packages/app']) {

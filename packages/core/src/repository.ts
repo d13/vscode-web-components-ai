@@ -2,19 +2,23 @@ import type { Host } from './host.js';
 
 /**
  * The folder and those above it that its dependencies can be installed in, nearest first. The last
- * is the top of its git repository or, outside git, of the workspace that includes it. Only the
- * folder itself when it's in neither.
+ * is the top of its git repository or, when it's outside git or is a repository itself, as a
+ * submodule is, of the workspace that lists it. Only the folder itself when there's neither.
  */
 export async function findInstallFolders(host: Host, folder: string): Promise<string[]> {
+  // A worktree's or submodule's .git is a file.
+  const isRepository = (dir: string) => exists(host, `${dir}.git`);
   const folders = [folder];
   for (let dir = folder; ; ) {
-    // A worktree's or submodule's .git is a file.
-    if (await exists(host, `${dir}.git`)) return folders;
-
     const parent = new URL('../', dir).href;
     if (parent === dir || !(await host.canContainProject?.(parent))) break;
+
     folders.push(parent);
     dir = parent;
+    if (await isRepository(dir)) {
+      if (!(await isRepository(folder))) return folders;
+      break;
+    }
   }
 
   for (const [index, parent] of folders.entries()) {
@@ -65,7 +69,7 @@ async function npmWorkspaces(host: Host, top: string): Promise<string[]> {
   }
 }
 
-/** The items of the file's `packages` list. */
+/** The items of the file's `packages` list, one to a line or all on one. */
 async function pnpmWorkspaces(host: Host, top: string): Promise<string[]> {
   let text;
   try {
@@ -73,6 +77,9 @@ async function pnpmWorkspaces(host: Host, top: string): Promise<string[]> {
   } catch {
     return [];
   }
+  const inline = /^packages:\s*\[(.*)\]/m.exec(text ?? '')?.[1];
+  if (inline != null) return [...inline.matchAll(/'([^']*)'|"([^"]*)"|[^\s,]+/g)].map(m => m[1] ?? m[2] ?? m[0]);
+
   const lines = (text ?? '').split(/\r?\n/).filter(line => !/^\s*(#.*)?$/.test(line));
   const start = lines.findIndex(line => /^packages:\s*(#.*)?$/.test(line));
   const patterns: string[] = [];
@@ -88,6 +95,7 @@ function globToRegExp(pattern: string): RegExp {
   const source = pattern
     .replace(/^\.?\/|\/$/g, '')
     .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/\\\{([^{}]*)\\\}/g, (_, options: string) => `(?:${options.replaceAll(',', '|')})`)
     .replace(/\*\*\/|\*\*|\*/g, glob => ({ '**/': '(?:.*/)?', '**': '.*' })[glob] ?? '[^/]*');
   return new RegExp(`^${source}$`);
 }

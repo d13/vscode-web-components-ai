@@ -105,6 +105,7 @@ describe('a package of a monorepo, opened on its own', () => {
       'packages/app/package.json': app('@acme/ui', '@me/ui', 'public', 'not-in-it'),
       'package-lock.json': {
         packages: {
+          'packages/app': {},
           'node_modules/@acme/ui': acme,
           'node_modules/@me/ui': { resolved: 'packages/ui', link: true },
           'node_modules/public': npm('public'),
@@ -159,7 +160,8 @@ describe('a package of a monorepo, opened on its own', () => {
   it("doesn't look up sibling packages that aren't installed, without a package-lock.json", async () => {
     await write({
       ...git,
-      'packages/app/package.json': app('@me/private', '@me/ui', 'public'),
+      'packages/app/package.json': app('@me/private', '@me/ui', '@me/unbuilt', 'public'),
+      'packages/unbuilt/package.json': lib('@me/unbuilt'),
       'packages/private/package.json': { name: '@me/private', private: true },
       'packages/ui/package.json': lib('@me/ui'),
       'packages/ui/custom-elements.json': manifest('me-card', 'MeCard'),
@@ -204,10 +206,75 @@ describe('a package of a monorepo, opened on its own', () => {
     }
   });
 
-  it('says dependencies are missing when what is installed above is for something else', async () => {
-    await write({ ...git, 'examples/demo/package.json': app('ui'), ...installed('other', 'other-card') });
+  it('says dependencies are missing when only some are installed above, unless they are optional', async () => {
+    const demo = { ...app('ui', 'fsevents'), devDependencies: { shared: '^1.0.0' } };
+    await write({
+      ...git,
+      'examples/demo/package.json': demo,
+      'examples/optional/package.json': { ...demo, optionalDependencies: { ui: '^1.0.0', fsevents: '^2.0.0' } },
+      'package-lock.json': { packages: { 'node_modules/shared': npm('shared') } },
+      ...installed('shared', 'shared-card'),
+    });
     const { discovery } = await open('examples/demo/');
     assert.deepEqual(discovery.uninstalledFolders, [`${top}examples/demo/`]);
+    assert.equal(discovery.hasUnconfirmed, true);
+    assert.deepEqual((await open('examples/optional/')).discovery.uninstalledFolders, []);
+  });
+
+  it("looks up the version that's locked for the package, with any lockfile version", async () => {
+    const at = (version: string, path: string) => ({ [path]: { ...npm('ui'), version } });
+    const locks = {
+      'version 3': {
+        packages: {
+          ...at('1.0.0', 'node_modules/ui'),
+          ...at('3.0.0', 'packages/my app/node_modules/ui'),
+          'packages/my app': {},
+          'packages/web': {},
+        },
+      },
+      'version 1': {
+        dependencies: {
+          ...at('1.0.0', 'ui'),
+          app: { version: 'file:packages/my app', dependencies: at('3.0.0', 'ui') },
+          web: { version: 'file:packages/web' },
+          other: { ...npm('other'), dependencies: at('2.0.0', 'ui') },
+        },
+      },
+    };
+    for (const [name, lock] of Object.entries(locks)) {
+      await write({
+        ...git,
+        'packages/my app/package.json': app('ui'),
+        'packages/web/package.json': app('ui'),
+        'examples/demo/package.json': app('ui'),
+        'package-lock.json': lock,
+      });
+      const cases = {
+        'packages/my%20app/': ['ui@3.0.0'],
+        'packages/web/': ['ui@1.0.0'],
+        // The lockfile isn't for it, so only its own range says what it would get.
+        'examples/demo/': ['ui@^1.0.0'],
+        '': ['ui@1.0.0', 'ui@3.0.0', 'ui@^1.0.0'],
+      };
+      for (const [folder, expected] of Object.entries(cases)) {
+        requests = [];
+        await open(folder);
+        assert.deepEqual(requests.sort(), expected, `${name}: ${folder}`);
+      }
+      await remove();
+    }
+    await write({});
+  });
+
+  it('follows an npm-shrinkwrap.json before a package-lock.json', async () => {
+    await write({
+      ...git,
+      'packages/app/package.json': app('ui'),
+      'npm-shrinkwrap.json': { packages: { 'node_modules/ui': acme } },
+      'package-lock.json': { packages: { 'node_modules/ui': npm('ui') } },
+    });
+    await open();
+    assert.deepEqual(requests, []);
   });
 
   it('answers for each of several open folders', async () => {
@@ -242,6 +309,30 @@ describe('a package of a monorepo, opened on its own', () => {
       }
     });
 
+    it("an outer workspace that lists a submodule or nested clone, or the submodule's own top", async () => {
+      const outer = (workspaces: string[]) => ({
+        ...outside,
+        ...git,
+        'repo/.git/HEAD': '',
+        'repo/package.json': { workspaces },
+        'repo/package-lock.json': { packages: { 'node_modules/@acme/private': acme } },
+        'repo/packages/app/.git': 'gitdir: x',
+        'repo/packages/app/package.json': app('ui', '@acme/private'),
+        'repo/packages/app/docs/package.json': app('ui', '@acme/private'),
+        ...installed('ui', 'ui-card', 'repo/'),
+      });
+      await write(outer(['packages/*']));
+      assert.deepEqual(await names(await open('repo/packages/app/')), ['ui']);
+      assert.deepEqual(requests, []);
+      assert.deepEqual(await names(await open('repo/packages/app/docs/')), []);
+      assert.deepEqual(lookedOutside(), []);
+      await remove();
+
+      await write(outer(['libs/*']));
+      assert.deepEqual(await names(await open('repo/packages/app/')), []);
+      assert.deepEqual(lookedOutside(), []);
+    });
+
     it('the workspace that includes the package, outside git', async () => {
       const at = (files: Tree) => ({
         ...files,
@@ -252,6 +343,10 @@ describe('a package of a monorepo, opened on its own', () => {
       const cases: [Tree, boolean][] = [
         [{ 'work/package.json': { workspaces: ['packages/*'] } }, true],
         [{ 'work/package.json': { workspaces: { packages: ['./packages/app/'] } } }, true],
+        [{ 'work/package.json': { workspaces: ['{libs,packages}/{app,b}'] } }, true],
+        [{ 'work/package.json': { workspaces: ['packages/{b,c}'] } }, false],
+        [pnpm(`packages: ["packages/{app,b}", '!packages/b'] # ours`), true],
+        [pnpm('packages: [libs/*]'), false],
         [pnpm('# ours', 'packages:', '', "  - 'packages/**' # all", 'catalog:', '  lit: 3'), true],
         [pnpm('packages:', '- "packages/*"', '- "!packages/app"'), false],
         [pnpm('catalog:', '  - packages/*'), false],

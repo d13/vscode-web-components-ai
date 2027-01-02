@@ -1,7 +1,7 @@
-import { join, relative, resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Logger } from '@wc-ai/core';
-import { portableExcludes, Project, withRegistry } from '@wc-ai/core';
+import { findInstallFolders, portableExcludes, Project, withRegistry } from '@wc-ai/core';
 import { homeOrDisk } from './folders.js';
 import { parseJsonc } from './jsonc.js';
 import { nodeHost } from './nodeHost.js';
@@ -45,7 +45,7 @@ const host = withRegistry(nodeHost);
 /** Opens the project at `root` with its VS Code settings, without the manifests in `exclude`. */
 export async function openProject(root: string, exclude: readonly string[] = []): Promise<OpenProject> {
   const folder = pathToFileURL(`${root}/`).href;
-  const settings = await vscodeSettings(root);
+  const settings = await vscodeSettings(folder);
   const online = registry.enabled && !settings.offline;
   const project = await Project.open(host, [folder], {
     exclude: [...exclude, ...portableExcludes(settings.exclude, [folder])],
@@ -67,7 +67,7 @@ export async function openProject(root: string, exclude: readonly string[] = [])
           : note;
       }
       return registry.enabled && settings.unreadable
-        ? `${note} The project's .vscode/settings.json couldn't be read, so they weren't looked up on jsDelivr, in case it turns on offline mode.`
+        ? `${note} The project's ${relative(root, settings.unreadable)} couldn't be read, so they weren't looked up on jsDelivr, in case it turns on offline mode.`
         : `${note} Offline mode (--offline, WCAI_OFFLINE=1 or the wcai.mcp.offline setting) stops them being looked up on jsDelivr.`;
     },
   };
@@ -75,26 +75,44 @@ export async function openProject(root: string, exclude: readonly string[] = [])
 
 interface VSCodeSettings {
   exclude: string[];
-  offline: boolean;
-  /** The file exists but couldn't be read, so it might have turned on offline mode. */
-  unreadable?: boolean;
+  /** `undefined` when the file doesn't say. */
+  offline?: boolean;
+  /** The file, when it exists but couldn't be read, so it might have turned on offline mode. */
+  unreadable?: string;
 }
 
-/** The settings in the project's `.vscode/settings.json`, which everyone on the project shares. */
-async function vscodeSettings(root: string): Promise<VSCodeSettings> {
-  const file = join(root, '.vscode', 'settings.json');
+/**
+ * The settings in the project's `.vscode/settings.json`, which everyone on the project shares.
+ * Offline mode is the nearest value from there up to the top of the repository. Excludes are only
+ * the project folder's, as in the Components view.
+ */
+async function vscodeSettings(folder: string): Promise<VSCodeSettings> {
+  const settings = await readSettings(folder);
+  const [, ...above] = await findInstallFolders(nodeHost, folder);
+  for (const parent of above) {
+    if (settings.offline != null) break;
+    const { offline, unreadable } = await readSettings(parent);
+    Object.assign(settings, { offline, unreadable });
+  }
+  return settings;
+}
+
+async function readSettings(folder: string): Promise<VSCodeSettings> {
+  const uri = new URL('.vscode/settings.json', folder).href;
   try {
-    const text = await nodeHost.readText(pathToFileURL(file).href);
+    const text = await nodeHost.readText(uri);
     const settings = text != null ? (parseJsonc(text) as Record<string, unknown> | null) : undefined;
     const exclude = settings?.['wcai.manifests.exclude'];
+    const offline = settings?.['wcai.mcp.offline'];
     return {
       exclude: Array.isArray(exclude) ? exclude.filter((e): e is string => typeof e === 'string') : [],
-      offline: Boolean(settings?.['wcai.mcp.offline']),
+      offline: offline != null ? Boolean(offline) : undefined,
     };
   } catch (error) {
+    const file = fileURLToPath(uri);
     stderrLogger.warn(
       `Unable to read settings from ${file}: ${error instanceof Error ? error.message : String(error)}`,
     );
-    return { exclude: [], offline: true, unreadable: true };
+    return { exclude: [], offline: true, unreadable: file };
   }
 }

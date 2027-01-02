@@ -26,7 +26,7 @@ export interface Discovery {
   links: Map<string, string[]>;
   /** Manifests that were found but left out by `DiscoverOptions.exclude`. */
   excluded: string[];
-  /** Folders whose `package.json` declares dependencies but that have no `node_modules`, and none of them installed above. */
+  /** Folders with no `node_modules` whose `package.json` declares dependencies that aren't all installed above, optional ones aside. */
   uninstalledFolders: string[];
   /**
    * For each project folder, where its dependencies can be installed: the folder itself and those
@@ -59,6 +59,7 @@ interface PackageFile {
   customElements?: unknown;
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
 }
 
 /**
@@ -148,7 +149,7 @@ export async function discoverManifests(
           siblings ??= findNamesNotOnRegistry(host, top, logger);
           if ((await siblings).has(name)) return undefined;
         }
-        return findRegistryManifest(host, name, lockfile?.versions.get(name) ?? declared[name], logger);
+        return findRegistryManifest(host, name, lockfile?.versionFor(name, packageJson) ?? declared[name], logger);
       });
       for (const dependency of found) {
         if (dependency == null) continue;
@@ -214,9 +215,9 @@ async function readProjectPackage(
   return { packageJson, packageData, manifest: await findPackageManifest(host, packageJson, packageData, logger) };
 }
 
-/** Whether a dependency on the project's own package is never looked up, so its name stays private. */
+/** Whether a dependency on the project's own package is never looked up, so its name stays private. Its manifest may not be built yet. */
 function isNotOnRegistry({ packageData, manifest }: ProjectPackage): boolean {
-  return manifest != null || packageData.private === true;
+  return manifest != null || packageData.customElements != null || packageData.private === true;
 }
 
 /** The repository's own packages that are never looked up, for a folder that's only one of them. */
@@ -321,8 +322,8 @@ function identify(name: string, version: unknown, packageJson: string, manifest:
 interface Lockfile {
   /** The folder it's in, whose packages it locks. */
   folder: string;
-  /** Exact versions of the packages installed at its top level, by name. */
-  versions: Map<string, string>;
+  /** The exact version a package in the project gets, or `undefined` when the file doesn't lock that package's dependencies. */
+  versionFor(name: string, packageJson: string): string | undefined;
   /** Whether it has the package from npm's public registry, and from nowhere else. */
   isPublic(name: string): boolean;
 }
@@ -334,7 +335,10 @@ interface LockedPackage {
   dependencies?: Record<string, LockedPackage>;
 }
 
-/** Every `package-lock.json` in the first folder and right in those above it, deepest first, so the first above a package is its own. */
+/**
+ * Every `package-lock.json` in the first folder and right in those above it, deepest first, so the
+ * first above a package is its own. npm reads an `npm-shrinkwrap.json` beside one instead.
+ */
 async function readLockfiles(
   host: Host,
   installFolders: readonly string[],
@@ -342,7 +346,9 @@ async function readLockfiles(
 ): Promise<Lockfile[]> {
   // A search can leave out files, as VS Code's does for `files.exclude`, so the folder's own is always read.
   const uris = new Set([
-    ...installFolders.map(folder => new URL('package-lock.json', folder).href),
+    ...installFolders.flatMap(folder =>
+      ['npm-shrinkwrap.json', 'package-lock.json'].map(file => new URL(file, folder).href),
+    ),
     ...(await host.findFiles(installFolders[0], 'package-lock.json')),
   ]);
   const lockfiles = await Promise.all([...uris].map(uri => readLockfile(host, uri, logger)));
@@ -351,21 +357,27 @@ async function readLockfiles(
 
 /** Returns `undefined` when there's no such file. One that can't be read shows no package is public. */
 async function readLockfile(host: Host, uri: string, logger: Logger | undefined): Promise<Lockfile | undefined> {
+  const folder = new URL('./', uri).href;
+  /** The project's packages that it locks, and the versions installed, by path from its folder. */
+  const packages = new Set(['']);
   const versions = new Map<string, string>();
   const fromNpm = new Set<string>();
   const fromElsewhere = new Set<string>();
 
-  const add = (name: string, { version, resolved }: LockedPackage, isTopLevel: boolean) => {
-    if (isTopLevel && typeof version === 'string') versions.set(name, version);
+  const add = (name: string, { version, resolved }: LockedPackage, path: string) => {
+    if (typeof version === 'string') versions.set(path, version);
     // Version 1 lockfiles give a git or file dependency's address as its version.
     const from = resolved ?? (version?.includes(':') ? version : undefined);
     // An alias has another package's address.
     if (from != null) (from.startsWith(`https://registry.npmjs.org/${name}/-/`) ? fromNpm : fromElsewhere).add(name);
   };
-  const addNested = (packages: Record<string, LockedPackage> | undefined, isTopLevel: boolean) => {
-    for (const [name, entry] of Object.entries(packages ?? {})) {
-      add(name, entry, isTopLevel);
-      addNested(entry.dependencies, false);
+  const addNested = (dependencies: Record<string, LockedPackage> | undefined, parent: string) => {
+    for (const [name, entry] of Object.entries(dependencies ?? {})) {
+      const path = `${parent}node_modules/${name}`;
+      add(name, entry, path);
+      const linked = /^file:(.+)/.exec(entry.version ?? '')?.[1];
+      if (linked != null) packages.add(linked);
+      addNested(entry.dependencies, `${linked ?? path}/`);
     }
   };
 
@@ -376,17 +388,24 @@ async function readLockfile(host: Host, uri: string, logger: Logger | undefined)
     const lock = JSON.parse(text) as LockedPackage & { packages?: Record<string, LockedPackage> };
     for (const [path, entry] of Object.entries(lock.packages ?? {})) {
       const name = path.split('node_modules/').pop();
-      if (name && name !== path) add(name, entry, path === `node_modules/${name}`);
+      if (name && name !== path) add(name, entry, path);
+      else packages.add(path);
     }
-    if (lock.packages == null) addNested(lock.dependencies, true);
+    if (lock.packages == null) addNested(lock.dependencies, '');
   } catch (error) {
     fromNpm.clear();
     const message = error instanceof Error ? error.message : String(error);
     logger?.warn(`Unable to read ${uri}, so its packages aren't looked up on jsDelivr: ${message}`);
   }
   return {
-    folder: new URL('./', uri).href,
-    versions,
+    folder,
+    versionFor(name, packageJson) {
+      let path = decodeURIComponent(new URL('./', packageJson).href.slice(folder.length));
+      if (!packages.has(path.slice(0, -1))) return undefined;
+
+      while (path !== '' && !versions.has(`${path}node_modules/${name}`)) path = path.replace(/[^/]*\/$/, '');
+      return versions.get(`${path}node_modules/${name}`);
+    },
     isPublic: name => fromNpm.has(name) && !fromElsewhere.has(name),
   };
 }
@@ -427,15 +446,20 @@ async function declaresUninstalledDependencies(
   const packageData = await readPackage(host, new URL('package.json', folder).href, logger);
   if (packageData == null) return false;
 
-  const names = Object.keys({ ...packageData.devDependencies, ...packageData.dependencies });
+  const { dependencies, devDependencies, optionalDependencies } = packageData;
+  // An install can leave out optional ones, such as those for another platform.
+  const names = Object.keys({ ...devDependencies, ...dependencies }).filter(
+    name => !Object.hasOwn(optionalDependencies ?? {}, name),
+  );
   if (names.length === 0 || (await host.stat(new URL('node_modules/', folder).href)) != null) return false;
 
-  for (const parent of above) {
-    for (const name of names) {
-      if (await exists(host, new URL(`node_modules/${name}/package.json`, parent).href)) return false;
+  const areInstalled = await mapWithConcurrency(names, packageReadConcurrency, async name => {
+    for (const parent of above) {
+      if (await exists(host, new URL(`node_modules/${name}/package.json`, parent).href)) return true;
     }
-  }
-  return true;
+    return false;
+  });
+  return areInstalled.includes(false);
 }
 
 async function readPackage(host: Host, uri: string, logger: Logger | undefined): Promise<PackageFile | undefined> {

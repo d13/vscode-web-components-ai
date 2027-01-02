@@ -199,6 +199,8 @@ Both save in `wcai.manifests.exclude`, and the two lists add up. You can also ed
 
 Each entry is a package name, a manifest's path relative to the project folder, or a manifest's URI. A URI from another machine matches by the package it's in. For the project's own manifests, use a relative path in shared settings.
 
+Only the settings in the folder you open count. Excludes at a monorepo's root don't apply when you open one of its packages, so add them to that package's settings too.
+
 For a server started by hand, `--exclude <library>` does the same. Repeat it for more.
 
 ## Components that extend another one
@@ -215,19 +217,21 @@ For a server started by hand, `--exclude <library>` does the same. Repeat it for
 
 When a dependency isn't in `node_modules`, as in a fresh clone, the server reads its manifest from [jsDelivr](https://www.jsdelivr.com/) at the version in `package-lock.json`, or the range in `package.json`. jsDelivr sees the names of those dependencies.
 
-When the project folder is one package of a monorepo, dependencies and the `package-lock.json` are also found in the folders above it. The search goes up to the top of the git repository or, outside git, to the npm, Yarn or pnpm workspace that lists the package. It never looks in your home folder or at the top of a disk. This needs `@wc-ai/cli` 0.3.4 or later. Before that, open or start in the monorepo's root.
+When the project folder is one package of a monorepo, dependencies and the `package-lock.json` are also found in the folders above it. The search goes up to the top of the git repository. Outside git, or when the package is a git repository itself, such as a submodule, it goes up to the npm, Yarn or pnpm workspace that lists the package. It never looks in your home folder or at the top of a disk. This needs `@wc-ai/cli` 0.3.4 or later. With an older version, or a Lerna monorepo that's outside git and has no `workspaces`, open or start in the monorepo's root.
 
 The names of private packages stay private in most npm projects:
 
-- **With a `package-lock.json`, in the project folder or above it in a monorepo:** jsDelivr is asked only for packages which that file shows come from npm's public registry. Others, such as those from a private registry or a git repository, or not in the file yet, appear once they're installed. This needs `@wc-ai/cli` 0.3.3 or later.
+- **With a `package-lock.json`, in the project folder or above it in a monorepo:** jsDelivr is asked only for packages which that file shows come from npm's public registry. Others, such as those from a private registry or a git repository, or not in the file yet, appear once they're installed. This needs `@wc-ai/cli` 0.3.3 or later, or 0.3.4 when the file is above the project folder.
 - **Excluded libraries:** jsDelivr isn't asked for them. This needs 0.3.3 or later too.
 - **Private packages hosted on npmjs.org:** the server can't tell that they're private, so exclude them or turn on offline mode.
 - **Without a `package-lock.json`, as with pnpm or Yarn:** jsDelivr is asked for every package, so exclude the private ones or turn on offline mode.
 
-To turn off these lookups for everyone on the project, and every agent, turn on `wcai.mcp.offline` in the project's `.vscode/settings.json`. This needs `@wc-ai/cli` 0.3.1 or later:
+To turn off these lookups for everyone on the project, and every agent, turn on `wcai.mcp.offline` in the project's `.vscode/settings.json`. This needs `@wc-ai/cli` 0.3.1 or later. In a monorepo, the one at the root is enough, from 0.3.4:
 
 ```json
 { "wcai.mcp.offline": true }
 ```
+
+The value nearest the folder you open counts, so a package can set its own. If one of these files can't be read, nothing is looked up.
 
 In your user settings, it applies only to the server the extension runs. For one agent, add `--offline` to the server's arguments, or set `WCAI_OFFLINE=1` in its environment.

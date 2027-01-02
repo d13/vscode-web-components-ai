@@ -16,3 +16,4 @@ export type {
 export type { Usage } from './usage.js';
 export { componentSections, Project } from './project.js';
 export { registryPackageJson, withRegistry } from './registry.js';
+export { findInstallFolders } from './repository.js';

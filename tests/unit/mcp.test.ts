@@ -51,6 +51,13 @@ describe("VS Code's MCP server", () => {
 
     await workspace.getConfiguration('wcai').update('outputLevel', 'debug', ConfigurationTarget.Global);
     assert.equal(changes, 1);
+
+    await workspace.getConfiguration('wcai').update('mcp.offline', true, ConfigurationTarget.Global);
+    await workspace.getConfiguration('wcai', uri).update('mcp.offline', false, ConfigurationTarget.WorkspaceFolder);
+    assert.deepEqual(
+      args().map(a => a.includes('--offline')),
+      [true, false],
+    );
     provider.dispose();
   });
 });

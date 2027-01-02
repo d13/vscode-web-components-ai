@@ -6,8 +6,12 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 
 ### Fixed
 
-- In one package of a monorepo, `wcai` finds the dependencies installed at the monorepo's root, including its other packages, instead of saying that they aren't installed. It looks up to the top of the git repository or, outside git, to the workspace that lists the package, and never in your home folder or at the top of a disk.
+- In one package of a monorepo, `wcai` finds the dependencies installed at the monorepo's root, including its other packages, instead of saying that they aren't installed. It looks up to the top of the git repository. Outside git, or in a submodule, it looks up to the workspace that lists the package. It never looks in your home folder or at the top of a disk.
 - There, it also follows the root's `package-lock.json`. Before, private packages that the file shows, and the monorepo's other packages, had their names sent to jsDelivr.
+- `wcai.mcp.offline` in the `.vscode/settings.json` at a monorepo's root also applies in its packages. The value nearest the project folder counts.
+- For dependencies that aren't installed, it looks up the version that the `package-lock.json` has for each package of a monorepo, when they use different ones. An `npm-shrinkwrap.json` is followed too.
+- The monorepo's own packages with a `customElements` field aren't looked up on jsDelivr, even before their manifest is built.
+- Your home folder is recognised when `HOME` points somewhere else.
 - `get_usage` and `wcai usage` give a library's guides as paths from the project folder when it's installed above it.
 
 ## [0.3.3] - 2026-12-29
