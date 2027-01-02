@@ -1,7 +1,7 @@
 import { ThemeColor, ThemeIcon, TreeItem, TreeItemCollapsibleState, Uri, workspace } from 'vscode';
 
 /**
- * Represents a single workspace folder whose dependencies are not installed.
+ * Represents a single workspace folder whose dependencies are not all installed.
  */
 export class DependencyFolderNode extends TreeItem {
   public readonly folderUri: Uri;
@@ -14,8 +14,8 @@ export class DependencyFolderNode extends TreeItem {
     this.folderUri = folderUri;
     this.iconPath = new ThemeIcon('package');
     this.contextValue = 'dependenciesNotInstalledFolder';
-    this.description = 'node_modules missing';
-    this.tooltip = `Dependencies are not installed in ${folderUri.fsPath}`;
+    this.description = 'not all installed';
+    this.tooltip = `Not all dependencies are installed in ${folderUri.fsPath}`;
 
     // Open the folder's package.json; the extension does not run installs itself.
     this.command = {
@@ -28,7 +28,7 @@ export class DependencyFolderNode extends TreeItem {
 
 /**
  * Group header shown in the tree when one or more workspace folders declare
- * dependencies but have no `node_modules` directory.
+ * dependencies that are not all installed.
  */
 export class DependenciesNotInstalledNode extends TreeItem {
   public readonly children: DependencyFolderNode[];

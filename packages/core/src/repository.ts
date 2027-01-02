@@ -96,6 +96,7 @@ function globToRegExp(pattern: string): RegExp {
     .replace(/^\.?\/|\/$/g, '')
     .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
     .replace(/\\\{([^{}]*)\\\}/g, (_, options: string) => `(?:${options.replaceAll(',', '|')})`)
+    .replace(/\*{3,}/g, '**')
     .replace(/\*\*\/|\*\*|\*/g, glob => ({ '**/': '(?:.*/)?', '**': '.*' })[glob] ?? '[^/]*');
   return new RegExp(`^${source}$`);
 }

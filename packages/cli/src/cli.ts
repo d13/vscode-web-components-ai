@@ -88,7 +88,7 @@ async function main(argv: string[]): Promise<number> {
           l => `${l.name}  ${l.componentCount} component${l.componentCount === 1 ? '' : 's'}  ${l.manifest}`,
         );
         if (lines.length === 0) lines.push('No Custom Elements Manifests found.');
-        for (const folder of uninstalledFolders) lines.push(`Dependencies are not installed in ${folder}`);
+        for (const folder of uninstalledFolders) lines.push(`Not all dependencies are installed in ${folder}`);
         return lines.join('\n');
       });
       return 0;

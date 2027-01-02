@@ -29,7 +29,7 @@ export interface OpenProject {
   project: Project;
   /** A manifest URI as a path relative to the project folder. */
   displayPath(uri: string): string;
-  /** `advice`, and why a component might be missing when the project has no `node_modules`. */
+  /** `advice`, and why a component might be missing when dependencies aren't all installed. */
   withMissingNote(advice: string): string;
 }
 
@@ -60,7 +60,7 @@ export async function openProject(root: string, exclude: readonly string[] = [])
     withMissingNote: advice => {
       if (project.discovery.uninstalledFolders.length === 0) return advice;
 
-      const note = `${advice} This project has no \`node_modules\` folder, so some libraries may be missing.`;
+      const note = `${advice} Not all of this project's dependencies are installed, so some libraries may be missing.`;
       if (online) {
         return project.discovery.hasUnconfirmed
           ? `${note} Libraries that \`package-lock.json\` doesn't show as public aren't looked up. Install the dependencies to see them.`

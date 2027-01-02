@@ -189,8 +189,8 @@ export class ManifestLocationProvider implements Disposable {
   }
 
   /**
-   * Workspace folders that declare dependencies in their root `package.json` but
-   * have no `node_modules` directory — i.e. their dependencies are not installed.
+   * Workspace folders with no `node_modules` directory whose root `package.json`
+   * declares dependencies that are not all installed above them either.
    */
   getUninstalledDependencyFolders(): Uri[] {
     return [...this._uninstalledDependencyFolders];

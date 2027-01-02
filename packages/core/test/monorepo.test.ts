@@ -365,6 +365,19 @@ describe('a package of a monorepo, opened on its own', () => {
       await write({});
     });
 
+    it('the workspace, without taking long over a pattern with many asterisks', async () => {
+      const folder = `work/packages/${'long-name-'.repeat(6)}`;
+      const workspaces = [`${'*'.repeat(14)}x`, 'packages/***'];
+      await write({
+        'work/package.json': { workspaces },
+        [`${folder}/package.json`]: app('ui'),
+        ...installed('ui', 'ui-card', 'work/'),
+      });
+      const start = performance.now();
+      assert.deepEqual(await names(await open(`${folder}/`)), ['ui']);
+      assert.ok(performance.now() - start < 1000);
+    });
+
     it('a folder that can’t be part of the project, such as the home folder', async () => {
       await write({ ...outside, ...git, 'package.json': { workspaces: ['**'] }, 'app/package.json': app('ui') });
       host.canContainProject = () => Promise.resolve(false);

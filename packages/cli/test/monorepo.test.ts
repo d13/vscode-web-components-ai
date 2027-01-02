@@ -95,7 +95,10 @@ describe('a package of a monorepo, used on its own', () => {
     await put('repo/.git/HEAD', '');
     await put('repo/package-lock.json', lock);
     const { stderr } = run('repo/packages/app', 'get', 'acme-card');
-    assert.match(stderr, /no `node_modules` folder.*`package-lock\.json` doesn't show as public aren't looked up/);
+    assert.match(
+      stderr,
+      /Not all of this project's dependencies are installed.*`package-lock\.json` doesn't show as public aren't looked up/,
+    );
     assert.doesNotMatch(await logged(), /^fetch/m);
   });
 

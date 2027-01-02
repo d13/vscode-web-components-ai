@@ -232,6 +232,6 @@ To turn off these lookups for everyone on the project, and every agent, turn on 
 { "wcai.mcp.offline": true }
 ```
 
-The value nearest the folder you open counts, so a package can set its own. If one of these files can't be read, nothing is looked up.
+The value nearest the folder you open counts, so a package can set its own. If a file can't be read before a value is found, nothing is looked up.
 
 In your user settings, it applies only to the server the extension runs. For one agent, add `--offline` to the server's arguments, or set `WCAI_OFFLINE=1` in its environment.
