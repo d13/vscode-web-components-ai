@@ -1,6 +1,6 @@
 import './commands/agents';
 import './commands/components';
-import './commands/manifests-list';
+import './commands/install';
 import './commands/manifests-locate';
 import './commands/manifest-tree';
 import './commands/mcp-clean-up';

@@ -28,6 +28,11 @@ export abstract class ViewBase<T extends TreeItem> implements TreeDataProvider<T
     return this._refreshing != null;
   }
 
+  /** Resolves once the refresh that's running, if any, is done. */
+  async whenLoaded(): Promise<void> {
+    await this._refreshing;
+  }
+
   /**
    * Gets the current data items
    */

@@ -2,6 +2,7 @@
 export const extensionPrefix = 'wcai';
 
 export const mcpGuideUrl = 'https://github.com/d13/vscode-web-components-ai/blob/main/docs/configure-mcp.md';
+export const manifestGuideUrl = `${mcpGuideUrl}#describe-your-own-components`;
 
 export type SecretKeys = string;
 
@@ -36,5 +37,6 @@ export type CoreCommands =
   | 'workbench.action.openSettings'
   | 'workbench.action.findInFiles'
   | 'workbench.action.chat.open'
+  | 'workbench.action.files.openFolder'
   | 'markdown.showPreview'
   | 'revealFileInOS';

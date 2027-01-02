@@ -1,6 +1,7 @@
 import type { Uri } from 'vscode';
 import { MarkdownString, Range, ThemeColor, ThemeIcon, TreeItem, TreeItemCollapsibleState } from 'vscode';
 import type { ApiEntry, ComponentSection, ComponentSetup, ComponentSummary, Usage } from '@wc-ai/core';
+import type { LibraryNode } from './libraryNode';
 
 const sectionLabels: Record<ComponentSection, string> = {
   attributes: 'Attributes',
@@ -21,16 +22,17 @@ export class ComponentNode extends TreeItem {
 
   constructor(
     readonly component: ComponentSummary,
-    /** The manifest it's from, as the core names it, since libraries can share a tag name. */
-    readonly manifest: string,
+    readonly library: LibraryNode,
     readonly documentation: string | undefined,
+    hasImport: boolean,
   ) {
     super(component.tagName, TreeItemCollapsibleState.Collapsed);
 
-    this.id = `component:${manifest}:${component.tagName}`;
+    this.id = `component:${library.id}:${component.tagName}`;
     this.description = firstSentence(component.description);
     this.iconPath = new ThemeIcon('symbol-class', new ThemeColor('symbolIcon.classForeground'));
-    this.contextValue = documentation != null ? 'component-docs' : 'component';
+    // What the menus' `when` clauses look for.
+    this.contextValue = `component${hasImport ? '+import' : ''}${documentation != null ? '+docs' : ''}`;
 
     const tooltip = new MarkdownString(`**\`<${component.tagName}>\`** · ${component.library}`);
     if (component.description) tooltip.appendMarkdown(`\n\n${component.description}`);
@@ -40,6 +42,11 @@ export class ComponentNode extends TreeItem {
 
   get tagName(): string {
     return this.component.tagName;
+  }
+
+  /** The manifest it's from, as the core names it, since libraries can share a tag name. */
+  get manifest(): string {
+    return this.library.library.coreUri;
   }
 }
 
@@ -54,14 +61,14 @@ export class ImportNode extends TreeItem {
     this.id = `${component.id}:import`;
     const warnings = setup.warnings.filter(w => !w.includes("project's own components"));
     if (setup.import != null) {
-      this.description = setup.import.replace(/^import '(.*)';$/, '$1');
+      this.description = shortPath(setup.import.replace(/^import '(.*)';$/, '$1'));
       this.contextValue = 'component-import';
       this.command = { command: 'wcai.components.copyImport', title: 'Copy Import', arguments: [component] };
     } else if (setup.module != null && warnings.length === 0) {
-      this.description = setup.module;
+      this.description = shortPath(setup.module);
       this.contextValue = 'component-module';
     } else {
-      this.description = warnings[0] ?? 'No import found';
+      this.description = 'none found';
       this.iconPath = new ThemeIcon('warning', new ThemeColor('problemsWarningIcon.foreground'));
       this.contextValue = 'component-no-import';
     }
@@ -71,22 +78,78 @@ export class ImportNode extends TreeItem {
     else if (setup.module != null) tooltip.appendMarkdown(`Defined in \`${setup.module}\``);
     for (const warning of setup.warnings) tooltip.appendMarkdown(`\n\n${warning}`);
     this.tooltip = tooltip;
+    this.accessibilityInformation = {
+      label: `Import, ${setup.import ?? (warnings[0] == null ? setup.module : undefined) ?? `none found. ${warnings.join(' ')}`}`,
+    };
   }
 }
 
 /** One part of the component's API, such as its slots or events. */
 export class SectionNode extends TreeItem {
-  readonly children: EntryNode[];
+  readonly children: (EntryNode | UndocumentedNode)[];
 
-  constructor(component: ComponentNode, section: ComponentSection, entries: ApiEntry[]) {
+  constructor(
+    component: ComponentNode,
+    section: ComponentSection,
+    entries: ApiEntry[],
+    undocumented: ApiEntry[] = [],
+    /** How many attributes are also properties, which Properties leaves out. */
+    mirrored = 0,
+  ) {
     super(sectionLabels[section], TreeItemCollapsibleState.Collapsed);
 
     const id = `${component.id}:${section}`;
     this.id = id;
-    this.description = String(entries.length);
+    this.description = entries.length > 0 ? String(entries.length) : `${undocumented.length} undocumented`;
     this.contextValue = 'component-section';
+    // VS Code reads the tooltip out instead of the row when there's no label.
+    this.accessibilityInformation = { label: `${String(this.label)}, ${this.description}` };
     this.children = entries.map(e => new EntryNode(id, e));
+    const unlisted = undocumented.map(e => new EntryNode(id, e));
+    if (entries.length === 0) this.children.push(...unlisted);
+    else if (unlisted.length > 0) this.children.push(new UndocumentedNode(id, unlisted));
+
+    if (mirrored > 0 && section === 'properties') {
+      this.tooltip = `${mirrored} more ${mirrored === 1 ? 'is' : 'are'} the same as an attribute, so they're only listed under Attributes.`;
+    } else if (mirrored > 0 && section === 'attributes') {
+      this.tooltip = `${mirrored} of these ${mirrored === 1 ? 'is' : 'are'} also a property.`;
+    }
   }
+}
+
+/** Properties the library says nothing about, which are often its internals. */
+export class UndocumentedNode extends TreeItem {
+  constructor(
+    parentId: string,
+    readonly children: EntryNode[],
+  ) {
+    super('Undocumented', TreeItemCollapsibleState.Collapsed);
+
+    this.id = `${parentId}:undocumented`;
+    this.description = String(children.length);
+    this.contextValue = 'component-undocumented';
+    this.accessibilityInformation = { label: `Undocumented properties, ${children.length}` };
+    this.tooltip = 'The library gives no description of these. They may be internal.';
+  }
+}
+
+/** The properties worth listing beside the attributes: those that aren't an attribute's own, documented ones first. */
+export function splitProperties(
+  properties: readonly ApiEntry[] = [],
+  attributes: readonly ApiEntry[] = [],
+): { documented: ApiEntry[]; undocumented: ApiEntry[]; mirrored: number } {
+  const plain = (name: string) => name.replaceAll('-', '').toLowerCase();
+  const byName = new Map(attributes.map(a => [plain(a.name), a]));
+  const isMirror = ({ name, type }: ApiEntry) => {
+    const attribute = byName.get(plain(name));
+    return attribute != null && (attribute.type == null || type == null || attribute.type === type);
+  };
+  const own = properties.filter(p => !isMirror(p));
+  return {
+    documented: own.filter(p => p.description),
+    undocumented: own.filter(p => !p.description),
+    mirrored: properties.length - own.length,
+  };
 }
 
 export class EntryNode extends TreeItem {
@@ -136,10 +199,12 @@ export class UsagesNode extends TreeItem {
 
 export class UsageNode extends TreeItem {
   constructor(parentId: string, usage: Usage, uri: Uri) {
-    super(`${usage.file}:${usage.line}`, TreeItemCollapsibleState.None);
+    const folder = usage.file.slice(0, usage.file.lastIndexOf('/') + 1).slice(0, -1);
+    super(`${usage.file.slice(usage.file.lastIndexOf('/') + 1)}:${usage.line}`, TreeItemCollapsibleState.None);
 
     this.id = `${parentId}:${usage.file}:${usage.line}`;
-    this.description = usage.text;
+    this.description = [folder, usage.text].filter(Boolean).join(' · ');
+    this.tooltip = `${usage.file}:${usage.line}\n${usage.text}`;
     this.iconPath = new ThemeIcon('file');
     this.contextValue = 'component-usage';
     const line = Math.max(usage.line - 1, 0);
@@ -151,7 +216,12 @@ export class UsageNode extends TreeItem {
   }
 }
 
-function firstSentence(text: string | undefined): string | undefined {
+/** The end of a long path, which tells files apart. The hover has all of it. */
+function shortPath(path: string): string {
+  return path.length <= 24 ? path : `…/${path.split('/').slice(-2).join('/')}`;
+}
+
+export function firstSentence(text: string | undefined): string | undefined {
   if (text == null) return undefined;
   // Rows show plain text, so Markdown's backticks and line breaks would appear as they are.
   const plain = text.replaceAll('`', '').replace(/\s+/g, ' ').trim();

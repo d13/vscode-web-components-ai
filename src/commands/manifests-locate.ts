@@ -1,41 +1,57 @@
-import { ProgressLocation, window } from 'vscode';
-import type { ManifestLocateOptions } from '../cem/locator';
+import { window, workspace } from 'vscode';
+import { manifestGuideUrl } from '../constants';
 import type { Container } from '../container';
+import { executeCoreCommand } from '../system/command';
 import { command } from '../system/decorators/command';
 import { Logger } from '../system/logger';
+import { openUrl } from '../system/uris';
 import { CommandBase } from './base';
 
+/** Looks for the project's component libraries again, and says what it found. */
 @command()
 export class LocateManifestsCommand extends CommandBase {
   constructor(container: Container) {
     super(container, 'wcai.manifests.locate');
   }
 
-  async execute(options?: ManifestLocateOptions) {
-    // Silent runs (e.g. tree view refresh) skip progress UI; the tree's own
-    // loading state already provides feedback.
-    if (options?.silent) {
-      try {
-        await this.container.locator.locate(options);
-      } catch (error) {
-        Logger.error(error, 'Failed to locate manifests');
-      }
+  async execute() {
+    const { componentsView } = this.container;
+    try {
+      await window.withProgress({ location: { viewId: 'wcai.views.cemList' } }, () => componentsView.forceRefresh());
+    } catch (error) {
+      Logger.error(error, 'Failed to locate manifests');
+      const message = error instanceof Error ? error.message : String(error);
+      void window.showErrorMessage(`Couldn't look for components: ${message}`);
       return;
     }
 
-    await window.withProgress(
-      {
-        location: ProgressLocation.Window,
-        title: 'Locating manifests…',
-      },
-      async () => {
-        try {
-          const manifests = await this.container.locator.locate(options);
-          Logger.log(`Located ${manifests.length} manifest file(s)`);
-        } catch (error) {
-          Logger.error(error, 'Failed to locate manifests');
-        }
-      },
+    const { libraries, components } = componentsView.totals;
+    if (libraries === 0) {
+      void showNoComponents(this.container);
+      return;
+    }
+    const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+    void window.showInformationMessage(
+      `Found ${count(components, 'web component', 'web components')} in ${count(libraries, 'library', 'libraries')}.`,
     );
   }
+}
+
+/** Says why there are no components to show, and what to do about it. */
+export async function showNoComponents(container: Container): Promise<void> {
+  if (!workspace.workspaceFolders?.length) {
+    const open = { title: 'Open Folder' };
+    const choice = await window.showInformationMessage('Open a project folder to see its web components.', open);
+    if (choice === open) void executeCoreCommand('workbench.action.files.openFolder');
+    return;
+  }
+
+  if (container.locator.getUninstalledDependencyFolders().length > 0) {
+    void window.showInformationMessage("Install the project's dependencies to see their components.");
+    return;
+  }
+
+  const learn = { title: 'Learn How to Add Them' };
+  const choice = await window.showInformationMessage('No web components found in this project.', learn);
+  if (choice === learn) void openUrl(manifestGuideUrl);
 }

@@ -1,29 +1,43 @@
 import type { Disposable, ProviderResult, TreeItem } from 'vscode';
-import { Uri, window, workspace } from 'vscode';
-import type { Usage } from '@wc-ai/core';
+import { Uri, workspace } from 'vscode';
+import type { ComponentSummary, Discovery, Usage } from '@wc-ai/core';
 import { componentSections, Project } from '@wc-ai/core';
 import { findExcludedLibraries } from '../cem/excludes';
 import { coreLogger, vscodeHost } from '../cem/host';
+import { getInstallCommand } from '../cem/install';
 import type { Container } from '../container';
-import { executeCommand, executeCoreCommand } from '../system/command';
+import { executeCoreCommand } from '../system/command';
 import { configuration } from '../system/configuration';
 import { Logger } from '../system/logger';
 import { ViewBase } from './base';
 import type { ComponentChildNode, EntryNode, UsageNode } from './nodes/componentNodes';
-import { ComponentNode, ImportNode, SectionNode, UsagesNode } from './nodes/componentNodes';
-import { DependenciesNotInstalledNode, type DependencyFolderNode } from './nodes/dependenciesNotInstalledNode';
+import {
+  ComponentNode,
+  ImportNode,
+  SectionNode,
+  splitProperties,
+  UndocumentedNode,
+  UsagesNode,
+} from './nodes/componentNodes';
+import { FolderNode } from './nodes/folderNode';
+import { InstallNode } from './nodes/installNode';
+import type { LibraryInfo } from './nodes/libraryNode';
 import { LibraryNode } from './nodes/libraryNode';
 import { LoadingNode } from './nodes/loadingNode';
 
-type ComponentsTreeElement =
+/** A component the search found, and the manifest it's from. */
+export type FoundComponent = ComponentSummary & { manifest: string; hasImport: boolean };
+
+export type ComponentsTreeElement =
+  | FolderNode
   | LibraryNode
   | ComponentNode
   | ComponentChildNode
   | EntryNode
   | UsageNode
+  | UndocumentedNode
   | LoadingNode
-  | DependenciesNotInstalledNode
-  | DependencyFolderNode;
+  | InstallNode;
 
 const shownUsages = 20;
 
@@ -31,7 +45,6 @@ const shownUsages = 20;
 export class ComponentsView extends ViewBase<ComponentsTreeElement> {
   private _project: Project | undefined;
   private _localDisposables: Disposable[] = [];
-  private _alertedUninstalledFolders = new Set<string>();
   private _generation = 0;
 
   constructor(container: Container) {
@@ -52,6 +65,12 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
     return this._project;
   }
 
+  /** How many libraries and components it shows, excluded ones included. */
+  get totals(): { libraries: number; components: number } {
+    const libraries = new Map(this.librariesIn().map(l => [l.library.coreUri, l.library.componentCount]));
+    return { libraries: libraries.size, components: [...libraries.values()].reduce((sum, count) => sum + count, 0) };
+  }
+
   protected async loadData(): Promise<ComponentsTreeElement[]> {
     const generation = ++this._generation;
     const manifests = await this.container.locator.getManifests();
@@ -59,17 +78,13 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
     this._refreshAgain = false;
     const discovery = this.container.locator.discovery;
 
-    const uninstalledFolders = this.container.locator.getUninstalledDependencyFolders();
-    this.notifyUninstalledDependencies(uninstalledFolders);
-    const dependenciesNode =
-      uninstalledFolders.length > 0 ? new DependenciesNotInstalledNode(uninstalledFolders) : undefined;
-
     void executeCoreCommand('setContext', 'wcai:manifestsLoaded', true);
     void executeCoreCommand('setContext', 'wcai:hasManifests', manifests.length > 0);
 
     if (discovery == null || manifests.length === 0) {
       this._project = undefined;
-      return dependenciesNode ? [dependenciesNode] : [];
+      const rows = await this.byFolder(discovery, []);
+      return rows.every(row => row instanceof FolderNode && row.children.length === 0) ? [] : rows;
     }
 
     const folders = (workspace.workspaceFolders ?? []).map(f => f.uri.toString());
@@ -79,25 +94,93 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
     const excluded = findExcludedLibraries(discovery);
     const libraries = await Promise.all(
       (await project.libraries()).map(
-        async library =>
-          new LibraryNode({
-            name: library.name,
-            manifest: Uri.parse(library.manifest),
-            coreUri: library.manifest,
-            isLocal: library.isLocal,
-            componentCount: library.componentCount,
-            version: await this.installedVersion(library.manifest),
-            excludedFor: excluded.get(library.manifest),
-          }),
+        async (library): Promise<LibraryInfo> => ({
+          name: library.name,
+          manifest: Uri.parse(library.manifest),
+          coreUri: library.manifest,
+          isLocal: library.isLocal,
+          componentCount: library.componentCount,
+          version: await this.installedVersion(library.manifest),
+          excludedFor: excluded.get(library.manifest),
+          error: await project.manifestError(library.manifest),
+        }),
       ),
     );
-    libraries.sort(
-      (a, b) => Number(b.library.isLocal) - Number(a.library.isLocal) || a.library.name.localeCompare(b.library.name),
+
+    const rows = await this.byFolder(discovery, libraries);
+    void this.checkModules(project, this.librariesIn(rows), generation);
+    return rows;
+  }
+
+  /** The libraries and what's left to install, under their project folder when several are open. */
+  private async byFolder(discovery: Discovery | undefined, libraries: LibraryInfo[]): Promise<ComponentsTreeElement[]> {
+    const uninstalled = new Set(this.container.locator.getUninstalledDependencyFolders().map(String));
+    const folders = workspace.workspaceFolders ?? [];
+    const rows = await Promise.all(
+      folders.map(async folder => {
+        const uri = `${folder.uri.toString().replace(/\/$/, '')}/`;
+        // One folder's own library can be another's dependency.
+        const nodes = libraries
+          .map(library => ({
+            library,
+            sources: discovery?.sources.get(library.coreUri)?.filter(s => s.folder === uri) ?? [],
+          }))
+          .filter(({ sources }) => sources.length > 0)
+          .map(({ library, sources }) => {
+            const isLocal = sources.some(s => s.isLocal);
+            return new LibraryNode({ ...library, isLocal }, folders.length > 1 ? uri : undefined);
+          })
+          .sort(byProjectThenName);
+        if (!uninstalled.has(Uri.parse(uri).toString())) return { folder, children: nodes };
+
+        const command = await getInstallCommand(discovery?.installFolders.get(uri) ?? [uri]);
+        return { folder, children: [new InstallNode(folder.uri, folder.name, command), ...nodes] };
+      }),
     );
+    return rows.length === 1 ? rows[0].children : rows.map(r => new FolderNode(r.folder, r.children));
+  }
 
-    void this.checkModules(project, libraries, generation);
+  private librariesIn(rows: readonly ComponentsTreeElement[] = this.data ?? []): LibraryNode[] {
+    return rows
+      .flatMap(row => (row instanceof FolderNode ? row.children : [row]))
+      .filter(row => row instanceof LibraryNode);
+  }
 
-    return dependenciesNode ? [dependenciesNode, ...libraries] : libraries;
+  /** The components that fit a name or a need, best first, without excluded libraries'. */
+  async findComponents(query: string): Promise<FoundComponent[]> {
+    await this.whenLoaded();
+    const project = this._project;
+    if (project == null) return [];
+
+    const shown = new Set(
+      this.librariesIn()
+        .filter(l => l.library.excludedFor == null)
+        .map(l => l.library.coreUri),
+    );
+    const found = (await project.search(query)).filter(c => shown.has(c.manifest));
+    return Promise.all(
+      found.map(async component => ({
+        ...component,
+        hasImport: (await project.getSetup(component.tagName, component.manifest))?.import != null,
+      })),
+    );
+  }
+
+  /** The row of a component, loading its library's when it hasn't been opened. */
+  async findNode({ tagName, manifest }: { tagName: string; manifest: string }): Promise<ComponentNode | undefined> {
+    await this.whenLoaded();
+    const library = this.librariesIn().find(l => l.library.coreUri === manifest);
+    if (library == null) return undefined;
+    return (await this.libraryChildren(library)).find(c => c.tagName === tagName);
+  }
+
+  /** Only as far down as components, which are all that's revealed. */
+  getParent(element: ComponentsTreeElement): ComponentsTreeElement | undefined {
+    if (element instanceof ComponentNode) return element.library;
+    if (element instanceof LibraryNode || element instanceof InstallNode) {
+      return this.data?.find(row => row instanceof FolderNode && row.children.includes(element));
+    }
+    return undefined;
   }
 
   getTreeItem(element: ComponentsTreeElement): TreeItem {
@@ -110,7 +193,7 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
       return this.data ?? [];
     }
 
-    if (element instanceof DependenciesNotInstalledNode) return element.children;
+    if (element instanceof FolderNode || element instanceof UndocumentedNode) return element.children;
     if (element instanceof LibraryNode) return this.libraryChildren(element);
     if (element instanceof ComponentNode) return this.componentChildren(element);
     if (element instanceof SectionNode || element instanceof UsagesNode) return element.children;
@@ -118,7 +201,7 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
   }
 
   override async forceRefresh(): Promise<void> {
-    await executeCommand('wcai.manifests.locate', { force: true });
+    await this.container.locator.locate({ force: true });
     await super.forceRefresh();
   }
 
@@ -135,7 +218,13 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
       const { coreUri } = library.library;
       const components = await project.componentsOf(coreUri);
       library.children = await Promise.all(
-        components.map(async c => new ComponentNode(c, coreUri, await project.documentation(c.tagName, coreUri))),
+        components.map(async c => {
+          const [documentation, setup] = await Promise.all([
+            project.documentation(c.tagName, coreUri),
+            project.getSetup(c.tagName, coreUri),
+          ]);
+          return new ComponentNode(c, library, documentation, setup?.import != null);
+        }),
       );
     }
     return library.children;
@@ -153,9 +242,12 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
 
       const children: ComponentChildNode[] = [];
       if (setup != null) children.push(new ImportNode(component, setup));
+      const properties = splitProperties(description?.properties, description?.attributes);
       for (const section of componentSections) {
-        const entries = description?.[section];
-        if (entries?.length) children.push(new SectionNode(component, section, entries));
+        const entries = section === 'properties' ? properties.documented : (description?.[section] ?? []);
+        const undocumented = section === 'properties' ? properties.undocumented : [];
+        if (entries.length + undocumented.length === 0) continue;
+        children.push(new SectionNode(component, section, entries, undocumented, properties.mirrored));
       }
 
       const usages = new UsagesNode(component);
@@ -220,25 +312,8 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
       return undefined;
     }
   }
+}
 
-  /**
-   * Shows a single aggregated warning when dependencies are not installed,
-   * deduped per session so it does not re-fire on every refresh. A folder that
-   * becomes uninstalled after being installed is alerted again.
-   */
-  private notifyUninstalledDependencies(folders: Uri[]): void {
-    if (folders.length === 0) return;
-
-    const hasNew = folders.some(uri => !this._alertedUninstalledFolders.has(uri.toString()));
-    if (!hasNew) return;
-    folders.forEach(uri => this._alertedUninstalledFolders.add(uri.toString()));
-
-    const names = folders.map(uri => workspace.getWorkspaceFolder(uri)?.name ?? workspace.asRelativePath(uri, false));
-    const message =
-      folders.length === 1
-        ? `Not all dependencies are installed in "${names[0]}". Install them to see their components here.`
-        : `Not all dependencies are installed in ${folders.length} workspace folders: ${names.join(', ')}. Install them to see their components here.`;
-
-    void window.showWarningMessage(message);
-  }
+function byProjectThenName(a: LibraryNode, b: LibraryNode): number {
+  return Number(b.library.isLocal) - Number(a.library.isLocal) || a.library.name.localeCompare(b.library.name);
 }
