@@ -39,7 +39,7 @@ This pre-release makes the extension easier to use: you can search for component
 - For dependencies that aren't installed, the MCP server looks up the version that the `package-lock.json` has for each package of a monorepo, when they use different ones. Agents that start the server with `npx` need `@wc-ai/cli` 0.3.4 or later.
 - A `custom-elements.json` that can't be read says so in the Components view, with the reason, instead of looking like a library with no components. When that leaves nothing to find, _Find Component…_ and _Look for Component Libraries Again_ name the file.
 - An agent's config that isn't valid JSON says so in the Agents view, which can open it. Setting up agents no longer adds instructions to `AGENTS.md` or `CLAUDE.md` when no agent could be set up.
-- Codex counts as set up, and gets the instructions in `AGENTS.md`, when its config has `wcai` in one inline table with its other servers.
+- _Set Up Agents…_ recognises a `wcai` server in Codex's config when all its servers are in one inline table, instead of saying to add it by hand.
 - _Copy Import_ is offered only for components that have an import to copy.
 - The clean-up and the Agents view say _Devin Desktop (formerly Windsurf)_, like the docs.
 
