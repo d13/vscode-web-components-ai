@@ -56,9 +56,6 @@ export class LibraryNode extends TreeItem {
   private update(): void {
     const { library } = this;
     const count = `${library.componentCount} component${library.componentCount === 1 ? '' : 's'}`;
-    // The number comes first, because the rest doesn't fit in a side bar of the default width.
-    const details = (...parts: (string | undefined)[]) =>
-      [String(library.componentCount), ...parts].filter(Boolean).join(' · ');
 
     this.command = undefined;
     this.accessibilityInformation = undefined;
@@ -75,23 +72,20 @@ export class LibraryNode extends TreeItem {
       this.description = `${missing} file${missing === 1 ? '' : 's'} missing`;
     } else if (this.isRemote) {
       this.iconPath = new ThemeIcon('cloud');
-      this.description = details('from jsDelivr, not installed');
+      this.description = `${count} · from jsDelivr, not installed`;
     } else if (library.isLocal) {
       this.iconPath = new ThemeIcon('folder');
-      this.description = details('this project');
+      this.description = `${count} · this project`;
     } else {
       this.iconPath = new ThemeIcon('package');
-      this.description = details(library.version);
+      this.description = count;
     }
 
     const label = [
       library.name,
-      library.isLocal ? 'this project' : library.version && `version ${library.version}`,
-      library.error == null ? count : undefined,
-      // The others start with the number, which needs the word.
-      String(this.description).startsWith(`${library.componentCount}`) && this.missingModules.length === 0
-        ? undefined
-        : this.description,
+      library.version && `version ${library.version}`,
+      library.error != null || this.description.startsWith(count) ? undefined : count,
+      this.description.replace(' · ', ', '),
     ];
     this.accessibilityInformation = { label: label.filter(Boolean).join(', ') };
 

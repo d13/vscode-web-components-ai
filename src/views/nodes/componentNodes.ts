@@ -133,23 +133,38 @@ export class UndocumentedNode extends TreeItem {
   }
 }
 
-/** The properties worth listing beside the attributes: those that aren't an attribute's own, documented ones first. */
+/**
+ * The properties worth listing beside the attributes, documented ones first. One that only mirrors an
+ * attribute is left out, and the attribute gets what only the property said, such as its description.
+ * When they differ, both are listed as they are.
+ */
 export function splitProperties(
   properties: readonly ApiEntry[] = [],
   attributes: readonly ApiEntry[] = [],
-): { documented: ApiEntry[]; undocumented: ApiEntry[]; mirrored: number } {
+): { attributes: ApiEntry[]; documented: ApiEntry[]; undocumented: ApiEntry[]; mirrored: number } {
   const plain = (name: string) => name.replaceAll('-', '').toLowerCase();
-  const byName = new Map(attributes.map(a => [plain(a.name), a]));
-  const isMirror = ({ name, type }: ApiEntry) => {
-    const attribute = byName.get(plain(name));
-    return attribute != null && (attribute.type == null || type == null || attribute.type === type);
-  };
-  const own = properties.filter(p => !isMirror(p));
+  const merged = [...attributes];
+  const own = properties.filter(property => {
+    const index = merged.findIndex(a => plain(a.name) === plain(property.name));
+    if (index === -1) return true;
+
+    const attribute = merged[index];
+    const isMirror = (['type', 'default', 'description'] as const).every(
+      key => !property[key] || !attribute[key] || property[key] === attribute[key],
+    );
+    if (isMirror) merged[index] = { ...property, ...defined(attribute) };
+    return !isMirror;
+  });
   return {
+    attributes: merged,
     documented: own.filter(p => p.description),
     undocumented: own.filter(p => !p.description),
     mirrored: properties.length - own.length,
   };
+}
+
+function defined(entry: ApiEntry): ApiEntry {
+  return Object.fromEntries(Object.entries(entry).filter(([, value]) => value)) as unknown as ApiEntry;
 }
 
 export class EntryNode extends TreeItem {

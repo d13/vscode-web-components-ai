@@ -2,7 +2,7 @@ import type { Disposable, ProviderResult, TreeItem } from 'vscode';
 import { Uri, workspace } from 'vscode';
 import type { ComponentSummary, Discovery, Usage } from '@wc-ai/core';
 import { componentSections, Project } from '@wc-ai/core';
-import { findExcludedLibraries } from '../cem/excludes';
+import { findExcludedIn } from '../cem/excludes';
 import { coreLogger, vscodeHost } from '../cem/host';
 import { getInstallCommand } from '../cem/install';
 import type { Container } from '../container';
@@ -44,6 +44,8 @@ const shownUsages = 20;
 /** The project's libraries and their components, read through `@wc-ai/core` as the MCP tools read them. */
 export class ComponentsView extends ViewBase<ComponentsTreeElement> {
   private _project: Project | undefined;
+  /** Whether each component of the project has an import, by manifest and tag name, once it's been checked. */
+  private _imports = new Map<string, Promise<boolean>>();
   private _localDisposables: Disposable[] = [];
   private _generation = 0;
 
@@ -71,6 +73,12 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
     return { libraries: libraries.size, components: [...libraries.values()].reduce((sum, count) => sum + count, 0) };
   }
 
+  /** The libraries it shows whose manifests can't be read. */
+  get unreadable(): LibraryInfo[] {
+    const libraries = this.librariesIn().map(l => l.library);
+    return libraries.filter(l => l.error != null && l.excludedFor == null);
+  }
+
   protected async loadData(): Promise<ComponentsTreeElement[]> {
     const generation = ++this._generation;
     const manifests = await this.container.locator.getManifests();
@@ -90,8 +98,8 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
     const folders = (workspace.workspaceFolders ?? []).map(f => f.uri.toString());
     const project = Project.fromDiscovery(vscodeHost, folders, discovery, coreLogger);
     this._project = project;
+    this._imports = new Map();
 
-    const excluded = findExcludedLibraries(discovery);
     const libraries = await Promise.all(
       (await project.libraries()).map(
         async (library): Promise<LibraryInfo> => ({
@@ -101,7 +109,6 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
           isLocal: library.isLocal,
           componentCount: library.componentCount,
           version: await this.installedVersion(library.manifest),
-          excludedFor: excluded.get(library.manifest),
           error: await project.manifestError(library.manifest),
         }),
       ),
@@ -119,7 +126,8 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
     const rows = await Promise.all(
       folders.map(async folder => {
         const uri = `${folder.uri.toString().replace(/\/$/, '')}/`;
-        // One folder's own library can be another's dependency.
+        const excluded = discovery != null ? findExcludedIn(discovery, folder) : undefined;
+        // One folder's own library can be another's dependency, and each has its own excludes.
         const nodes = libraries
           .map(library => ({
             library,
@@ -128,7 +136,8 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
           .filter(({ sources }) => sources.length > 0)
           .map(({ library, sources }) => {
             const isLocal = sources.some(s => s.isLocal);
-            return new LibraryNode({ ...library, isLocal }, folders.length > 1 ? uri : undefined);
+            const excludedFor = excluded?.get(library.coreUri);
+            return new LibraryNode({ ...library, isLocal, excludedFor }, folders.length > 1 ? uri : undefined);
           })
           .sort(byProjectThenName);
         if (!uninstalled.has(Uri.parse(uri).toString())) return { folder, children: nodes };
@@ -150,6 +159,7 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
   async findComponents(query: string): Promise<FoundComponent[]> {
     await this.whenLoaded();
     const project = this._project;
+    const imports = this._imports;
     if (project == null) return [];
 
     const shown = new Set(
@@ -159,17 +169,22 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
     );
     const found = (await project.search(query)).filter(c => shown.has(c.manifest));
     return Promise.all(
-      found.map(async component => ({
-        ...component,
-        hasImport: (await project.getSetup(component.tagName, component.manifest))?.import != null,
-      })),
+      found.map(async component => {
+        const key = `${component.manifest} ${component.tagName}`;
+        let hasImport = imports.get(key);
+        if (hasImport == null) {
+          hasImport = project.getSetup(component.tagName, component.manifest).then(setup => setup?.import != null);
+          imports.set(key, hasImport);
+        }
+        return { ...component, hasImport: await hasImport };
+      }),
     );
   }
 
   /** The row of a component, loading its library's when it hasn't been opened. */
   async findNode({ tagName, manifest }: { tagName: string; manifest: string }): Promise<ComponentNode | undefined> {
     await this.whenLoaded();
-    const library = this.librariesIn().find(l => l.library.coreUri === manifest);
+    const library = this.librariesIn().find(l => l.library.coreUri === manifest && l.library.excludedFor == null);
     if (library == null) return undefined;
     return (await this.libraryChildren(library)).find(c => c.tagName === tagName);
   }
@@ -242,12 +257,16 @@ export class ComponentsView extends ViewBase<ComponentsTreeElement> {
 
       const children: ComponentChildNode[] = [];
       if (setup != null) children.push(new ImportNode(component, setup));
-      const properties = splitProperties(description?.properties, description?.attributes);
+      const { attributes, documented, undocumented, mirrored } = splitProperties(
+        description?.properties,
+        description?.attributes,
+      );
+      const api = { ...description, attributes, properties: documented };
       for (const section of componentSections) {
-        const entries = section === 'properties' ? properties.documented : (description?.[section] ?? []);
-        const undocumented = section === 'properties' ? properties.undocumented : [];
-        if (entries.length + undocumented.length === 0) continue;
-        children.push(new SectionNode(component, section, entries, undocumented, properties.mirrored));
+        const entries = api[section] ?? [];
+        const others = section === 'properties' ? undocumented : [];
+        if (entries.length + others.length === 0) continue;
+        children.push(new SectionNode(component, section, entries, others, mirrored));
       }
 
       const usages = new UsagesNode(component);

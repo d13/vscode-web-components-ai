@@ -1,3 +1,4 @@
+import type { Terminal, TerminalOptions, Uri } from 'vscode';
 import { window } from 'vscode';
 import type { Container } from '../container';
 import { command } from '../system/decorators/command';
@@ -15,7 +16,8 @@ export class InstallDependenciesCommand extends CommandBase {
     if (!(node instanceof InstallNode)) return;
 
     const name = `Install: ${node.folder.path.split('/').pop()}`;
-    const open = window.terminals.find(t => t.name === name && t.exitStatus == null);
+    // Two folders can have the same name.
+    const open = window.terminals.find(t => t.name === name && t.exitStatus == null && isIn(t, node.folder));
     if (open != null) {
       open.show();
       return;
@@ -25,4 +27,9 @@ export class InstallDependenciesCommand extends CommandBase {
     terminal.show();
     terminal.sendText(node.installCommand, false);
   }
+}
+
+function isIn(terminal: Terminal, folder: Uri): boolean {
+  const { cwd } = terminal.creationOptions as TerminalOptions;
+  return typeof cwd === 'string' ? cwd === folder.fsPath : cwd?.toString() === folder.toString();
 }

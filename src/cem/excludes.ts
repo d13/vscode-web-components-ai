@@ -23,22 +23,27 @@ export function getExcludes(folder: WorkspaceFolder): string[] {
  * library found from several folders counts as excluded only when all of them exclude it.
  */
 export function findExcludedLibraries(discovery: Discovery): Map<string, ExcludeScope> {
-  const folders = (workspace.workspaceFolders ?? []).map(folder => {
-    const uri = folder.uri.toString();
-    return {
-      found: (manifest: string) => excludeEntries(discovery, manifest, uri) != null,
-      any: findExcluded(discovery, getExcludes(folder), uri),
-      project: findExcluded(discovery, levels(folder).project, uri),
-    };
-  });
+  const folders = (workspace.workspaceFolders ?? []).map(folder => ({
+    found: (manifest: string) => excludeEntries(discovery, manifest, folder.uri.toString()) != null,
+    excluded: findExcludedIn(discovery, folder),
+  }));
 
   const excluded = new Map<string, ExcludeScope>();
   for (const manifest of discovery.manifests) {
     const found = folders.filter(f => f.found(manifest));
-    if (found.length === 0 || !found.every(f => f.any.has(manifest))) continue;
-    excluded.set(manifest, found.every(f => f.project.has(manifest)) ? 'project' : 'user');
+    if (found.length === 0 || !found.every(f => f.excluded.has(manifest))) continue;
+    excluded.set(manifest, found.every(f => f.excluded.get(manifest) === 'project') ? 'project' : 'user');
   }
   return excluded;
+}
+
+/** The manifests one folder excludes, and for whom. */
+export function findExcludedIn(discovery: Discovery, folder: WorkspaceFolder): Map<string, ExcludeScope> {
+  const uri = folder.uri.toString();
+  const project = findExcluded(discovery, levels(folder).project, uri);
+  return new Map(
+    [...findExcluded(discovery, getExcludes(folder), uri)].map(m => [m, project.has(m) ? 'project' : 'user']),
+  );
 }
 
 /** Excludes a library in the settings of every folder it was found from, or in the user's settings. */

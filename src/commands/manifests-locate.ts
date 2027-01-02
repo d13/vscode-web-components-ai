@@ -26,7 +26,7 @@ export class LocateManifestsCommand extends CommandBase {
     }
 
     const { libraries, components } = componentsView.totals;
-    if (libraries === 0) {
+    if (components === 0) {
       void showNoComponents(this.container);
       return;
     }
@@ -43,6 +43,18 @@ export async function showNoComponents(container: Container): Promise<void> {
     const open = { title: 'Open Folder' };
     const choice = await window.showInformationMessage('Open a project folder to see its web components.', open);
     if (choice === open) void executeCoreCommand('workbench.action.files.openFolder');
+    return;
+  }
+
+  const [unreadable] = container.componentsView.unreadable;
+  if (unreadable != null) {
+    const open = { title: 'Open File' };
+    const file = workspace.asRelativePath(unreadable.manifest);
+    const choice = await window.showWarningMessage(
+      `No web components found, because ${file} can't be read: ${unreadable.error}`,
+      open,
+    );
+    if (choice === open) void executeCoreCommand('vscode.open', unreadable.manifest);
     return;
   }
 

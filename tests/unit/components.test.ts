@@ -98,10 +98,11 @@ describe('the Components view', () => {
       'app',
     );
     const items = await rows();
-    assert.deepEqual(text(items), ['app: 1 · this project', 'ui: 2 · 3.16.0']);
+    assert.deepEqual(text(items), ['app: 1 component · this project', 'ui: 2 components']);
+    assert.match((items[1].tooltip as { value: string }).value, /3\.16\.0/);
     assert.deepEqual(
       items.map(i => i.accessibilityInformation?.label),
-      ['app, this project, 1 component', 'ui, version 3.16.0, 2 components'],
+      ['app, 1 component, this project', 'ui, version 3.16.0, 2 components'],
     );
   });
 
@@ -121,7 +122,7 @@ describe('the Components view', () => {
     );
     const folders = await rows();
     assert.deepEqual(text(folders), ['one: undefined', 'two: undefined', 'three: no components']);
-    assert.deepEqual(text(await rows(folders[0])), ['one: 1 · this project']);
+    assert.deepEqual(text(await rows(folders[0])), ['one: 1 component · this project']);
     const [ui] = await rows(folders[1]);
     assert.equal(ui.label, 'ui');
 
@@ -146,8 +147,8 @@ describe('the Components view', () => {
     await locator.locate({ force: true });
     await view.refresh();
     const folders = await rows();
-    assert.deepEqual(text(await rows(folders[0])), ['ui: 1 · 2.0.0']);
-    assert.deepEqual(text(await rows(folders[1])), ['ui: 1 · this project']);
+    assert.deepEqual(text(await rows(folders[0])), ['ui: 1 component']);
+    assert.deepEqual(text(await rows(folders[1])), ['ui: 1 component · this project']);
   });
 
   it('offers Copy Import only on components that have one', async () => {
@@ -178,6 +179,45 @@ describe('the Components view', () => {
 
     install.execute(row as InstallNode);
     assert.equal(state.terminals.length, 1);
+    assert.equal(state.shownTerminal, 0);
+  });
+
+  it('opens a terminal of its own for each of two folders with the same name', async () => {
+    const needs = { dependencies: { ui: '^3.0.0' } };
+    await open({ 'a/app/package.json': needs, 'b/app/package.json': needs, 'b/app/yarn.lock': '' }, 'a/app', 'b/app');
+    const install = new InstallDependenciesCommand(project.container);
+    for (const folder of await rows()) install.execute((await rows(folder))[0] as InstallNode);
+    assert.deepEqual(
+      state.terminals.map(t => [t.cwd, t.typed]),
+      [
+        [Uri.file(project.path('a/app')).toString(), 'npm install'],
+        [Uri.file(project.path('b/app')).toString(), 'yarn install'],
+      ],
+    );
+  });
+
+  it('shows a library excluded in one folder as excluded only there', async () => {
+    await open(
+      {
+        'one/package.json': { dependencies: { ui: '*' } },
+        'two/package.json': { dependencies: { ui: '*' } },
+        ...library('one', 'ui', component('ui-a')),
+      },
+      'one',
+      'two',
+    );
+    await mkdir(project.path('two/node_modules'));
+    await symlink(project.path('one/node_modules/ui'), project.path('two/node_modules/ui'), 'junction');
+    await locator.locate({ force: true });
+    state.folder = { [Uri.file(project.path('one')).toString()]: { 'wcai.manifests.exclude': ['ui'] } };
+    await view.refresh();
+    const folders = await rows();
+    assert.deepEqual(text(await rows(folders[0])), ['ui: excluded']);
+    assert.deepEqual(text(await rows(folders[1])), ['ui: 1 component']);
+
+    const [found] = await view.findComponents('ui-a');
+    const node = await view.findNode(found);
+    assert.equal(view.getParent(node!.library), folders[1]);
   });
 
   it('keeps undocumented properties out of the way, and leaves out those that only mirror an attribute', async () => {
@@ -217,9 +257,25 @@ describe('the Components view', () => {
     assert.deepEqual(text(await rows(undocumented)), ['internals: ElementInternals']);
   });
 
-  it('has no properties to show when they all mirror attributes', () => {
+  it("leaves out a property only when its attribute's row shows all of it", () => {
     const open = { name: 'open', type: 'boolean' };
-    assert.deepEqual(splitProperties([open], [open]), { documented: [], undocumented: [], mirrored: 1 });
+    const none = { documented: [], undocumented: [] };
+    assert.deepEqual(splitProperties([open], [open]), { ...none, attributes: [open], mirrored: 1 });
+
+    const size = { name: 'size', type: "'s' | 'm'", default: "'m'", description: 'How big it is.' };
+    assert.deepEqual(splitProperties([size], [{ name: 'size' }]), { ...none, attributes: [size], mirrored: 1 });
+
+    const names = [{ name: 'read-only' }, { name: 'readonly' }];
+    assert.deepEqual(splitProperties([{ name: 'readOnly' }], names).attributes, names);
+
+    for (const attribute of [
+      { name: 'size', type: 'string' },
+      { name: 'size', default: "'s'" },
+      { name: 'size', description: 'Another description.' },
+    ]) {
+      const split = splitProperties([size], [attribute]);
+      assert.deepEqual(split, { documented: [size], undocumented: [], attributes: [attribute], mirrored: 0 });
+    }
   });
 });
 
@@ -268,6 +324,49 @@ describe('Find Component…', () => {
     await new CopyImportCommand(project.container).execute(args[0] as ComponentNode);
     assert.equal(state.clipboard, "import 'ui/ui-card.js';");
     assert.deepEqual(revealed, []);
+  });
+
+  it('checks each import once, until the view is refreshed', async () => {
+    await open(files, 'app');
+    const checks = () => {
+      const project = view.project!;
+      const getSetup = project.getSetup.bind(project);
+      const checked: string[] = [];
+      project.getSetup = (tagName, manifest) => {
+        checked.push(tagName);
+        return getSetup(tagName, manifest);
+      };
+      return checked;
+    };
+    await settle();
+    let checked = checks();
+    await view.findComponents('');
+    await view.findComponents('ui');
+    await view.findComponents('ui-card');
+    assert.equal(checked.length, new Set(checked).size);
+
+    await view.refresh();
+    await settle();
+    checked = checks();
+    await view.findComponents('ui-card');
+    assert.deepEqual(checked, ['ui-card']);
+  });
+
+  it("names the manifest when the only one can't be read", async () => {
+    await open({ 'app/package.json': { name: 'app' }, 'app/custom-elements.json': '{' }, 'app');
+    for (const Command of [FindComponentCommand, LocateManifestsCommand]) {
+      state.messages = [];
+      state.commands = [];
+      state.press = ['Open File'];
+      await new Command(project.container).execute();
+      await settle();
+      assert.equal(state.messages.length, 1);
+      assert.match(
+        state.messages[0],
+        /^No web components found, because .*custom-elements\.json can't be read: .*JSON/,
+      );
+      assert.equal(state.commands.at(-1)?.command, 'vscode.open');
+    }
   });
 
   it("says why when there's nothing to search", async () => {
