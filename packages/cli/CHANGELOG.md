@@ -14,6 +14,7 @@ All notable changes to `@wc-ai/cli` are documented here. The format follows [Kee
 - Your home folder is recognised when `HOME` points somewhere else.
 - `get_usage` and `wcai usage` give a library's guides as paths from the project folder when it's installed above it.
 - `wcai init` no longer writes to `AGENTS.md` or `CLAUDE.md` when none of the agents could be set up, such as when `.mcp.json` isn't valid JSON, and says so.
+- `wcai init` recognises a `wcai` server in Codex's config when all its servers are in one inline table, instead of saying to add it by hand.
 
 ## [0.3.3] - 2026-12-29
 
