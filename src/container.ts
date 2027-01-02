@@ -1,4 +1,4 @@
-import type { ConfigurationChangeEvent, Disposable, ExtensionContext } from 'vscode';
+import type { ConfigurationChangeEvent, Disposable, ExtensionContext, TreeView } from 'vscode';
 import { ExtensionMode, window } from 'vscode';
 import { ManifestLocationProvider } from './cem/locator';
 import type { CustomElementsManifestReader } from './cem/reader';
@@ -9,6 +9,7 @@ import { memoize } from './system/decorators/memoize';
 import { Logger } from './system/logger';
 import { Storage } from './system/storage';
 import { AgentsView } from './views/agentsView';
+import type { ComponentsTreeElement } from './views/componentsView';
 import { ComponentsView } from './views/componentsView';
 
 export class Container {
@@ -58,7 +59,10 @@ export class Container {
     this._disposables.push(
       this._componentsView,
       this._agentsView,
-      window.createTreeView('wcai.views.cemList', { treeDataProvider: this._componentsView, showCollapseAll: true }),
+      (this._componentsTree = window.createTreeView('wcai.views.cemList', {
+        treeDataProvider: this._componentsView,
+        showCollapseAll: true,
+      })),
       window.createTreeView('wcai.views.agents', { treeDataProvider: this._agentsView }),
     );
 
@@ -104,6 +108,11 @@ export class Container {
   private _componentsView: ComponentsView;
   get componentsView() {
     return this._componentsView;
+  }
+
+  private _componentsTree: TreeView<ComponentsTreeElement>;
+  get componentsTree() {
+    return this._componentsTree;
   }
 
   private _agentsView: AgentsView;

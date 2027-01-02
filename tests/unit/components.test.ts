@@ -5,10 +5,12 @@ import { afterEach, describe, it } from 'node:test';
 import type { TreeItem } from 'vscode';
 import { Uri } from 'vscode';
 import { ManifestLocationProvider } from '../../src/cem/locator';
+import { CopyImportCommand, FindComponentCommand, InsertComponentCommand } from '../../src/commands/components';
 import { InstallDependenciesCommand } from '../../src/commands/install';
 import { LocateManifestsCommand } from '../../src/commands/manifests-locate';
 import type { ComponentsTreeElement } from '../../src/views/componentsView';
 import { ComponentsView } from '../../src/views/componentsView';
+import type { ComponentNode } from '../../src/views/nodes/componentNodes';
 import { splitProperties } from '../../src/views/nodes/componentNodes';
 import type { InstallNode } from '../../src/views/nodes/installNode';
 import type { Scratch } from './support/project';
@@ -218,6 +220,86 @@ describe('the Components view', () => {
   it('has no properties to show when they all mirror attributes', () => {
     const open = { name: 'open', type: 'boolean' };
     assert.deepEqual(splitProperties([open], [open]), { documented: [], undocumented: [], mirrored: 1 });
+  });
+});
+
+describe('Find Component…', () => {
+  const files = {
+    'app/package.json': { name: 'app', dependencies: { ui: '^3.0.0', old: '^1.0.0' } },
+    'app/custom-elements.json': manifest(component('my-modal-opener')),
+    ...library('app', 'ui', component('ui-card'), component('ui-dialog')),
+    ...library('app', 'old', component('old-modal')),
+  };
+  const labels = () => state.quickPick!.items.map(i => i.label);
+
+  it('finds components by need in libraries that are closed, and shows the chosen one', async () => {
+    await open(files, 'app');
+    state.global = { 'wcai.manifests.exclude': ['old'] };
+    await view.refresh();
+    const command = new FindComponentCommand(project.container).execute();
+    await settle();
+    assert.deepEqual(labels(), ['my-modal-opener', 'ui-card', 'ui-dialog']);
+
+    state.quickPick!.type('modal');
+    await settle();
+    assert.deepEqual(labels(), ['my-modal-opener', 'ui-dialog']);
+    state.quickPick!.choose('ui-dialog');
+    await command;
+    assert.deepEqual(
+      revealed.map(n => n.label),
+      ['ui-dialog'],
+    );
+  });
+
+  it('has Copy Import on results that have one, and Insert when a file is open', async () => {
+    await open(files, 'app');
+    state.editor = { text: '', inserted: [] };
+    const command = new FindComponentCommand(project.container).execute();
+    await settle();
+    const buttons = Object.fromEntries(state.quickPick!.items.map(i => [i.label, i.buttons?.map(b => b.tooltip)]));
+    assert.deepEqual(buttons['ui-card'], ['Copy Import', 'Insert at Cursor']);
+    assert.deepEqual(buttons['my-modal-opener'], ['Insert at Cursor']);
+
+    state.quickPick!.choose('ui-card', 'Copy Import');
+    await command;
+    await settle();
+    const { command: run, args } = state.commands.at(-1)!;
+    assert.equal(run, 'wcai.components.copyImport');
+    await new CopyImportCommand(project.container).execute(args[0] as ComponentNode);
+    assert.equal(state.clipboard, "import 'ui/ui-card.js';");
+    assert.deepEqual(revealed, []);
+  });
+
+  it("says why when there's nothing to search", async () => {
+    await open({ 'app/package.json': { name: 'app' } }, 'app');
+    state.press = ['Learn How to Add Them'];
+    await new FindComponentCommand(project.container).execute();
+    await settle();
+    assert.deepEqual(state.messages, ['No web components found in this project.']);
+    assert.match(state.opened[0], /#describe-your-own-components$/);
+  });
+});
+
+describe('Insert at Cursor', () => {
+  it('offers the import once, unless the file has it', async () => {
+    const ui = library('app', 'ui', component('ui-card'), component('ui-dialog'));
+    await open({ 'app/package.json': { dependencies: { ui: '^3.0.0' } }, ...ui }, 'app');
+    const [card, dialog] = await rows((await rows())[0]);
+    const insert = new InsertComponentCommand(project.container);
+    state.editor = { text: '<script type="module">import "ui/ui-dialog.js"</script>', inserted: [] };
+    state.press = ['Copy Import'];
+
+    await insert.execute(dialog as ComponentNode);
+    await settle();
+    assert.deepEqual(state.messages, []);
+
+    await insert.execute(card as ComponentNode);
+    await insert.execute(card as ComponentNode);
+    await settle();
+    assert.equal(state.messages.length, 1);
+    assert.match(state.messages[0], /^<ui-card> needs its import/);
+    assert.equal(state.commands.at(-1)?.command, 'wcai.components.copyImport');
+    assert.equal(state.editor.inserted.length, 3);
   });
 });
 

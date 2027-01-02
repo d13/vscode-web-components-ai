@@ -136,6 +136,12 @@
     ],
     "commands": [
       {
+        "command": "wcai.components.find",
+        "title": "Find Component…",
+        "category": "Web Component AI Tools",
+        "icon": "$(search)"
+      },
+      {
         "command": "wcai.manifests.locate",
         "title": "Look for Component Libraries Again",
         "category": "Web Component AI Tools"
@@ -292,9 +298,14 @@
     "menus": {
       "view/title": [
         {
+          "command": "wcai.components.find",
+          "when": "view == wcai.views.cemList && wcai:hasManifests",
+          "group": "navigation@1"
+        },
+        {
           "command": "wcai.views.cemList.refresh",
           "when": "view == wcai.views.cemList",
-          "group": "navigation"
+          "group": "navigation@2"
         },
         {
           "command": "wcai.mcp.showInformation",
