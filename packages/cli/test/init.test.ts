@@ -81,6 +81,33 @@ describe('init', () => {
     for (const [file, text] of Object.entries(files)) assert.equal(await read(file), text, file);
   });
 
+  it("doesn't tell agents to use tools they don't have, when none of them could be set up", async () => {
+    await project({ '.mcp.json': '{ "mcpServers": ', '.cursor/mcp.json': '{ // mine\n}', 'CLAUDE.md': '# Rules\n' });
+    const changes = await init(root, ['claude', 'cursor']);
+    assert.deepEqual(outcomes(changes), { '.mcp.json': 'skipped', '.cursor/mcp.json': 'skipped' });
+    assert.equal(await read('CLAUDE.md'), '# Rules\n');
+    await assert.rejects(read('AGENTS.md'));
+    assert.deepEqual(
+      changes.map(c => c.invalid),
+      [true, undefined],
+    );
+    assert.match(nextSteps(changes).join(' '), /No agent was set up, so AGENTS\.md wasn't changed/);
+
+    const some = await init(root, ['claude', 'codex']);
+    assert.equal(outcomes(some)['AGENTS.md'], 'added');
+    assert.equal(outcomes(some)['CLAUDE.md'], 'added');
+    assert.doesNotMatch(nextSteps(some).join(' '), /No agent was set up/);
+  });
+
+  it('says which files it created', async () => {
+    await project({ '.mcp.json': '{}', 'CLAUDE.md': '# Rules\n' });
+    const changes = await init(root, ['claude', 'cursor', 'codex']);
+    assert.deepEqual(
+      changes.filter(c => c.created).map(c => c.file.replaceAll('\\', '/')),
+      ['.cursor/mcp.json', '.codex/config.toml', 'AGENTS.md'],
+    );
+  });
+
   it('says where to add the entry when there is nowhere to put it yet', async () => {
     const files = {
       '.mcp.json': '{ // ours\n  "other": 1 }',
@@ -133,9 +160,10 @@ describe('init', () => {
 
   it('says to turn the server on in Grok Build after adding it by hand', async () => {
     await project({ '.cursor/mcp.json': '{ // ours\n}' });
-    const [step, ...others] = nextSteps(await init(root, ['cursor']));
+    const [step, ...others] = nextSteps(await init(root, ['cursor', 'claude']));
     assert.match(step, /^Once you've added wcai to \.cursor\/mcp\.json, turn it on/);
-    assert.deepEqual(others, []);
+    assert.equal(others.length, 1);
+    assert.match(others[0], /^Claude Code will ask you to approve/);
   });
 
   describe('for cursor-agent, which reads the config only at the root of a git repository', () => {
@@ -242,7 +270,7 @@ describe('init', () => {
       '.codex/config.toml': Buffer.from('model = "o4"\r\n', 'utf16le'),
     };
     await project(files);
-    const changes = await init(root, ['claude', 'cursor', 'codex']);
+    const changes = await init(root, ['claude', 'cursor', 'codex', 'kiro']);
 
     for (const [file, original] of Object.entries(files)) {
       assert.equal(outcomes(changes)[file], 'skipped', file);
@@ -326,6 +354,19 @@ describe('init', () => {
     assert.deepEqual(claude.removed, ['mcp-wcai-http']);
     assert.match(claude.note, /wcai wasn't added.*removed mcp-wcai-http/);
     assert.doesNotMatch(claude.note, /left alone/);
+  });
+
+  it("reports a config that isn't valid JSON as one that can't be read", async () => {
+    await project({
+      '.mcp.json': '{ "mcpServers": { "wcai": ',
+      '.cursor/mcp.json': '[]',
+      '.gemini/settings.json': '{ // mine\n}',
+    });
+    const [claude, cursor, , gemini] = await agentStatus(root);
+    assert.match(claude.error ?? '', /JSON/);
+    assert.equal(claude.configured, false);
+    assert.match(cursor.error ?? '', /JSON/);
+    assert.equal(gemini.error, undefined);
   });
 
   it("reports a config that can't be read, and the other agents", async () => {

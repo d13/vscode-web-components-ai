@@ -14,7 +14,7 @@ In your project folder:
 npx -y @wc-ai/cli init
 ```
 
-This adds the `wcai` MCP server to the configs of the agents your project already uses, or Claude Code if it finds none, and an instructions block to `AGENTS.md`. It merges into existing files and never overwrites an existing entry, except that it removes `mcp-wcai-http` and `mcp-wcai-sse`, which version 1.2.1 of the VS Code extension had people add, because the server they point at is gone. Name agents to choose them yourself:
+This adds the `wcai` MCP server to the configs of the agents your project already uses, or Claude Code if it finds none, and an instructions block to `AGENTS.md` once at least one agent is set up. It merges into existing files and never overwrites an existing entry, except that it removes `mcp-wcai-http` and `mcp-wcai-sse`, which version 1.2.1 of the VS Code extension had people add, because the server they point at is gone. Name agents to choose them yourself:
 
 ```sh
 npx -y @wc-ai/cli init claude cursor codex gemini kiro

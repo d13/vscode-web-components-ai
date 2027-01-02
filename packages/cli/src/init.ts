@@ -25,6 +25,7 @@ export const serverName = 'wcai';
 const serverJson = { [serverName]: serverCommand };
 const commandToml = `command = ${JSON.stringify(serverCommand.command)}`;
 const argsToml = `args = [${serverCommand.args.map(a => JSON.stringify(a)).join(', ')}]`;
+const instructionsFile = 'AGENTS.md';
 const blockStart = '<!-- wcai:start -->';
 const blockEnd = '<!-- wcai:end -->';
 const blockHeading = '## Web components';
@@ -67,6 +68,10 @@ export interface Change {
   notUtf8?: boolean;
   /** Why it couldn't be read or written, when that's why it was skipped. */
   failed?: string;
+  /** The file is new. */
+  created?: true;
+  /** It was skipped because it isn't valid JSON, so the agent can't read it either. */
+  invalid?: true;
   /** The wcai server was added to an agent's config. */
   addedServer?: true;
   /** For a config left alone, what to add to it by hand. */
@@ -83,7 +88,7 @@ class NotUtf8Error extends Error {
  * Adds the wcai server to each agent's config and the instructions block to AGENTS.md, without
  * overwriting anything already there except the servers 1.2.1 named, which it removes. With no agents
  * given, configures the ones the project already shows signs of using, or Claude Code's
- * `.mcp.json` when there are none.
+ * `.mcp.json` when there are none. The instructions are left out when no agent has the server.
  */
 export async function init(root: string, requested?: readonly AgentId[]): Promise<Change[]> {
   const targets = requested?.length ? requested : await detectAgents(root);
@@ -105,11 +110,13 @@ export async function init(root: string, requested?: readonly AgentId[]): Promis
     changes.push({ ...change, agent: id });
   }
 
-  const agentsFile = join(root, 'AGENTS.md');
-  const claudeFile = join(root, 'CLAUDE.md');
-  changes.push(await skipOnError(agentsFile, () => writeAgentsBlock(agentsFile)));
-  const claude = await skipOnError(claudeFile, () => linkFromClaudeMd(claudeFile, agentsFile));
-  if (claude) changes.push(claude);
+  if (changes.some(c => c.outcome !== 'skipped')) {
+    const agentsFile = join(root, instructionsFile);
+    const claudeFile = join(root, 'CLAUDE.md');
+    changes.push(await skipOnError(agentsFile, () => writeAgentsBlock(agentsFile)));
+    const claude = await skipOnError(claudeFile, () => linkFromClaudeMd(claudeFile, agentsFile));
+    if (claude) changes.push(claude);
+  }
 
   return changes.map(c => ({ ...c, file: relative(root, c.file) }));
 }
@@ -132,6 +139,12 @@ export function nextSteps(changes: readonly Change[]): string[] {
   if (asking.length > 0) {
     const names = new Intl.ListFormat('en-GB').format(asking);
     steps.push(`${names} will ask you to approve the ${serverName} server, or to trust this folder, before it loads.`);
+  }
+
+  if (changes.length > 0 && changes.every(c => c.agent != null && c.outcome === 'skipped')) {
+    steps.push(
+      `No agent was set up, so ${instructionsFile} wasn't changed. Set up again afterwards to add the instructions for using ${serverName}.`,
+    );
   }
   return steps;
 }
@@ -241,9 +254,10 @@ export async function agentStatus(root: string, old: OldAddress = { ports: [] })
         return status;
       }
 
-      const { config, plain } = parseConfig(text);
+      const { config, plain, error } = parseConfig(text);
       status.unparsed = !plain || !isUtf8;
-      status.configured = config !== undefined ? hasServer(config) : text.includes(`"${serverName}"`);
+      status.configured = hasServer(config);
+      if (!isObject(config)) status.error = error ?? "it isn't a JSON object";
       return status;
     }),
   );
@@ -283,7 +297,9 @@ async function addToJson(file: string, agent: AgentConfig): Promise<Change> {
   if (hasServer(config)) {
     return { file, outcome: 'kept', note: `${agent.name}: already has a ${serverName} server, left as it is` };
   }
-  if (!isObject(config)) return skipJson(file, agent, "isn't valid JSON for a config", config);
+  if (!isObject(config)) {
+    return { ...skipJson(file, agent, "isn't valid JSON for a config", config), invalid: true };
+  }
   if (!plain) {
     const hasMark = text?.startsWith('\uFEFF') && parseConfig(text.slice(1)).plain;
     const reason = hasMark ? 'starts with a byte order mark' : 'has comments or trailing commas';
@@ -299,7 +315,18 @@ async function addToJson(file: string, agent: AgentConfig): Promise<Change> {
 
   config.mcpServers = { ...servers, [serverName]: { ...serverCommand, args: [...serverCommand.args] } };
   await write(file, `${JSON.stringify(config, null, indentOf(text ?? '') ?? 2)}\n`, text);
-  return { file, outcome: 'added', note: `${agent.name}: added the ${serverName} server`, addedServer: true };
+  return added(file, agent, text == null);
+}
+
+function added(file: string, agent: AgentConfig, created: boolean): Change {
+  const change: Change = {
+    file,
+    outcome: 'added',
+    note: `${agent.name}: added the ${serverName} server`,
+    addedServer: true,
+  };
+  if (created) change.created = true;
+  return change;
 }
 
 /** Leaves a config alone, with what to add by hand and where. */
@@ -323,14 +350,14 @@ function members(value: object): string {
 }
 
 /** The config, which is undefined when it can't be read, and whether it's plain JSON that can be written back. */
-function parseConfig(text: string): { config: unknown; plain: boolean } {
+function parseConfig(text: string): { config: unknown; plain: boolean; error?: string } {
   try {
     return { config: JSON.parse(text), plain: true };
   } catch {
     try {
       return { config: parseJsonc(text), plain: false };
-    } catch {
-      return { config: undefined, plain: false };
+    } catch (error) {
+      return { config: undefined, plain: false, error: error instanceof Error ? error.message : String(error) };
     }
   }
 }
@@ -340,7 +367,8 @@ function hasServer(config: unknown): boolean {
 }
 
 async function addToToml(file: string, agent: AgentConfig): Promise<Change> {
-  const text = (await readText(file)) ?? '';
+  const original = await readText(file);
+  const text = original ?? '';
   const names = tomlServerNames(text);
   if (names == null) {
     const note = `${agent.name}: its servers are in one inline table, so ${serverName} wasn't added; add this to the table by hand`;
@@ -353,14 +381,14 @@ async function addToToml(file: string, agent: AgentConfig): Promise<Change> {
   const section = `[mcp_servers.${serverName}]\n${commandToml}\n${argsToml}\n`;
   const separator = text.length === 0 ? '' : text.endsWith('\n') ? '\n' : '\n\n';
   await write(file, `${text}${separator}${section}`, text);
-  return { file, outcome: 'added', note: `${agent.name}: added the ${serverName} server`, addedServer: true };
+  return added(file, agent, original == null);
 }
 
 async function writeAgentsBlock(file: string): Promise<Change> {
   const text = await readText(file);
   if (text == null) {
     await write(file, `# AGENTS.md\n\n${agentsBlock}\n`);
-    return { file, outcome: 'added', note: 'created with instructions for using the wcai tools' };
+    return { file, outcome: 'added', note: 'created with instructions for using the wcai tools', created: true };
   }
 
   // A fence it can't follow, such as one in a list, can hide the block, and it would add another.
